@@ -30,6 +30,7 @@ pub mod reader_controls;
 pub mod rmd_render;
 pub mod rows;
 pub mod scale;
+pub mod sheet;
 mod source_number;
 pub mod svg;
 pub mod text;

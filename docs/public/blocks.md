@@ -32,6 +32,32 @@ total: true
 *Source: fictional tutorial observations; 120 + 150 + 180 = 450.*
 ````
 
+Every table has two tools at the end of the line under its title, beside the filter box where there is one. **Expand** opens the table at the width of the window, with sorting and filtering still working; Escape or the same button, now Close, returns it to its place. **Download** opens a CSV and an Excel (`.xlsx`) file beside it. Both files hold every row your data has, in your order, whatever the reader has sorted or filtered and including the rows folded under "Show remaining rows"; a total row is left out, because the rows already give it. Neither file has more precision than the table shows. The CSV is written as a chart's CSV is. The Excel file keeps numbers as numbers in the decimals of their column, a share as a percentage, a column of ISO dates as dates, and everything else as text, so it sorts and sums where it opens.
+
+Try both on this table: expand it, filter for "ring", sort by price, then download the Excel file and open it.
+
+````rmd
+```table
+title: Fuel prices at six stations
+data:
+  inline:
+    - { day: "2024-03-01", station: "North, depot", price: 1.499, share: 0.452 }
+    - { day: "2024-03-02", station: "Ring road", price: 1.519, share: 0.18 }
+    - { day: "2024-03-03", station: "Old town", price: 1.5, share: 0.1 }
+    - { day: "2024-03-04", station: "Airport", price: 1.689, share: 0.12 }
+    - { day: "2024-03-05", station: "Ring road east", price: 1.509, share: 0.098 }
+    - { day: "2024-03-06", station: "Harbour", price: 1.549, share: 0.05 }
+columns:
+  - { key: day, label: Day }
+  - { key: station, label: Station }
+  - { key: price, label: Price per litre, unit: €, decimals: 3 }
+  - { key: share, label: Share of sales, format: percent, decimals: 1 }
+max_rows: 4
+```
+
+*Source: fictional tutorial observations.*
+````
+
 Axis, table-column and metric formatting share a vocabulary. Percent formatting expects a fraction; a unit labels the value without converting it. Display rounding preserves the source observations. Expanded table-column entries let you give a column a label, format, unit and alignment.
 
 ## Keep the caveat near the claim

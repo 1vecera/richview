@@ -3,10 +3,15 @@
    with the report. Opaque surfaces, three radii, 150 to 200 ms transitions on `out` only. */
 
 body[data-richview-page="showcase"] {
+	--showcase-paper: var(--report-background, var(--paper));
 	margin: 0;
-	background: var(--paper);
+	background: var(--showcase-paper);
 	color: var(--ink);
 	font: 400 0.95rem / 1.5 var(--font-ui);
+}
+body[data-richview-page="showcase"] .nav { background: var(--showcase-paper); }
+@media (prefers-contrast: more), (forced-colors: active) {
+	body[data-richview-page="showcase"] { --showcase-paper: var(--paper); }
 }
 .sr-only {
 	position: absolute;
@@ -29,7 +34,7 @@ body[data-richview-page="showcase"] {
 	gap: 0.6rem 1rem;
 	padding: 0.6rem var(--gutter);
 	border-bottom: 1px solid var(--rule);
-	background: var(--paper);
+	background: var(--showcase-paper);
 }
 .style-rail .themes__group {
 	display: flex;

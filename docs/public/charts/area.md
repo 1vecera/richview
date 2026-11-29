@@ -59,3 +59,38 @@ Unstacked areas use automatic primary values in complete groups across the shown
 - Click a legend entry to toggle a band.
 - Zoom and pan on the ordered axis with brush, wheel, pinch, keys or double-click.
 - Open the Table view, Download PNG or CSV, or Expand the chart.
+
+## Show a changing total
+
+Stack the plans so the upper edge shows all active subscriptions. Each band's thickness shows the size of that plan, and the readout gives both its value and the total.
+
+```chart
+type: area
+title: Business subscriptions drove most of the growth
+data:
+  inline:
+    - { month: Jan, plan: Essential, subscriptions: 1480 }
+    - { month: Jan, plan: Business, subscriptions: 420 }
+    - { month: Jan, plan: Enterprise, subscriptions: 142 }
+    - { month: Feb, plan: Essential, subscriptions: 1505 }
+    - { month: Feb, plan: Business, subscriptions: 451 }
+    - { month: Feb, plan: Enterprise, subscriptions: 150 }
+    - { month: Mar, plan: Essential, subscriptions: 1530 }
+    - { month: Mar, plan: Business, subscriptions: 522 }
+    - { month: Mar, plan: Enterprise, subscriptions: 157 }
+    - { month: Apr, plan: Essential, subscriptions: 1560 }
+    - { month: Apr, plan: Business, subscriptions: 615 }
+    - { month: Apr, plan: Enterprise, subscriptions: 169 }
+    - { month: May, plan: Essential, subscriptions: 1590 }
+    - { month: May, plan: Business, subscriptions: 698 }
+    - { month: May, plan: Enterprise, subscriptions: 176 }
+    - { month: Jun, plan: Essential, subscriptions: 1620 }
+    - { month: Jun, plan: Business, subscriptions: 770 }
+    - { month: Jun, plan: Enterprise, subscriptions: 188 }
+encoding: { x: month, y: subscriptions, color: plan }
+stack: true
+style: { curve: linear }
+axes: { y: { label: Active subscriptions } }
+```
+
+*Source: illustrative subscription ledger, counted at month end.*

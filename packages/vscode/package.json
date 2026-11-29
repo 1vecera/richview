@@ -2,12 +2,12 @@
 	"name": "richview-vscode",
 	"displayName": "RichView (.rmd)",
 	"description": "Rich Markdown in VS Code: live diagnostics, formatting, completion, outline and a live preview, from the native RichView editor service.",
-	"version": "3.1.0",
+	"version": "3.2.0",
 	"publisher": "richview",
 	"license": "MIT",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/richview-universe/richview-v3"
+		"url": "https://github.com/1vecera/richview"
 	},
 	"engines": {
 		"vscode": "^1.90.0"

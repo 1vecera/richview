@@ -6,7 +6,7 @@ sh "$KIT/next-release.sh" --source "$ROOT" --commit "$FINAL" --public-url "$PUBL
 seed=$(sed -n 's/^public=//p' "$NEXT/manifest"); test "$(git -C "$NEXT/checkout" rev-list --parents -1 HEAD)" = "$seed $BEFORE"
 test "$(git -C "$NEXT/checkout" rev-parse 'HEAD^{tree}')" = "$TREE"; git diff --no-renames --binary "$BEFORE" "$FINAL" > "$L/delta-${FINAL:0:8}.patch"
 git diff --no-renames --stat=240 "$BEFORE" "$FINAL" > "$L/delta-${FINAL:0:8}-stat.txt"
-bash "$S/kit/scan-final.sh" "$ROOT/tmp/team/launch" "$NEXT" "$L/scan-${seed:0:8}" "$PREV/scan-${BEFORE:0:8}-fonts.json" > "$L/scan-${seed:0:8}.log"
-node "$S/kit/review-seed.cjs" "$ROOT" "$L" "$FINAL" "$PREV/scan-${BEFORE:0:8}-private-scan.json" > "$HERE/seed-counts.json"
+bash "$S/kit/scan-final.sh" "$ROOT/tmp/team/launch" "$NEXT" "$L/scan-${seed:0:8}" "$SCANS/scan-${BEFORE:0:8}-fonts.json" > "$L/scan-${seed:0:8}.log"
+node "$S/kit/review-seed.cjs" "$ROOT" "$L" "$FINAL" "$SCANS/scan-${BEFORE:0:8}-private-scan.json" > "$HERE/seed-counts.json"
 cat "$L/seed-${seed:0:8}.md"; read -r -p 'After reviewing public delta and all scan findings, type the seed SHA: ' v; test "$v" = "$seed"; save SEED "$seed"
 finish

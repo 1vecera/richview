@@ -2,7 +2,7 @@
 
 The reference tables in this spec (tags, frontmatter fields, each block's fields, chart types and diagnostic codes) are generated from the schema registry in `crates/richview-core/src/registry.rs` and checked by the gate; edit the registry, then run `RICHVIEW_BLESS=1 cargo test -p richview-core --test integration -- spec_docs::` to refresh them. The prose explains the rules but does not list the vocabulary.
 
-This document describes the Rust implementation in RichView 3.1.0. Rich Markdown (`.rmd`) is CommonMark with YAML frontmatter and tagged YAML fences. An ordinary Markdown renderer displays the rich fences as code. RichView decodes supported fences into report elements; unknown fences remain ordinary code, and invalid rich fences remain visible with source diagnostics.
+This document describes the Rust implementation in RichView 3.2.0. Rich Markdown (`.rmd`) is CommonMark with YAML frontmatter and tagged YAML fences. An ordinary Markdown renderer displays the rich fences as code. RichView decodes supported fences into report elements; unknown fences remain ordinary code, and invalid rich fences remain visible with source diagnostics.
 
 The content source, resolved data and ordered `.rstyle.yaml` sources remain editable and are retained for report regeneration. The core performs no filesystem or network I/O; native/browser hosts resolve resources before calling it.
 

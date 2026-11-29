@@ -1,0 +1,60 @@
+{
+ "id": "drafts-phone-table-width",
+ "title": "Draft card: on a phone a table's columns are as wide as their widest cell or longest heading word",
+ "status": "draft",
+ "summary": "A draft card proposing how the columns of a table with folded rows are sized on a phone, written under DEL-06 because no accepted card decides a table's column widths (FEA-RP-19 decides short labels, FEA-RP-22 and FEA-RP-70 the sort and the filter). DRAFT-35 belongs in part 04b beside FEA-RP-19; it is not in a part file yet.",
+ "items": [
+  {
+   "id": "DRAFT-35",
+   "part": "04b-features-report",
+   "kind": "design",
+   "importance": "important",
+   "refId": "F-WEB-TABLE-PHONE-WIDTH",
+   "component": "C-RICHVIEW-WEB",
+   "group": "Rich blocks: tables and metrics",
+   "title": "On a phone a table's columns are as wide as their widest cell or longest heading word",
+   "question": "When a table with rows folded under its first few is read on a phone, how wide is each column, and when does the table scroll sideways?",
+   "why": "A table with folded rows keeps its parts' columns aligned with one set of column shares and a minimum width, both taken from the widest cell or the whole heading in characters. A heading can wrap and a value cannot, yet the heading sets the width: on a 390 px phone the fuel table in the Sleek style is 566 px wide in a 358 px box, so the Price values lie off-screen under the edge cue although the four columns need far less than that once their headings wrap. A reader who opens the page sees headings and no numbers.",
+   "proposed": "**On a phone (a window up to 640 px wide) each column of a table with folded rows is as wide as its widest cell or its longest heading word, whichever is wider, and the table scrolls sideways only when those widths together cannot fit.**\n\n- **The minimum of a column** is the width of its widest cell or of its longest heading word, whichever is wider, plus the arrow of a sortable heading and the cell's padding (1.5em). It is written in the table's own font, figures in `ch` (the width of a zero) and every other letter in `em`, rounded down, so the page assumes no typeface and a minimum never passes what the browser needs. It counts at most the first 28 characters of a cell, as the column weights do, and is at least 4 `ch`.\n- **The table's minimum width** is the sum of those minimums; the columns' shares are their minimums over that sum, in every part of the table (the rows on the page, the folded rows, the total row), so the parts stay aligned.\n- **A heading wraps, a cell does not.** Dates, ids and numbers already stand on one line (FEA-RP-19's neighbours); a text cell keeps its widest line.\n- **Wider than a phone nothing changes**: the column shares stay the widest cell or the whole heading, and so does the minimum width.\n- **Where the minimums cannot fit** the table scrolls in its own box under the edge cue, as it always did.",
+   "options": [
+    {
+     "label": "The rule on a phone only",
+     "detail": "A reader on a phone sees every value when they can fit, and no table changes on a wide screen. The cost is two sets of column shares in the markup, one of them used only under 640 px."
+    },
+    {
+     "label": "The same rule at every width",
+     "detail": "One set of shares and no media query. Wide tables would change their column widths, since a long heading would no longer give its column room; the pages a reader has seen shift."
+    },
+    {
+     "label": "Let text cells wrap too, so a table never scrolls",
+     "detail": "No sideways scroll at all. Rows become tall on a narrow screen and a value such as a station name breaks across lines; the lead's rule is that headings wrap, not the cells."
+    }
+   ],
+   "recommendation": "The rule on a phone only: it is the lead's rule, it fixes the case that hides values, and it leaves every wide table as the reader knew it.",
+   "confidence": "inferred",
+   "sources": [
+    {
+     "label": "The lead: a reader on a phone must see every column's values without scrolling when they can fit; each column's minimum from its widest cell and its longest heading word, so headings wrap, not the cells; desktop widths unchanged where they fit",
+     "ref": "lead message, 27 Nov 2026 16:41",
+     "date": "2026-11-27"
+    },
+    {
+     "label": "The measurement: the static page with no runtime already hides Price at 390 in Sleek (a table of 566 px in a 358 px box)",
+     "ref": "tmp/team/launch/d16/launch/next25/phone-table-width/",
+     "date": "2026-11-27"
+    },
+    {
+     "label": "Short labels in table cells stand on one line where the table fits",
+     "ref": "FEA-RP-19",
+     "date": "2026-10-16"
+    },
+    {
+     "label": "Sortable tables and the table filter",
+     "ref": "FEA-RP-22",
+     "date": "2026-10-16"
+    }
+   ],
+   "conflicts": "No accepted card decides a table's column widths. FEA-RP-19 lets a short label stand on one line only where the table then fits, which this rule keeps."
+  }
+ ]
+}

@@ -2117,11 +2117,7 @@ fn paint_panel(
 fn xl_map<'a>(xl: &'a XLayout, model: &'a XModel) -> impl Fn(&Value) -> Option<f64> + 'a {
     move |v: &Value| match model {
         XModel::Calendar { .. } => v.as_str().and_then(time::parse_iso).map(|(ms, _)| xl.map(ms as f64)),
-        XModel::Numeric { .. } => match v {
-            Value::Number(n) => n.as_f64().map(|n| xl.map(n)),
-            Value::String(s) => rows::parse_decimal(s).and_then(Result::ok).map(|n| xl.map(n)),
-            _ => None,
-        },
+        XModel::Numeric { .. } => place::numeric_anchor(v).map(|n| xl.map(n)),
         XModel::Category { names, .. } => {
             let key = match v {
                 Value::String(s) => s.clone(),

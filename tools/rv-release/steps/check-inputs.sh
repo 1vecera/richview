@@ -55,32 +55,45 @@ section 'Pins of this release'
 check 'the release kit is the committed one (clean_kit)' clean_kit
 check 'controller files equal the reviewed hashes' bash -c "cd '$P' && shasum -a 256 -c '$L/$(dget .pins.controllerHashes)'"
 check 'AWS config file is the reviewed two-line file' cmp -s "$AWS_CONFIG_FILE" <(printf '[default]\ncli_history = disabled\n')
-check "cloudflare/ and wrangler.toml are unchanged from $OLD8" git diff --exit-code "$OLD" "$FINAL" -- cloudflare/ wrangler.toml
-check 'the Windows walk driver and first-boot template are unchanged' git diff --exit-code "$OLD" "$FINAL" -- tools/windows-e2e/walk.sh tools/windows-e2e/first-boot.ps1.template
+check "cloudflare/ and wrangler.toml are unchanged from $OLD8, or the change has a recorded review" unchanged_or_reviewed site-worker "$OLD" cloudflare/ wrangler.toml
+check 'the Windows walk driver and first-boot template are unchanged, or the change has a recorded review' unchanged_or_reviewed windows-walk "$OLD" tools/windows-e2e/walk.sh tools/windows-e2e/first-boot.ps1.template
+for key in site-worker windows-walk; do [[ -f "$L/reviews/$key.json" ]] && printf 'INFO  recorded review %s: %s\n' "$key" "$(jq -r '"\(.old.commit[0:10]) \(.old.digest) to \(.new.commit[0:10]) \(.new.digest)"' "$L/reviews/$key.json")"; done
 
 section 'Inputs from the previous release'
 check "warehouse fixture of $OLD8 verifies" bash -c "cd '$PREV/windows-$OLD' && shasum -a 256 -c warehouse.sha256"
 check "SQL fixture inputs unchanged between $OLD8 and FINAL" git diff --exit-code "$OLD" "$FINAL" -- examples/sql-report/data examples/sql-report/queries
 lock_duckdb() { git show "$1:Cargo.lock" | awk 'BEGIN{RS="";ORS="\n\n"} /name = "(libduckdb-sys|duckdb)"/{print}'; }
 if [[ -n $(lock_duckdb "$OLD") && $(lock_duckdb "$OLD" | shasum -a 256) = "$(lock_duckdb "$FINAL" | shasum -a 256)" ]]; then ok 'duckdb entries of Cargo.lock are identical in both commits'; else bad 'duckdb entries of Cargo.lock differ'; fi
-check 'old archive digest H of the previous release equals the running archive (state file)' test "$(awk -F '\t' '$1=="H"{v=$2} END{print v}' "$OLD_JOURNAL/steps.tsv")" = "$(jq -er .archiveSha256 "$STATE")"
+check "old archive digest H of ${HOSTED_PREV##*/} (what app.richview.ai replaces) equals the running archive (state file)" test "$(awk -F '\t' '$1=="H"{v=$2} END{print v}' "$HOSTED_OLD_JOURNAL/steps.tsv")" = "$(jq -er .archiveSha256 "$STATE")"
 check 'HOST_ON line is well formed' bash -c "awk -F '\t' '\$1==\"HOST_ON\"{v=\$2} END{print v}' '$L/previous/host-on.tsv' | grep -Eq '^[0-9a-f]{64} github,microsoft,google\$'"
-check "public-main font inventory and private scan describe $BEFORE8" bash -c "jq -e '.current.commit==\"$BEFORE\"' '$PREV/scan-$BEFORE8-private-scan.json' && test -s '$PREV/scan-$BEFORE8-fonts.json'"
+check "public-main font inventory and private scan describe $BEFORE8 (in ${SCANS##*/})" bash -c "jq -e '.current.commit==\"$BEFORE\"' '$SCANS/scan-$BEFORE8-private-scan.json' && test -s '$SCANS/scan-$BEFORE8-fonts.json'"
 check 'prepare-source.sh exists' test -s "$PREPARE_SOURCE"
 check 'Docker wrapper for Lenovo has its pinned digest' test "$(hashfile "$L/lenovo-bin/docker")" = "$(dget .pins.dockerSha256)"
-check 'worker history baseline files of the previous candidate exist' bash -c "test -s '$OLD_JOURNAL/worker-attempt.json' && test -s '$OLD_JOURNAL/worker-history-observed.json' && test -s '$ROOT/$(dget .previous.siteDeploy)'"
+if jq -e '.worker.keptAfterFailedCheck' "$D" >/dev/null 2>&1; then
+  # The previous deploy failed its live check and Daniel kept it (the descriptor names his answer): the offline half of the kept-baseline check, the same code
+  # the site's checks stage runs. The live half (the deployment listing) runs in 40-dry-run, which records it.
+  check "the previous site deploy was kept by Daniel's recorded answer ($(dget .worker.keptAfterFailedCheck.ask)) and matches the baseline Worker" "$node" --input-type=module -e "
+import {readFileSync} from 'node:fs'; import {checkKeptOffline} from '$KITROOT/lib/baseline.mts';
+checkKeptOffline({desc: JSON.parse(readFileSync('$D','utf8')), releaseDir: '$L', repo: '$ROOT'});"
+else
+  check 'worker history baseline files of the previous candidate exist' bash -c "test -s '$OLD_JOURNAL/worker-attempt.json' && test -s '$OLD_JOURNAL/worker-history-observed.json' && test -s '$ROOT/$(dget .previous.siteDeploy)'"
+fi
 check 'previous candidate retained manifest digest equals the journaled M' test "$(hashfile "$OLD_RETAINED/build-manifest.json")" = "$(dget .worker.manifestSha256)"
 
 section 'Hosted controller state (local file, no AWS call)'
-check "state: provisioned, SMTP, update complete, candidate = $OLD8, volume $(dget .hosted.volume)" jq -e --arg c "$OLD" --arg s "$STACK" --arg v "$(dget .hosted.volume)" '.phase=="provisioned" and .stack==$s and .region=="eu-central-1" and .candidate==$c and .mailTransport=="smtp" and .update.stage=="complete" and .volume==$v' "$STATE"
-if jq -e '.previous.updateSnapshot' "$D" >/dev/null 2>&1; then check 'the previous update snapshot is the one in the state file' jq -e --arg s "$(dget .previous.updateSnapshot)" '.update.snapshot==$s' "$STATE"; fi
+check "app.richview.ai replaces $HOSTED_OLD_CANDIDATE (${HOSTED_OLD:0:8}), an ancestor of FINAL" git merge-base --is-ancestor "$HOSTED_OLD" "$FINAL"
+check "state: provisioned, SMTP, update complete, candidate = ${HOSTED_OLD:0:8}, volume $(dget .hosted.volume)" jq -e --arg c "$HOSTED_OLD" --arg s "$STACK" --arg v "$(dget .hosted.volume)" '.phase=="provisioned" and .stack==$s and .region=="eu-central-1" and .candidate==$c and .mailTransport=="smtp" and .update.stage=="complete" and .volume==$v' "$STATE"
+if [[ -n $HOSTED_UPDATE_SNAPSHOT ]]; then check 'the previous update snapshot is the one in the state file' jq -e --arg s "$HOSTED_UPDATE_SNAPSHOT" '.update.snapshot==$s' "$STATE"; fi
+check "the compatibility note of the hosted update exists ($(basename "$COMPAT"))" test -s "$COMPAT"
+check 'the visitor table of the website packet exists' test -s "$L/visitor-table.md"
 
 section 'Public repository and GitHub'
 if [[ $network = yes ]]; then
   refs=$(public_refs); old_refs=$("${pub[@]}" ls-remote "$PUBLIC" refs/heads/main "refs/tags/$PREV_TAG" "refs/tags/$PREV_TAG^{}")
   if [[ $(awk '$2=="refs/heads/main"{print $1}' <<<"$old_refs") = "$BEFORE" && $(awk -v t="refs/tags/$PREV_TAG" '$2==t{print $1}' <<<"$old_refs") = "$BEFORE" ]]; then ok "public main is the seed of $PREV_TAG ($BEFORE8) and $PREV_TAG points at it"; else bad "public main or the $PREV_TAG tag is not at $BEFORE8"; fi
   if [[ $refs = "$(printf '%s\trefs/heads/main' "$BEFORE")" ]]; then ok "public refs are exactly main at $BEFORE and no $TAG tag (what 20-seed, 21-push and 30-release require)"; else bad "public refs differ from main at $BEFORE with no $TAG tag"; fi
-  check "latest GitHub release is $PREV_TAG with eight assets" bash -c "gh api repos/1vecera/richview/releases/latest | jq -e --arg t '$PREV_TAG' '.tag_name==\$t and .draft==false and .prerelease==false and (.assets|length)==8'"
+  PREV_N=$(prev_assets)
+  check "latest GitHub release is $PREV_TAG with $PREV_N assets" bash -c "gh api repos/1vecera/richview/releases/latest | jq -e --arg t '$PREV_TAG' --argjson n '$PREV_N' '.tag_name==\$t and .draft==false and .prerelease==false and (.assets|length)==\$n'"
   check "no GitHub release $TAG exists" bash -c "! gh api repos/1vecera/richview/releases/tags/$TAG >/dev/null 2>&1"
   check 'sign-up is open now (anonymous /sign-up answers 200)' test "$(signup_http_state)" = open
   check "live richview.ai homepage is $OLD_CANDIDATE bytes (manifest digest)" "$node" --input-type=module -e "
@@ -126,7 +139,7 @@ if [[ $lenovo = yes ]]; then
   remote_sums=$(ssh -o BatchMode=yes -o ConnectTimeout=10 lenovo "cd '$lkit' && sha256sum import-bundle.sh native-build.sh verify-installer.sh check-seed-history.sh docker-env/docker" 2>&1)
   check 'Lenovo cutover-kit helpers are byte-identical to Claw Mini (import-bundle, native-build, verify-installer, check-seed-history, docker-env)' test "$local_sums" = "$remote_sums"
   check 'Lenovo repository holds FINAL and its tree' ssh -o BatchMode=yes lenovo "cd $LENOVO_REPO && git cat-file -e $FINAL'^{commit}' && test \"\$(git rev-parse $FINAL'^{tree}')\" = $TREE"
-  check 'Lenovo docker wrapper of the previous release equals the pinned digest' bash -c "test \"\$(ssh -o BatchMode=yes lenovo \"sha256sum '$(dirname "$LENOVO_REL")/$(dget .previous.release)/lenovo-bin/docker'\" | cut -d' ' -f1)\" = '$(dget .pins.dockerSha256)'"
+  check "Lenovo docker wrapper of $LENOVO_DOCKER_RELEASE (the last release that built there) equals the pinned digest" bash -c "test \"\$(ssh -o BatchMode=yes lenovo \"sha256sum '$(dirname "$LENOVO_REL")/$LENOVO_DOCKER_RELEASE/lenovo-bin/docker'\" | cut -d' ' -f1)\" = '$(dget .pins.dockerSha256)'"
   check "Lenovo has no $RELNAME folder or $RELNAME-private worktree yet" bash -c "! ssh -o BatchMode=yes lenovo 'ls $LENOVO_REL $LENOVO_REPO/.claude/worktrees/$RELNAME-private-$FINAL' >/dev/null 2>&1"
   free=$(ssh -o BatchMode=yes lenovo "df -k $LENOVO_HOME | awk 'NR==2{print \$4}'" 2>/dev/null); if [[ $free =~ ^[0-9]+$ && $free -ge 104857600 ]]; then ok 'Lenovo has 100 GiB free on /home'; else bad 'Lenovo has under 100 GiB free on /home'; fi
   check 'Lenovo toolchain: node 26.5.0, wasm-bindgen 0.2.129, docker present' ssh -o BatchMode=yes lenovo 'export PATH=$HOME/.local/share/mise/installs/node/26.5.0/bin:$HOME/.cargo/bin:$PATH; test "$(node --version)" = v26.5.0 && test "$(wasm-bindgen --version)" = "wasm-bindgen 0.2.129" && test -x /usr/bin/docker'

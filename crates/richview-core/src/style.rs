@@ -471,13 +471,7 @@ pub fn resolve_styles(refs: &[String], diagnostics: &mut Vec<Diagnostic>) -> Res
                 if value.pointer("/settings/colors").is_some() {
                     colours_at = Some(format!("{root}.colors"));
                 }
-                // A file's background replaces an earlier one whole (STY-74).
                 if let Some(background) = value.pointer("/settings/background") {
-                    if let Some(settings) =
-                        merged.get_mut("settings").and_then(Value::as_object_mut)
-                    {
-                        settings.remove("background");
-                    }
                     background_at = Some(format!("{root}.background"));
                     let has = |key: &str| {
                         background
@@ -929,6 +923,12 @@ fn derive_author_colours(
 /// leaves out takes those from the character's preset, over whatever lower layers set, so
 /// `motion: {character: crisp}` alone is a crisp style (INT-12).
 fn merge_layer(merged: &mut Value, layer: &Value) {
+    // A background replaces the previous one whole, even inside a bundled recipe (STY-74).
+    if layer.pointer("/settings/background").is_some()
+        && let Some(settings) = merged.get_mut("settings").and_then(Value::as_object_mut)
+    {
+        settings.remove("background");
+    }
     // A preset's measure replaces the previous preset's paper measure as well.
     if layer.pointer("/tokens/measure").is_some()
         && layer.pointer("/tokens/print-measure").is_none()

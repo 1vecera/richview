@@ -37,7 +37,7 @@ declare global {
 }
 
 
-// RV_PLACEMENT_STYLES, _WIDTHS and _PAGES narrow a run while developing. The gate runs the
+// RV_PLACEMENT_STYLES, _WIDTHS, _PAGES and _TYPES narrow a run while developing. The gate runs the
 // styles as one command each (`--styles=<style>`, the same as the variable), side by side, and
 // together they are the whole run: a gate test keeps the two lists equal.
 const only = <T extends string | number>(name: string, all: T[]): (T | string)[] => process.env[name] ? process.env[name]!.split(',').map(item => all.find(value => String(value) === item) ?? item) : all;
@@ -170,10 +170,14 @@ const timing = (label: string) => {
   return time;
 };
 const curated = new Set(['anscombe', 'gapminder', 'german-electricity', 'global-temperature', 'keeling-curve', 'nightingale', 'old-faithful', 'playfair', 'titanic']);
-const chartPages = readdirSync(join(root, 'docs/public/charts')).filter(name => name.endsWith('.md') && !curated.has(name.slice(0, -3)));
+const chartTypes = readdirSync(join(root, 'docs/public/charts'))
+  .filter(name => name.endsWith('.md') && !curated.has(name.slice(0, -3)))
+  .map(name => name.slice(0, -3));
+const selectedTypes = only('RV_PLACEMENT_TYPES', chartTypes);
+assert.ok(selectedTypes.every(name => chartTypes.includes(name)), 'RV_PLACEMENT_TYPES names existing chart types');
 let types = '---\ntitle: Every chart type\n---\n';
-for (const name of chartPages) {
-  const lines = readFileSync(join(root, 'docs/public/charts', name), 'utf8').split('\n');
+for (const name of selectedTypes) {
+  const lines = readFileSync(join(root, 'docs/public/charts', `${name}.md`), 'utf8').split('\n');
   const start = lines.indexOf('```chart');
   const end = lines.indexOf('```', start + 1);
   if (start >= 0 && end > start) types += `\n${lines.slice(start, end + 1).join('\n')}\n`;

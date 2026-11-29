@@ -74,6 +74,7 @@ pub struct View {
     frame: HtmlElement,
     canvas: HtmlCanvasElement,
     ctx: CanvasRenderingContext2d,
+    transparent_plot: bool,
     readout: HtmlElement,
     live: HtmlElement,
     legend: Option<HtmlElement>,
@@ -630,9 +631,13 @@ fn mount_as(figure: &Element, asleep: bool) -> Result<Option<Rc<RefCell<View>>>,
     frame.append_child(&live)?;
     // The readout's faces load with the chart, so the first reading does not wait for them and
     // relayout every chart when they arrive (FEA-CH-40).
+    let mut transparent_plot = false;
     if let Ok(Some(style)) = window().get_computed_style(&readout) {
         let family = style.get_property_value("font-family").unwrap_or_default();
         let size = style.get_property_value("font-size").unwrap_or_default();
+        transparent_plot = style
+            .get_property_value("--rv-plot-background")
+            .is_ok_and(|value| value.trim() == "transparent");
         if !family.is_empty() {
             for weight in ["400", "600"] {
                 let _ = document()
@@ -663,6 +668,7 @@ fn mount_as(figure: &Element, asleep: bool) -> Result<Option<Rc<RefCell<View>>>,
         frame: frame.clone(),
         canvas,
         ctx,
+        transparent_plot,
         readout,
         live,
         legend: None,
@@ -1960,6 +1966,11 @@ fn draw(view: &Rc<RefCell<View>>) {
         (v.geometry.height * v.dpr).round() as u32,
     );
     let size = [v.width, v.geometry.height];
+    let background = if v.transparent_plot && !PRINTING.with(Cell::get) {
+        [0.0; 4]
+    } else {
+        v.geometry.background.0
+    };
     let clock = clock_of(v);
     let (mut overlay, between) = overlay_items(v);
     // What goes between a panel's marks and its labels, with where its marks end; a panel that
@@ -1989,7 +2000,7 @@ fn draw(view: &Rc<RefCell<View>>) {
                 None => r.upload(m, &[], Vec::new(), None),
             };
             let Ok(up) = up else { return false };
-            r.begin(w, h, v.geometry.background.0);
+            r.begin(w, h, background);
             r.draw(m, &up, size, v.dpr, Clock::settled());
             r.present(&v.ctx, w, h);
             r.release(up);
@@ -2013,8 +2024,7 @@ fn draw(view: &Rc<RefCell<View>>) {
             v.uploaded = up.ok();
         }
         let Some(up) = &v.uploaded else { return false };
-        let bg = v.geometry.background.0;
-        r.begin(w, h, bg);
+        r.begin(w, h, background);
         if let Some((split, line, plot)) = crosshair {
             let line_mesh = mesh::overlay(&[line], Some(plot), v.dpr);
             if let Ok(line_up) = r.upload(&line_mesh, &[], Vec::new(), None) {
@@ -5037,13 +5047,18 @@ fn action_button(label: &str, class: &str) -> HtmlElement {
     b
 }
 
-fn download(name: &str, blob: &web_sys::Blob) {
+pub(super) fn download(name: &str, blob: &web_sys::Blob) {
     let Ok(url) = web_sys::Url::create_object_url_with_blob(blob) else {
         return;
     };
     let a: web_sys::HtmlAnchorElement = el("a", "").unchecked_into();
     a.set_href(&url);
     a.set_download(name);
+    // The click that starts the save is the browser's, not a reader's: it ends at the anchor, so
+    // no handler of the page, such as the table tools' on the document, is called while it is
+    // already answering the click that asked for the file.
+    let stop = Closure::once_into_js(|event: web_sys::Event| event.stop_propagation());
+    let _ = a.add_event_listener_with_callback("click", stop.unchecked_ref());
     let _ = document().body().map(|b| b.append_child(&a));
     a.click();
     a.remove();

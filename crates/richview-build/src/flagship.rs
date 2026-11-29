@@ -85,7 +85,25 @@ fn css_var(html: &str, name: &str) -> String {
         let before = html[..start].chars().next_back().unwrap_or(';');
         if before == ';' || before == '{' || before.is_whitespace() {
             let value = &html[start + marker.len()..];
-            let end = value.find([';', '}']).unwrap_or(value.len());
+            // A page texture carries a quoted data URL with a semicolon.
+            let mut quote = None;
+            let mut escaped = false;
+            let end = value
+                .char_indices()
+                .find_map(|(at, ch)| {
+                    if std::mem::take(&mut escaped) {
+                        return None;
+                    }
+                    match quote {
+                        Some(_) if ch == '\\' => escaped = true,
+                        Some(delimiter) if ch == delimiter => quote = None,
+                        None if matches!(ch, '"' | '\'') => quote = Some(ch),
+                        None if matches!(ch, ';' | '}') => return Some(at),
+                        _ => {}
+                    }
+                    None
+                })
+                .unwrap_or(value.len());
             return value[..end].trim().to_owned();
         }
         from = start + marker.len();
@@ -116,12 +134,16 @@ fn frame_tokens(folder: &Path, ids: &[String]) -> Result<Value> {
         let html = fs::read_to_string(folder.join(format!("Rendered/{id}.html")))?;
         let var = |name: &str| css_var(&html, &format!("--rv-{name}"));
         let dark = html.contains("name=\"color-scheme\" content=\"dark\"");
+        let bg = var("bg");
+        let layer = var("page-background");
+        let background = if layer.is_empty() { &bg } else { &layer };
         tokens.insert(
             id.clone(),
             json!({
                 "name": style_name(id),
                 "mode": if dark { "dark" } else { "light" },
-                "bg": var("bg"),
+                "bg": bg,
+                "background": background,
                 "bg-elev": var("bg-elev"),
                 "ink": var("ink"),
                 "ink-soft": var("ink-soft"),
@@ -407,8 +429,9 @@ fn style_menu(styles: &[&str], extended: &[String], tokens: &Value) -> String {
 fn frame_style(tokens: &Value) -> String {
     let text = |key: &str| tokens[key].as_str().unwrap_or("").replace('<', "");
     format!(
-        "body[data-richview-page=\"showcase\"]{{--paper:{};--panel:{};--ink:{};--soft:{};--rule:{};--blue:{};--blue-ink:{};--font-ui:{};--font-mono:{};color-scheme:{}}}",
+        "body[data-richview-page=\"showcase\"]{{--paper:{};--report-background:{};--panel:{};--ink:{};--soft:{};--rule:{};--blue:{};--blue-ink:{};--font-ui:{};--font-mono:{};color-scheme:{}}}",
         text("bg"),
+        text("background"),
         text("bg-elev"),
         text("ink"),
         text("ink-soft"),
@@ -538,9 +561,10 @@ mod tests {
 
     #[test]
     fn the_frame_takes_the_styles_tokens() {
-        let tokens = json!({"bg":"#111","bg-elev":"#222","ink":"#eee","ink-soft":"#aaa","rule":"#333","accent":"#46f","font-text":"Geist, sans-serif","font-mono":"monospace","mode":"dark"});
+        let tokens = json!({"bg":"#111","background":"#111","bg-elev":"#222","ink":"#eee","ink-soft":"#aaa","rule":"#333","accent":"#46f","font-text":"Geist, sans-serif","font-mono":"monospace","mode":"dark"});
         let css = frame_style(&tokens);
         assert!(css.contains("--paper:#111;"));
+        assert!(css.contains("--report-background:#111;"));
         assert!(css.contains("--blue:#46f;"));
         assert!(css.ends_with("color-scheme:dark}"));
     }
@@ -552,6 +576,11 @@ mod tests {
         assert_eq!(css_var(html, "--rv-bg-elev"), "oklch(0.9 0 0)");
         assert_eq!(css_var(html, "--rv-font-text"), "Geist, sans-serif");
         assert_eq!(css_var(html, "--rv-missing"), "");
+        let html = r#"html{--rv-page-background:url("data:image/svg+xml;base64,AAAA") 0 0/240px 240px,white;background:var(--rv-page-background)}"#;
+        assert_eq!(
+            css_var(html, "--rv-page-background"),
+            r#"url("data:image/svg+xml;base64,AAAA") 0 0/240px 240px,white"#
+        );
     }
 
     #[test]

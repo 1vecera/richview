@@ -34,7 +34,7 @@ pub const SETTINGS: [StepSetting; 8] = [
     },
     StepSetting {
         name: "padding",
-        about: "Space inside blocks (paragraphs, lists, table cells, callouts, metrics, framed charts): x0.75, x0.875, the preset's, x1.25, x1.5",
+        about: "Space inside blocks (paragraphs, lists, table cells, callouts, metrics): x0.75, x0.875, the preset's, x1.25, x1.5",
     },
     StepSetting {
         name: "corners",
@@ -307,14 +307,13 @@ pub(super) fn css(merged: &Value) -> String {
             )),
         }
     }
-    let frame = merged
+    if merged
         .pointer("/components/figure/frame")
-        .and_then(Value::as_str);
-    let inset = super::frame_inset_px(merged, false);
-    if inset > 0.0 && frame != Some("shaded") {
+        .and_then(Value::as_str)
+        == Some("outline")
+    {
         // On screen the outline spends two pixels of its allowance on each side's border.
-        let border = if frame == Some("outline") { 2.0 } else { 0.0 };
-        let inline = inset / 2.0 - border;
+        let inline = super::frame_inset_px(merged, false) / 2.0 - 2.0;
         css.push_str(&format!(
             "@media screen{{.rv-chart:not(.rv-chart--expanded){{padding-inline:{inline}px}}}}\n"
         ));

@@ -85,6 +85,9 @@
   .rv-report__body thead { display: table-header-group; }
   .rv-report__body tfoot { display: table-row-group; }
   .rv-table details { margin: 0; }
+  /* The runtime gives a fold the screen table's width for its sticky summary. On paper
+     the fold must fit the page so the last column and its source links remain visible. */
+  .rv-table > .rv-table__overflow { min-width: 0 !important; }
   .rv-table details > summary { display: none; }
   /* Every disclosure prints open (the runtime also opens them for the print), so no text is lost
      to a fold; a table's own toggle has nothing left to say. */

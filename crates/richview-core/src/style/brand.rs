@@ -461,8 +461,8 @@ fn fine_css(c: Oklch) -> String {
     )
 }
 
-/// The page, raised and chart surfaces for a page colour: the preset's lightness steps, turned
-/// toward the middle when the page changes scheme, in the page's own hue and chroma.
+/// The page and chart share the author's page colour. The raised surface keeps the preset's
+/// lightness step in the page's hue and chroma, adjusted when the scheme changes.
 fn page_surfaces(base: &Value, page: Oklch, dark: bool) -> Option<[Oklch; 3]> {
     let token = |name: &str| {
         base.pointer(&format!("/tokens/{name}"))
@@ -470,14 +470,17 @@ fn page_surfaces(base: &Value, page: Oklch, dark: bool) -> Option<[Oklch; 3]> {
             .and_then(color::parse)
     };
     let preset_dark = base.pointer("/tokens/scheme").and_then(Value::as_str) == Some("dark");
-    let (raised, chart) = if dark != preset_dark {
-        if dark { (0.045, 0.03) } else { (-0.023, 0.0) }
+    let raised = if dark != preset_dark {
+        if dark { 0.045 } else { -0.023 }
     } else {
-        let bg = token("bg")?;
-        (token("bg-elev")?.l - bg.l, token("bg-chart")?.l - bg.l)
+        token("bg-elev")?.l - token("bg")?.l
     };
-    let at = |delta: f64| fit(Oklch::new((page.l + delta).clamp(0.0, 1.0), page.c, page.h));
-    Some([page, at(raised), at(chart)])
+    let raised = fit(Oklch::new(
+        (page.l + raised).clamp(0.0, 1.0),
+        page.c,
+        page.h,
+    ));
+    Some([page, raised, page])
 }
 
 /// Whether the scheme's darkest (or lightest) text reaches 7:1 on every surface of a page.

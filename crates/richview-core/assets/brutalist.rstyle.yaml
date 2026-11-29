@@ -7,7 +7,7 @@ tokens:
   scheme: light
   bg: "oklch(0.985 0.004 70)"
   bg-elev: "oklch(0.97 0.005 70)"
-  bg-chart: "oklch(0.975 0.004 70)"
+  bg-chart: "oklch(0.985 0.004 70)"
   ink: "oklch(0.16 0.005 70)"
   ink-soft: "oklch(0.40 0.006 70)"
   ink-faint: "oklch(0.62 0.008 70)"
@@ -61,7 +61,7 @@ components:
   thumbnail:
     rule: ink-bars
   figure:
-    frame: outline
+    frame: none
     title: above
     description: above
   # Knockout metric: a square accent block with a 2px ink border and white text (STY-33).

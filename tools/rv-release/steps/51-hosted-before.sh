@@ -3,7 +3,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 after 49-archive
 require_smtp_window
-jq -e --arg c "$OLD" '.phase=="provisioned" and .stack=="richview-cowork-production" and .region=="eu-central-1" and .candidate==$c and .mailTransport=="smtp" and .update.stage=="complete"' "$STATE" >/dev/null
+jq -e --arg c "$HOSTED_OLD" '.phase=="provisioned" and .stack=="richview-cowork-production" and .region=="eu-central-1" and .candidate==$c and .mailTransport=="smtp" and .update.stage=="complete"' "$STATE" >/dev/null
 test "$(get OLD_SHA256)" = "$(jq -er .archiveSha256 "$STATE")"; bash "$S/provider-check.sh"
 run summary | tee "$HERE/summary-before.txt"; grep -Eq '"mailsWaiting"[[:space:]]*:[[:space:]]*0([,[:space:]]|$)' "$HERE/summary-before.txt"
 run signup status | tee "$HERE/signup-before.txt"

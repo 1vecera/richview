@@ -5,16 +5,8 @@
 use crate::payload::Chart;
 use richview_chart::block::Axis;
 use richview_chart::numbers::{self, Format, Kind, Locale};
+use richview_chart::sheet::csv_field;
 use serde_json::Value;
-
-/// One CSV field with standard quoting.
-fn csv_field(text: &str) -> String {
-    if text.contains([',', '"', '\n', '\r']) || text.starts_with(' ') || text.ends_with(' ') {
-        format!("\"{}\"", text.replace('"', "\"\""))
-    } else {
-        text.to_owned()
-    }
-}
 
 fn csv_value(v: &Value) -> String {
     match v {

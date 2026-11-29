@@ -58,7 +58,7 @@ components:
   thumbnail:
     rule: none
   figure:
-    frame: rule-above
+    frame: none
     title: above
     description: above
   metric:

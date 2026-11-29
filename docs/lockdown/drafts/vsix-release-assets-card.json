@@ -1,0 +1,55 @@
+{
+ "id": "drafts-vsix-release-assets",
+ "title": "Draft card: a release offers the VS Code extension as a download for each platform",
+ "status": "draft",
+ "summary": "A draft card proposing that a release publishes the VS Code extension as VSIX files beside the installers and archives, written under DEL-06 because FEA-SF-21 decides the extension's platforms and its Marketplace and Open VSX listings but no card decides a download from the release. DRAFT-36 belongs in part 04c beside FEA-SF-21; it is not in a part file yet.",
+ "items": [
+  {
+   "id": "DRAFT-36",
+   "part": "04c-features-surfaces",
+   "kind": "decision",
+   "importance": "important",
+   "refId": "D-VSCODE-RELEASE-ASSETS",
+   "component": "C-VSCODE-EXTENSION",
+   "group": "VS Code extension",
+   "title": "A release offers the VS Code extension as a download for each platform",
+   "question": "Does a release publish the extension as VSIX files, for which platforms, and what must be true of them before they are published?",
+   "why": "A release publishes the two installers and an archive of the command line tools for each platform. The extension is a separate package per platform, because it carries the native editor service, and FEA-SF-21 decides its platforms and its listings on the VS Code Marketplace and on Open VSX, on Daniel's go. Until a listing exists, a reader who wants the extension has nothing to download: the docs say that a downloadable VSIX is not available yet, and the only route is to build it from source. A VSIX is also what a reader installs where the Marketplace is not reachable.",
+   "proposed": "**A release publishes one VSIX for each platform beside the installers and archives, and checks them before it does.**\n\n- **The files.** `richview-vscode-darwin-arm64.vsix`, `richview-vscode-linux-x64.vsix` and `richview-vscode-win32-x64.vsix`, with a checksum file for each in the archives' format. The names carry no version, so the docs link to `releases/latest/download/` and need no number.\n- **How they are made.** From the same commit and the same staged files as the archives. A VSIX holds the editor service and the SQL worker of its platform and no other program; everything that does not depend on the platform is the same in all three.\n- **What is checked before publication.** The target and the version of each; that its programs are exactly the editor and the worker, and runnable; that its worker is the one in the archive of the same platform; that the files that do not depend on the platform equal the staged checkout's and each other; that it links to the public repository and to no other; that its checksum file is its own. The Linux programs need glibc 2.35 at most, as the archive's do.\n- **Not signed, not listed.** The VSIX files are unsigned like the archives. Listing them on the Marketplace or on Open VSX stays Daniel's separate go (FEA-SF-21, DEL-41); a release signs in to neither.\n- **Windows is a preview.** The Windows walk runs the editor service but does not install the VSIX into VS Code, so its VSIX is checked for structure and provenance only. macOS arm64 is installed into VS Code and driven by the full's extension check.",
+   "options": [
+    {
+     "label": "Three VSIX downloads: macOS arm64, Linux x64, Windows x64",
+     "detail": "The Windows archive already exists in a release, so its extension does too; the Windows one is a preview and untested in VS Code."
+    },
+    {
+     "label": "macOS arm64 and Linux x64 only",
+     "detail": "FEA-SF-21's platforms (ARC-67). Windows readers build from source; one package fewer to check and no preview in the assets."
+    },
+    {
+     "label": "No VSIX in the release; the listings only",
+     "detail": "Nothing to maintain beside the listings, but there is nothing to install where a listing is not reachable, and nothing until Daniel gives the go for it."
+    }
+   ],
+   "recommendation": "Three VSIX downloads: the lead's order, and the Windows archive is already a release asset. The Windows extension is described as a preview wherever it is offered.",
+   "confidence": "inferred",
+   "sources": [
+    {
+     "label": "The lead: build the VSIX for all three targets as a release artifact with stable names, checked before publication; Marketplace and Open VSX are Daniel's separate go",
+     "ref": "lead messages, 27 Nov 2026 15:50 and 28 Nov 2026 02:25",
+     "date": "2026-11-28"
+    },
+    {
+     "label": "How the extension is installed: platforms and listings",
+     "ref": "FEA-SF-21",
+     "date": "2026-10-16"
+    },
+    {
+     "label": "The extension's listings",
+     "ref": "INT-71",
+     "date": "2026-10-16"
+    }
+   ],
+   "conflicts": "FEA-SF-21 names macOS arm64 and Linux x64 (ARC-67) and a listing on Daniel's go; this card adds a download from the release and a Windows package, which ARC-67 does not list. It does not change the listings."
+  }
+ ]
+}

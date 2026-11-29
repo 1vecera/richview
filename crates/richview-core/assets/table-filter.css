@@ -13,6 +13,11 @@
 }
 .rv-table__field { display: flex; align-items: center; gap: 0 .6em; flex: 0 1 auto; min-width: 0; max-width: 100%; }
 .rv-table__filter label { flex: none; white-space: nowrap; }
+/* Beside the box the table's tools (table-actions.css) are an item of the same line. A flex line breaks on
+   its items' basis, not on what they shrink to, so the field gives up the room of the tools' two icons
+   before anything wraps; otherwise the tools drop to a line of their own in a narrow table and push the rows
+   down. The 2em are the line's two gaps, to the status item, empty until a reader types, and to the tools. */
+.rv-table__filter:has(> .rv-table__actions) > .rv-table__field { max-width: calc(100% - var(--rv-actions-room, 0px) - 2em); }
 .rv-table__filter input {
   font: inherit; color: var(--rv-ink); background: transparent; flex: 0 1 13em; width: 13em; min-width: 3em; box-sizing: border-box;
   border: 0; border-bottom: 1px solid var(--rv-ink-faint); border-radius: 0; padding: .1em .25em; margin: 0;

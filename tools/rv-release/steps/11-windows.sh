@@ -49,7 +49,7 @@ if [[ $mode = site ]]; then seed_dir="$WIN/kit"; args=(); else seed_dir="$NEXT";
 if [[ $mode = bonus ]]; then export RV_WIN_SESSION="$WIN/bonus-build"; args=(public-only); fi
 trap 'bash "$D_TOOLS/sweep.sh" > "$HERE/windows-exit-sweep.log"' EXIT
 # Confirm that a changed candidate orchestration script still matches the reviewed adapter.
-git diff --exit-code "$BASE" "$FINAL" -- tools/windows-e2e/walk.sh tools/windows-e2e/first-boot.ps1.template
+unchanged_or_reviewed windows-walk "$BASE" tools/windows-e2e/walk.sh tools/windows-e2e/first-boot.ps1.template
 bash "$D_TOOLS/build.sh" "$WIN" "$seed_dir" "$private" "$release" ${args[@]+"${args[@]}"} > "$WIN/build-$mode.log" 2>&1
 if [[ $mode != bonus ]]; then
  bash "$D_TOOLS/pack.sh" "$WIN" "$private" "$WIN/private/manifest/manifest.json" private

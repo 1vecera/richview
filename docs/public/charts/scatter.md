@@ -56,6 +56,44 @@ encoding: { x: rps, y: p95_ms, color: region }
 - Every observation stays in the readouts and the Table view even when its label is hidden.
 - Download PNG or CSV, or Expand the chart.
 
+## Mark exceptional runs
+
+Compare load-test runs before and after caching checkout responses. Highlight the cold-cache outlier and the fastest run, and annotate the run where retries began.
+
+```chart
+type: scatter
+title: Caching raised checkout throughput at lower latency
+data:
+  inline:
+    - { run: A1, cache: Before, rps: 820, latency: 116 }
+    - { run: A2, cache: Before, rps: 930, latency: 135 }
+    - { run: A3, cache: Before, rps: 1020, latency: 149 }
+    - { run: A4, cache: Before, rps: 1140, latency: 169 }
+    - { run: A5, cache: Before, rps: 1230, latency: 175 }
+    - { run: A6, cache: Before, rps: 1360, latency: 211 }
+    - { run: A7, cache: Before, rps: 1440, latency: 226 }
+    - { run: A8, cache: Before, rps: 1530, latency: 241 }
+    - { run: B1, cache: After, rps: 1040, latency: 94 }
+    - { run: B2, cache: After, rps: 1230, latency: 102 }
+    - { run: B3, cache: After, rps: 1450, latency: 115 }
+    - { run: B4, cache: After, rps: 1640, latency: 121 }
+    - { run: B5, cache: After, rps: 1780, latency: 133 }
+    - { run: B6, cache: After, rps: 1930, latency: 141 }
+    - { run: B7, cache: After, rps: 2060, latency: 155 }
+    - { run: Peak throughput, cache: After, rps: 2220, latency: 174 }
+    - { run: Cold cache, cache: After, rps: 1270, latency: 265 }
+encoding: { x: rps, y: latency, color: cache, label: run }
+highlight: { by: run, include: [Cold cache, Peak throughput], mute: false }
+auto_annotations: false
+annotations:
+  - { kind: point, at: { x: 1360, y: 211 }, text: Retries began }
+axes:
+  x: { label: Requests per second }
+  y: { label: p95 latency (ms), min: 75, max: 300 }
+```
+
+*Source: illustrative checkout load-test log.*
+
 ## Zoom on both axes
 
 Drag a rectangle across the chart below to zoom into it. Its ticks, gridlines and labels follow the window, so zooming into the crowded middle shows finer steps on both axes.

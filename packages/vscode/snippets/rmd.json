@@ -988,6 +988,8 @@
       "    - { duration: 94 \\}",
       "    - { duration: 112 \\}",
       "encoding: { x: duration \\}",
+      "annotations:",
+      "  - { kind: line, at: { x: 90 \\}, text: Build target \\}",
       "```"
     ],
     "description": "histogram",

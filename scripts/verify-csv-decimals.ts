@@ -24,9 +24,19 @@
 //
 // The empty filter box keeps to the one line its room holds in a narrow table with a longer
 // label (German, 300 px), so the headings stand where they stood before the box arrived.
+//
+// The tools of a table (DRAFT-33): every table block has Download and Expand on the line under its
+// title, beside the filter box or on a line of their own, and none before the runtime starts.
+// Expand opens the block itself in a dialog as wide as the window, with sorting and the filter
+// working inside; Escape empties a filled box first and then closes; the block returns to its
+// place as it was left and focus to Expand. Download opens a CSV and an Excel file, and saves
+// every row in the author's order, whatever the reader sorted or filtered, with the Excel file's
+// numbers as numbers, dates as dates and a share as a percentage; the tools' line arrives in the
+// room the page reserved, so the headings do not move. Open folded rows share the column edges
+// of the first rows, including in a table that scrolls sideways on a phone.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cli, harness, root, serveStatic, watchErrors } from './browser-harness.ts';
 import type { Locator } from 'playwright';
@@ -81,11 +91,27 @@ writeFileSync(one('many'), '---\ntitle: Many label tables\nversion: "1"\n---\n\n
 // A narrow table with a title and a filter box whose label is longer than the English one.
 writeFileSync(one('narrow'), '---\ntitle: Schmale Tabelle\nversion: "1"\nlang: de\n---\n\nEine Tabelle.\n'
   + '\n```table\ntitle: Orte\nfilter: true\ndata: {inline: ' + JSON.stringify(['Brno', 'Graz', 'Linz'].map((ort, i) => ({ ort, a: i + 1, b: i + 2, c: i + 3 }))) + '}\n```\n');
+// Three tables for the tools: a title and a filter box, no title and no box, a title and no box.
+const stations = [
+  { day: '2024-03-01', station: 'North, depot', price: 1.499, share: 0.452 },
+  { day: '2024-03-02', station: 'Ring road', price: 1.519, share: 0.18 },
+  { day: '2024-03-03', station: 'Old town', price: 1.5, share: 0.1 },
+  { day: '2024-03-04', station: 'Airport', price: 1.689, share: 0.12 },
+  { day: '2024-03-05', station: 'Ring road east', price: 1.509, share: 0.098 },
+  { day: '2024-03-06', station: 'Harbour', price: 1.549, share: 0.05 },
+];
+const stationColumns = '[{key: day, label: Day}, {key: station, label: Station}, {key: price, label: Price per litre, unit: €, decimals: 3}, {key: share, label: Share of sales, format: percent, decimals: 1}]';
+writeFileSync(one('tools'), '---\ntitle: Tools\nversion: "1"\n---\n\nTables with tools.\n'
+  + '\n```table\ntitle: Fuel prices at six stations\nfilter: true\nmax_rows: 4\ndata: {inline: ' + JSON.stringify(stations) + '}\ncolumns: ' + stationColumns + '\n```\n'
+  + '\n```table\ndata: {inline: ' + JSON.stringify(words) + '}\n```\n'
+  + '\n```table\ntitle: Plain title\ndata: {inline: ' + JSON.stringify(stations.slice(0, 3)) + '}\ncolumns: ' + stationColumns + '\n```\n');
+copyFileSync(join(root, 'scripts/fixtures/table-fold-offset.rmd'), one('fold-offset'));
 // One source to a report folder.
-for (const name of ['decimals', 'many', 'narrow']) {
+const reports = ['decimals', 'many', 'narrow', 'tools', 'fold-offset'];
+for (const name of reports) {
   execFileSync(cli, ['generate', join(h.dir, name, 'report.rmd'), '--format', 'json'], { cwd: root, stdio: 'pipe' });
 }
-const server = await serveStatic(Object.fromEntries(['decimals', 'many', 'narrow'].map(name => [`/${name}/`, join(h.dir, name, 'Rendered')])));
+const server = await serveStatic(Object.fromEntries(reports.map(name => [`/${name}/`, join(h.dir, name, 'Rendered')])));
 const frames = (page: import('playwright').Page, n = 2) => page.evaluate(n => new Promise<void>(done => { const step = (k: number) => (k ? requestAnimationFrame(() => step(k - 1)) : done()); step(n); }), n);
 
 const errors: string[] = [];
@@ -99,6 +125,38 @@ const check = async (label: string, fn: () => unknown) => {
     failures.push(`${label}: ${(error as Error).message}`);
   }
 };
+
+await check('390: the dark Kitchen products fold opens on the same column edges in a scrolling table', async () => {
+  const context = await h.browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'dark', isMobile: true, hasTouch: true });
+  try {
+    const page = await context.newPage();
+    watchErrors(page, errors, 'fold offset: ');
+    await page.goto(`${server.base}/fold-offset/report.html`);
+    const block = page.locator('.rv-table[data-rv-actions="ready"]').filter({ hasText: 'Kitchen products' });
+    await block.waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    await frames(page, 4);
+    const layout = await block.evaluate(wrap => {
+      const main = wrap.querySelector(':scope > table')!;
+      const fold = wrap.querySelector<HTMLDetailsElement>('details.rv-table__overflow')!;
+      const edges = (table: Element) => Array.from(table.querySelectorAll('tbody tr:first-child td'), cell => {
+        const { left, right } = cell.getBoundingClientRect();
+        return [left, right];
+      }).flat();
+      const before = edges(main);
+      const scrolls = wrap.scrollWidth > wrap.clientWidth + 1;
+      fold.open = true;
+      return { before, visible: edges(main), folded: edges(fold), scrolls };
+    });
+    assert.ok(layout.scrolls, 'Kitchen products still scrolls at 390 px');
+    assert.deepEqual(layout.visible, layout.before, 'opening the fold keeps the visible columns in place');
+    assert.equal(layout.folded.length, layout.visible.length);
+    const offset = Math.max(...layout.visible.map((edge, i) => Math.abs(edge - layout.folded[i])));
+    assert.ok(offset <= 1 / 64, `folded column edges are ${offset} CSS px away from the visible column edges`);
+  } finally {
+    await context.close();
+  }
+});
 
 for (const width of [1100, 390]) {
   const page = await h.browser.newPage({ viewport: { width, height: 900 } });
@@ -380,6 +438,225 @@ await check('300: the filter box of a narrow table with a longer label keeps to 
   await page.close();
 });
 
+// The files of the tools: the entries of a stored ZIP by name, as the text each holds.
+const unzip = (bytes: Buffer) => {
+  const end = bytes.length - 22;
+  assert.equal(bytes.readUInt32LE(end), 0x06054b50, 'a ZIP ends with its directory');
+  const files = new Map<string, string>();
+  let at = bytes.readUInt32LE(end + 16);
+  for (let k = 0; k < bytes.readUInt16LE(end + 10); k++) {
+    const size = bytes.readUInt32LE(at + 24);
+    const name = bytes.toString('utf8', at + 46, at + 46 + bytes.readUInt16LE(at + 28));
+    const local = bytes.readUInt32LE(at + 42);
+    assert.equal(bytes.readUInt16LE(local + 8), 0, `${name} is stored`);
+    const start = local + 30 + bytes.readUInt16LE(local + 26) + bytes.readUInt16LE(local + 28);
+    files.set(name, bytes.toString('utf8', start, start + size));
+    at += 46 + bytes.readUInt16LE(at + 28) + bytes.readUInt16LE(at + 30) + bytes.readUInt16LE(at + 32);
+  }
+  return files;
+};
+const headingTops = (page: import('playwright').Page) => page.locator('.rv-table').evaluateAll(all => all.map(t => t.querySelector('thead')!.getBoundingClientRect().top + scrollY));
+
+for (const width of [1100, 390]) {
+  // The static page: scripts run, the runtime has not started, so no tool is there to be dead.
+  const stalled = await h.browser.newContext({ viewport: { width, height: 900 } });
+  await stalled.addInitScript(() => { Object.defineProperty(window, 'WebAssembly', { value: undefined, configurable: true }); });
+  const waiting = await stalled.newPage();
+  await waiting.goto(`${server.base}/tools/report.html`);
+  await waiting.evaluate(() => document.fonts.ready);
+  const kept = await headingTops(waiting);
+  const dead = await waiting.locator('.rv-table__actions, .rv-table__action, .rv-table__bar').count();
+  await stalled.close();
+
+  const page = await h.browser.newPage({ viewport: { width, height: 900 } });
+  watchErrors(page, errors, `tools ${width}: `);
+  await page.goto(`${server.base}/tools/report.html`);
+  await page.locator('html[data-rv-runtime="started"]').waitFor();
+  await page.locator('.rv-table[data-rv-actions="ready"]').nth(2).waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  await frames(page, 4);
+  const block = page.locator('.rv-table').nth(0);
+  const expand = (b: import('playwright').Locator) => b.locator('.rv-table__action--expand');
+  const dialog = page.locator('dialog.rv-table-dialog');
+  const open = () => dialog.evaluate(d => (d as HTMLDialogElement).open).catch(() => false);
+  const column = (b: import('playwright').Locator, k: number) => b.locator(':scope > table:not(.rv-table__total) tbody tr:not([hidden]) td:nth-child(' + k + '), .rv-table__overflow tbody tr:not([hidden]) td:nth-child(' + k + ')').allTextContents();
+  const names = () => block.locator(':scope > table tbody td:nth-child(2)').allTextContents();
+  const save = async (b: import('playwright').Locator, format: 'csv' | 'xlsx') => {
+    const menu = b.locator('.rv-table__action--download');
+    if ((await menu.getAttribute('aria-expanded')) !== 'true') await menu.click();
+    const [download] = await Promise.all([page.waitForEvent('download'), b.locator(`[data-rv-format="${format}"]`).click()]);
+    return { name: download.suggestedFilename(), bytes: readFileSync((await download.path())!) };
+  };
+
+  await check(`${width}: a static page has no tool, and the tools arrive in the room the page kept for them`, async () => {
+    assert.equal(dead, 0, 'no dead control before the runtime starts');
+    const now = await headingTops(page);
+    now.forEach((top, k) => assert.ok(Math.abs(top - kept[k]) <= 1, `table ${k}: the headings moved ${(top - kept[k]).toFixed(1)} px when the tools arrived`));
+  });
+
+  await check(`${width}: every table has Download and Expand on the line under its title, named for what they do`, async () => {
+    assert.equal(await page.locator('.rv-table__actions').count(), 3);
+    assert.equal(await block.locator('.rv-table__filter .rv-table__actions').count(), 1, 'beside the filter box');
+    assert.equal(await page.locator('.rv-table').nth(1).locator(':scope > .rv-table__bar .rv-table__actions').count(), 1, 'on a line of its own');
+    assert.equal(await page.locator('.rv-table').nth(2).locator(':scope > .rv-table__bar .rv-table__actions').count(), 1);
+    assert.equal(await page.locator('.rv-table').nth(2).locator(':scope > p.rv-table__title').textContent(), 'Plain title', 'the title stays above the line');
+    assert.equal(await expand(block).getAttribute('aria-label'), 'Expand table');
+    assert.equal(await block.locator('.rv-table__action--download').getAttribute('aria-label'), 'Download table');
+    assert.equal(await block.locator('.rv-table__format').first().isVisible(), false, 'the formats wait behind Download');
+  });
+
+  await check(`${width}: Expand opens the table wide with sorting and the filter working, Escape empties the box and then closes`, async () => {
+    const before = await block.evaluate(b => b.getBoundingClientRect().width);
+    await expand(block).click();
+    assert.equal(await open(), true);
+    const box = (await dialog.boundingBox())!;
+    assert.ok(box.width >= Math.min(width * 0.95, 1000), `${box.width} px wide in a ${width} px window`);
+    assert.ok(box.width > before - 1 || width <= 640, 'wider than the report column');
+    assert.equal(await dialog.locator('.rv-table').count(), 1, 'the block itself is in the dialog');
+    assert.equal(await page.locator('.rv-table-hold').count(), 1, 'its place on the page is held');
+    assert.equal(await page.evaluate(() => document.body.classList.contains('rv-scroll-locked')), true, 'the page stops scrolling');
+    const folded = block.locator(':scope > details.rv-table__overflow');
+    // The author's max_rows sets the page's view; the reader asked for the whole table, as one table.
+    assert.equal(await folded.isVisible(), false, 'the fold is gone: the dialog shows one table');
+    assert.equal(await folded.locator('tbody tr').count(), 0, 'its rows joined the main body');
+    assert.equal(await block.locator(':scope > table > tbody > tr').count(), 6, 'one body holds every row');
+    const ends = await block.locator(':scope > table > tbody > tr td:nth-child(3)').evaluateAll(cells => cells.map(c => Math.round(c.getBoundingClientRect().right * 2) / 2));
+    assert.ok(ends.every(x => Math.abs(x - ends[0]) <= 0.5), `one set of column widths: every row ends the price column at ${ends[0]}, not ${ends.join(', ')}`);
+    assert.equal(await expand(block).getAttribute('aria-label'), 'Close expanded table');
+    assert.equal(await expand(block).evaluate(b => document.activeElement === b), true, 'focus is on Close');
+    assert.equal(await dialog.getAttribute('aria-labelledby') !== null, true, 'the dialog is named by the title');
+    const input = block.locator('.rv-table__filter input');
+    await input.fill('ring');
+    assert.equal(await block.locator('.rv-table__status').textContent(), '2 of 6 rows');
+    assert.deepEqual(await column(block, 2), ['Ring road', 'Ring road east']);
+    await block.locator(':scope > table thead [data-rv-sort="price"]').click();
+    assert.deepEqual(await column(block, 2), ['Ring road east', 'Ring road'], 'sorting orders the matching rows inside the dialog');
+    await input.focus();
+    await page.keyboard.press('Escape');
+    assert.equal(await open(), true, 'the first Escape empties the box');
+    assert.equal(await input.inputValue(), '');
+    await page.keyboard.press('Escape');
+    assert.equal(await open(), false, 'the second closes the table');
+    assert.equal(await page.locator('dialog.rv-table-dialog, .rv-table-hold').count(), 0);
+    assert.equal(await page.evaluate(() => document.body.classList.contains('rv-scroll-locked')), false);
+    assert.equal(await block.evaluate(b => b.parentElement!.classList.contains('rv-report__body')), true, 'the block is back in the report');
+    assert.equal(await block.locator(':scope > table thead th').nth(2).getAttribute('aria-sort'), 'ascending', 'it returns as it was left');
+    assert.equal(await folded.isVisible(), true, 'the fold is back on the page');
+    assert.equal(await folded.locator('tbody tr').count(), 2, 'with its two rows');
+    assert.equal(await block.locator(':scope > table > tbody > tr').count(), 4, 'and the main table holds the four the author set');
+    assert.equal(await expand(block).evaluate(b => document.activeElement === b), true, 'focus returns to Expand');
+    assert.equal(await expand(block).getAttribute('aria-label'), 'Expand table');
+    await block.locator(':scope > table thead [data-rv-sort="price"]').click();
+    await block.locator(':scope > table thead [data-rv-sort="price"]').click();
+  });
+
+  await check(`${width}: Expand and Close answer the keyboard`, async () => {
+    await expand(block).focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await open(), true);
+    await page.keyboard.press('Enter');
+    assert.equal(await open(), false);
+    await page.keyboard.press('Space');
+    assert.equal(await open(), true);
+    await page.keyboard.press('Space');
+    assert.equal(await open(), false);
+    await expand(block).click();
+    await expand(block).click();
+    assert.equal(await open(), false, 'Close closes');
+  });
+
+  await check(`${width}: Download opens the formats beside it, and Escape or a click elsewhere folds them`, async () => {
+    const menu = block.locator('.rv-table__action--download');
+    await menu.click();
+    assert.equal(await menu.getAttribute('aria-expanded'), 'true');
+    assert.deepEqual(await block.locator('.rv-table__format').allTextContents(), ['CSV', 'Excel']);
+    const [a, b] = await Promise.all([menu, block.locator('.rv-table__format').first()].map(l => l.boundingBox()));
+    assert.ok(b!.x + b!.width <= a!.x + 1, 'the formats open on the left, so Download stays under the pointer');
+    // Opening the menu moves nothing: not the button, the other tool, nor the headings under the line.
+    const spots = () => Promise.all([menu, expand(block), block.locator(':scope > table thead').first()].map(l => l.boundingBox()));
+    const open_ = await spots();
+    await page.keyboard.press('Escape');
+    const shut = await spots();
+    open_.forEach((box, k) => assert.deepEqual([box!.x, box!.y], [shut[k]!.x, shut[k]!.y], `${['Download', 'Expand', 'the headings'][k]} stands where it stood when the menu opened`));
+    await menu.click();
+    await page.keyboard.press('Escape');
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false');
+    assert.equal(await menu.evaluate(m => document.activeElement === m), true, 'focus stays on Download');
+    assert.equal(await block.locator('.rv-table__format').first().isVisible(), false);
+    await menu.click();
+    await page.mouse.click(2, 2);
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false', 'a click elsewhere folds them');
+  });
+
+  await check(`${width}: the CSV holds every row in the author's order, as the chart's CSV is written`, async () => {
+    // Sorted and filtered, with four rows in view and two folded.
+    await block.locator(':scope > table thead [data-rv-sort="price"]').click();
+    await block.locator('.rv-table__filter input').fill('ring');
+    const { name, bytes } = await save(block, 'csv');
+    assert.equal(name, 'Fuel prices at six stations.csv');
+    assert.notEqual(bytes[0], 0xef, 'no byte-order mark');
+    const text = bytes.toString('utf8');
+    const heads = (await block.locator(':scope > table thead th').allTextContents()).map(t => t.trim());
+    assert.equal(text, [heads.join(','),
+      '2024-03-01,"North, depot",1.499,0.452', '2024-03-02,Ring road,1.519,0.18', '2024-03-03,Old town,1.5,0.1',
+      '2024-03-04,Airport,1.689,0.12', '2024-03-05,Ring road east,1.509,0.098', '2024-03-06,Harbour,1.549,0.05', ''].join('\r\n'));
+    assert.equal(await block.locator('.rv-table__action--download').getAttribute('aria-expanded'), 'false', 'a choice folds the formats');
+    assert.equal(await block.locator('.rv-table__action--download').evaluate(m => document.activeElement === m), true, 'and returns focus to Download');
+    await block.locator('.rv-table__filter input').fill('');
+    await block.locator(':scope > table thead [data-rv-sort="price"]').click();
+    await block.locator(':scope > table thead [data-rv-sort="price"]').click();
+  });
+
+  await check(`${width}: the Excel file holds numbers as numbers, dates as dates, a share as a percentage and the rest as text`, async () => {
+    const { name, bytes } = await save(block, 'xlsx');
+    assert.equal(name, 'Fuel prices at six stations.xlsx');
+    const files = unzip(bytes);
+    const sheet = files.get('xl/worksheets/sheet1.xml')!;
+    const styles = files.get('xl/styles.xml')!;
+    assert.equal((sheet.match(/<row /g) ?? []).length, 7, 'the header and every row, the folded ones too');
+    assert.ok(sheet.includes('<c r="A2" s="2"><v>45352</v></c>'), 'a date is a date serial: ' + sheet.slice(0, 900));
+    assert.ok(sheet.includes('<c r="B2" t="inlineStr"><is><t xml:space="preserve">North, depot</t></is></c>'));
+    assert.ok(sheet.includes('<c r="C2" s="4"><v>1.499</v></c>'), 'a price is a number');
+    assert.ok(sheet.includes('<c r="D2" s="5"><v>0.452</v></c>'), 'a share is a number');
+    assert.ok(sheet.includes('<c r="C7" s="4"><v>1.549</v></c>'), 'the folded rows are in it');
+    assert.ok(styles.includes('formatCode="0.000"') && styles.includes('formatCode="0.0%"'), 'the decimals the columns show: ' + styles);
+    assert.ok(files.get('xl/workbook.xml')!.includes('name="Fuel prices at six stations"'));
+  });
+
+  await check(`${width}: a table with no title saves as table, and Download works in the expanded table`, async () => {
+    const plain = page.locator('.rv-table').nth(1);
+    const { name, bytes } = await save(plain, 'csv');
+    assert.equal(name, 'table.csv');
+    const heads = (await plain.locator(':scope > table thead th').allTextContents()).map(t => t.trim());
+    assert.equal(bytes.toString('utf8').split('\r\n')[0], heads.join(','));
+    assert.equal(bytes.toString('utf8').split('\r\n').length, 5, 'the header, three rows and the end of the last line');
+    await expand(block).click();
+    const wide = await save(block, 'xlsx');
+    assert.equal(wide.name, 'Fuel prices at six stations.xlsx');
+    await expand(block).click();
+    assert.equal(await open(), false);
+  });
+  await page.close();
+}
+
+// A tap opens and closes an expanded table.
+await check('390: a tap expands a table and closes it', async () => {
+  const context = await h.browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  const page = await context.newPage();
+  watchErrors(page, errors, 'tools tap: ');
+  await page.goto(`${server.base}/tools/report.html`);
+  await page.locator('.rv-table[data-rv-actions="ready"]').nth(2).waitFor();
+  const block = page.locator('.rv-table').first();
+  await block.locator('.rv-table__action--expand').tap();
+  const dialog = page.locator('dialog.rv-table-dialog');
+  assert.equal(await dialog.evaluate(d => (d as HTMLDialogElement).open), true);
+  const box = (await dialog.boundingBox())!;
+  assert.ok(box.width >= 389, `${box.width} px wide on a 390 px phone`);
+  await block.locator('.rv-table__action--expand').tap();
+  assert.equal(await page.locator('dialog.rv-table-dialog').count(), 0);
+  await context.close();
+});
+
 await server.close();
 h.save('csv-decimals.json', { cases, errors, failures });
 await h.close();
@@ -388,4 +665,4 @@ if (failures.length) {
   console.error(failures.join('\n'));
   process.exit(1);
 }
-console.log(`PASS ${cases.length} table sorting, filtering and label cases at desktop, phone and narrow widths`);
+console.log(`PASS ${cases.length} table sorting, filtering, label and tool cases at desktop, phone and narrow widths`);

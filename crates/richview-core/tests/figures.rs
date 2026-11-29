@@ -181,19 +181,9 @@ fn before_the_runtime_a_figure_reserves_its_box_and_shows_the_notice() {
         let rest = &figure[at..];
         rest[..rest.find([';', '"']).unwrap()].parse().unwrap()
     };
-    // Screen geometry uses the reading measure less the frame's inset (STY-30).
-    for (styles, desktop, inset) in [
-        (vec![], 672.0, 40.0),
-        (vec!["air".into()], 672.0, 0.0),
-        (vec!["brutalist".into()], 672.0, 40.0),
-        (vec!["hand-drawn".into()], 672.0, 40.0),
-        (
-            vec!["sleek".into(), "tokens: {measure: 40rem}".into()],
-            640.0,
-            40.0,
-        ),
-        (vec!["scientific".into()], 672.0, 0.0),
-    ] {
+    // The screen chart uses the full reading measure or the phone's available column.
+    for style in richview_core::builtin_style_names() {
+        let styles = vec![(*style).to_owned()];
         let report = report_with(std::slice::from_ref(&chart), styles);
         let figure = figures(&report.html)[0];
         assert!(
@@ -218,17 +208,13 @@ fn before_the_runtime_a_figure_reserves_its_box_and_shows_the_notice() {
         let outside = figure.replace(group, "");
         assert!(!outside.contains("<svg"), "no static frame (FEA-CH-64)");
         let payload = &report.charts[0];
-        for (name, width) in [
-            ("--rv-ratio-phone", 358.0 - inset),
-            ("--rv-ratio", desktop - inset),
-        ] {
+        for (name, width) in [("--rv-ratio-phone", 358.0), ("--rv-ratio", 672.0)] {
             let g = geometry(payload, width);
             let expected = g.width / g.height;
             assert!(
-                // The figure is laid out at the column less its frame's inset, where the bottom
-                // clearance of the text may differ by a few pixels from this width's.
+                // Text clearance can differ by a few pixels at nearby viewport widths.
                 (ratio(figure, name) - expected).abs() < 0.05,
-                "{name}: the box follows the geometry at {width} px"
+                "{style}: {name} follows the geometry at {width} px"
             );
         }
     }
@@ -242,7 +228,7 @@ fn a_phone_keeps_two_icons_beside_the_title_wherever_the_style_sets_it() {
     let phone = "@media (max-width:600px){.rv-chart__titlerow{flex-wrap:nowrap}.rv-chart__titlerow>.rv-chart__title{flex-basis:0}.rv-chart__titlerow>.rv-chart__actions>.rv-chart__action--png,.rv-chart__titlerow>.rv-chart__actions>.rv-chart__action--csv{display:none}}";
     // A style with the title under the chart sets the icons over the chart on a wide screen; on
     // a phone its row is whole again, so they take no line of their own there either.
-    let below = "@media (max-width:600px){.rv-chart .rv-chart__titlerow{display:flex}";
+    let below = "@media (max-width:600px){.rv-chart .rv-chart__titlerow{display:flex;";
     for (style, title_below) in [
         ("sleek", false),
         ("air", false),

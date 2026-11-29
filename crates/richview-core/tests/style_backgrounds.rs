@@ -183,30 +183,21 @@ fn a_picture_under_text_is_washed_just_enough_for_any_pixel() {
     }
 }
 
-/// The presets that ship a background, with the words they ship (STY-74 as amended, Daniel
-/// 19 Nov: "at least three of the default styles ... should have backgrounds").
-const DEFAULTS: [(&str, &str, Option<&str>, u64); 3] = [
-    ("hand-drawn", "texture", Some("grain"), 2),
-    ("scientific", "texture", Some("grid"), 1),
-    ("sleek", "gradient", Some("glow"), 2),
-];
-
 #[test]
 fn a_cascade_without_a_background_is_byte_for_byte_as_before() {
-    for name in builtin_style_names() {
+    for &name in builtin_style_names() {
         let mut diagnostics = vec![];
-        let plain = resolve_styles(&[(*name).to_owned()], &mut diagnostics);
-        let ships = DEFAULTS.iter().any(|(preset, ..)| preset == name);
+        let plain = resolve_styles(&[name.to_owned()], &mut diagnostics);
         let mut flat = vec![];
         for cleared in ["background: none\n", "background:\n  texture: none\n"] {
-            let with = resolve_styles(&[(*name).to_owned(), cleared.to_owned()], &mut diagnostics);
+            let with = resolve_styles(&[name.to_owned(), cleared.to_owned()], &mut diagnostics);
             assert!(
                 with.document
                     .pointer("/settings/background/derived")
                     .is_none(),
                 "{name} / {cleared}"
             );
-            if !ships {
+            if name != "hand-drawn" {
                 assert_eq!(plain.css, with.css, "{name} / {cleared}");
                 assert_eq!(plain.custom_properties, with.custom_properties, "{name}");
             }
@@ -223,84 +214,37 @@ fn a_cascade_without_a_background_is_byte_for_byte_as_before() {
 }
 
 #[test]
-fn three_presets_ship_a_background_and_every_ink_keeps_its_floor_over_it() {
-    // Every main and extended preset as shipped, light and dark (Sleek, Midnight and Chalk are
-    // dark), and the author's colours over them, light and dark.
-    let mut cascades: Vec<(String, String)> = richview_core::preset_names()
-        .iter()
-        .map(|name| ((*name).to_owned(), format!("preset: {name}\n")))
-        .collect();
-    cascades.extend(bases().into_iter().filter(|(name, _)| name.contains('+')));
-    let mut dark = 0;
-    for (label, source) in &cascades {
-        let (style, diagnostics) = resolve(source);
-        assert!(
-            diagnostics.iter().all(|d| d.level == "info"),
-            "{label}: {diagnostics:?}"
-        );
-        let page = token(&style, "bg");
-        if page.l < 0.5
-            && style
-                .document
-                .pointer("/settings/background/derived")
-                .is_some()
-        {
-            dark += 1;
-        }
-        if let Some(texture) = derived(&style, "texture") {
-            floors_hold(&style, &[texture, page], label);
-        }
-        if let Some(stop) = derived(&style, "stop") {
-            let ramp: Vec<Oklch> = (0..=32)
-                .map(|i| color::mix(page, stop, f64::from(i) / 32.0))
-                .collect();
-            floors_hold(&style, &ramp, label);
-        }
-    }
-    assert!(
-        dark >= 3,
-        "the floors were checked over dark backgrounds too ({dark})"
-    );
-    for name in builtin_style_names() {
+fn only_hand_drawn_ships_grain_and_every_ink_keeps_its_floor() {
+    for name in richview_core::preset_names() {
         let (style, diagnostics) = resolve(&format!("preset: {name}\n"));
         assert!(
             diagnostics.iter().all(|d| d.level == "info"),
             "{name}: {diagnostics:?}"
         );
         let background = style.document.pointer("/settings/background");
-        let Some((_, key, word, step)) = DEFAULTS.iter().find(|(preset, ..)| preset == name) else {
+        if name != "hand-drawn" {
+            assert!(
+                !style.css.contains("--rv-plot-background:transparent"),
+                "{name}"
+            );
             assert!(
                 background.and_then(|b| b.get("derived")).is_none(),
                 "{name} stays flat: {background:?}"
             );
             continue;
-        };
-        let background = background.expect("a default background");
-        assert_eq!(background[key].as_str(), *word, "{name}");
-        // A preset that names no strength takes medium, step 2.
-        assert_eq!(
-            background["strength"].as_u64().unwrap_or(2),
-            *step,
-            "{name}"
-        );
+        }
+        let background = background.expect("Hand-drawn paper grain");
+        assert!(style.css.contains("--rv-plot-background:transparent"));
+        assert_eq!(background["texture"], "grain");
+        assert_eq!(background["strength"], 0, "xsmall grain");
         let page = token(&style, "bg");
-        // The texture's ink, or the gradient's stop, is the strongest pixel it draws.
-        let strongest = derived(&style, if *key == "texture" { "texture" } else { "stop" })
-            .expect("a drawn background");
+        let strongest = derived(&style, "texture").expect("a drawn grain");
         let ratio = color::contrast(strongest, page);
         assert!(
-            ratio > 1.04,
-            "{name}: the background is too faint to see ({ratio:.3}:1)"
+            (1.04..=1.11).contains(&ratio),
+            "{name}: the grain has {ratio:.3}:1 contrast over the page"
         );
-        let worst: Vec<Oklch> = if *key == "texture" {
-            vec![strongest]
-        } else {
-            (0..=32)
-                .map(|i| color::mix(page, strongest, f64::from(i) / 32.0))
-                .collect()
-        };
-        floors_hold(&style, &worst, name);
-        floors_hold(&style, &[page], name);
+        floors_hold(&style, &[strongest, page], name);
     }
 }
 
@@ -401,20 +345,15 @@ fn the_presets_backgrounds_keep_the_rules_the_presets_css_is_held_to() {
             }
         }
     }
-    assert!(
-        checked >= 3,
-        "Hand-drawn, Scientific and Sleek ship a background ({checked})"
-    );
+    assert_eq!(checked, 1, "only Hand-drawn ships a background");
 }
 
 #[test]
 fn a_presets_own_background_keeps_the_presets_colours_and_says_nothing() {
-    for (name, ..) in DEFAULTS {
-        let (style, diagnostics) = resolve(&format!("preset: {name}\n"));
-        let (flat, _) = resolve(&format!("preset: {name}\nbackground: none\n"));
-        assert_eq!(style.custom_properties, flat.custom_properties, "{name}");
-        assert!(diagnostics.is_empty(), "{name}: {diagnostics:?}");
-    }
+    let (style, diagnostics) = resolve("preset: hand-drawn\n");
+    let (flat, _) = resolve("preset: hand-drawn\nbackground: none\n");
+    assert_eq!(style.custom_properties, flat.custom_properties);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
 #[test]
@@ -621,7 +560,7 @@ fn textures_are_screen_only_and_never_reach_paper() {
     assert!(
         screen
             .html
-            .contains("@media screen{html{background:linear-gradient")
+            .contains("@media screen{html{background:var(--rv-page-background);--rv-page-background:linear-gradient")
     );
     let paper = report(style, &[], Output::Pdf);
     let printed = paper.html.split("@media screen").count();
@@ -662,7 +601,7 @@ fn a_picture_under_text_is_washed_over_the_whole_page_however_tall_it_renders() 
 }
 
 #[test]
-fn table_blocks_keep_a_solid_surface_over_a_page_background() {
+fn table_blocks_leave_the_page_background_visible_and_keep_their_rules() {
     let mut files = BTreeMap::new();
     files.insert(
         "look.rstyle.yaml".to_owned(),
@@ -684,12 +623,24 @@ fn table_blocks_keep_a_solid_surface_over_a_page_background() {
         "a table block"
     );
     let css = css_of(&rendered.html);
-    let solid = css
-        .find(".rv-chart,.rv-table,")
-        .expect("the solid surfaces");
-    assert!(css[solid..].starts_with(
-        ".rv-chart,.rv-table,.rv-table-scroll,.rv-embed{background:var(--rv-bg-chart)"
-    ));
+    assert!(css.contains(".rv-embed{background:var(--rv-bg-chart)"));
+    for (selectors, rules) in css_rules(&css) {
+        if selectors
+            .split(',')
+            .any(|selector| matches!(selector.trim(), ".rv-table" | ".rv-table-scroll"))
+        {
+            for property in ["background:", "box-shadow:", "border-radius:"] {
+                assert!(!rules.contains(property), "{selectors}: {rules}");
+            }
+        }
+    }
+    assert!(css.contains("border-bottom: 1px solid var(--rv-rule)"));
+    let (hand_drawn, _) = resolve("preset: hand-drawn\n");
+    assert!(
+        hand_drawn
+            .css
+            .contains(".rv-report__body thead,.rv-chart-dialog thead{background:url(")
+    );
 }
 
 #[test]

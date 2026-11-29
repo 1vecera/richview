@@ -2,16 +2,11 @@
 # Light warm-paper (70°) academic working-paper. RichView Serif (display + body) +
 # RichView Sans (ui) + RichView Code (mono). Steel-blue accent, calm and credible.
 colophon: show
-# Graph paper behind the text, kept small so the serif reads first (STY-74). Inks keep their
-# floors over the grid's lines; paper prints the flat page. `background: none` turns it off.
-background:
-  texture: grid
-  strength: small
 tokens:
   scheme: light
   bg: "oklch(0.99 0.004 70)"
   bg-elev: "oklch(0.975 0.005 70)"
-  bg-chart: "oklch(0.985 0.004 70)"
+  bg-chart: "oklch(0.99 0.004 70)"
   ink: "oklch(0.18 0.006 70)"
   ink-soft: "oklch(0.42 0.008 70)"
   ink-faint: "oklch(0.62 0.008 70)"
@@ -68,7 +63,7 @@ components:
   figure:
     frame: none
     title: above
-    description: below-boxed
+    description: below
   # Rule-bracketed stat line: hairline rules above and below. The academic register.
   metric:
     style: bracket

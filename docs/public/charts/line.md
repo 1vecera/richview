@@ -1,6 +1,6 @@
 ---
 title: Line chart
-description: Line chart for time series and ordered comparisons, with one series per category and an optional second axis.
+description: Line chart for time series and ordered comparisons, with one series per category.
 styles: [scientific]
 ---
 
@@ -42,7 +42,7 @@ encoding: { x: month, y: mentions, color: company }
 
 - `type: line` with `encoding.x` for the ordered axis and `encoding.y` for the measure
 - `encoding.color` splits one series per category
-- `encoding.y2` adds a second value axis when units differ
+- For measures in different units, use a [combo chart](https://richview.ai/docs/charts/combo) with a second value axis
 - `axes.x` and `axes.y` set `label`, `format`, `unit`, and `axes.y.min` / `axes.y.max` fix the value axis
 - `style.curve` is `monotone` (default), `linear`, `step`, `step_before` or `step_after`
 - `style.curve: step_after` holds a value until the next observation
@@ -56,3 +56,34 @@ Primary values appear automatically in complete groups across the shown series: 
 - Click a legend entry to target or toggle a series when the chart has several.
 - Zoom and pan on the time axis with brush, wheel, pinch, keys or double-click; Escape or reset returns to the full range.
 - Open the Table view, Download PNG or CSV, or Expand the chart.
+
+## Hold a value until it changes
+
+A step line shows staffing levels that stay in effect until the next change. The annotation marks when the second night crew joined.
+
+```chart
+type: line
+title: Night-shift capacity doubled on Thursday
+style: { curve: step_after }
+data:
+  inline:
+    - { day: "2026-05-11", shift: Day, workers: 6 }
+    - { day: "2026-05-12", shift: Day, workers: 6 }
+    - { day: "2026-05-13", shift: Day, workers: 7 }
+    - { day: "2026-05-14", shift: Day, workers: 7 }
+    - { day: "2026-05-15", shift: Day, workers: 6 }
+    - { day: "2026-05-16", shift: Day, workers: 6 }
+    - { day: "2026-05-11", shift: Night, workers: 2 }
+    - { day: "2026-05-12", shift: Night, workers: 2 }
+    - { day: "2026-05-13", shift: Night, workers: 2 }
+    - { day: "2026-05-14", shift: Night, workers: 4 }
+    - { day: "2026-05-15", shift: Night, workers: 4 }
+    - { day: "2026-05-16", shift: Night, workers: 4 }
+encoding: { x: day, y: workers, color: shift }
+highlight: { by: shift, include: [Night] }
+axes: { y: { label: Staff on shift, min: 0, max: 8 } }
+annotations:
+  - { kind: line, at: { x: "2026-05-14" }, text: Second night crew }
+```
+
+*Source: illustrative support staffing roster.*

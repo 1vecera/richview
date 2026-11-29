@@ -262,16 +262,36 @@ try {
         await styledPage.evaluate(() => window.__richview!.settled());
         const paint = await styledPage.evaluate((id: string) => {
           const figure = document.querySelector(`#panel-${id} figure[data-rv-chart]`);
-          const frame = figure!.querySelector('.rv-chart__frame');
+          const frame = figure!.querySelector('.rv-chart__frame')!;
           const model = window.__richview!.charts().find(c => c.figure === figure!.id);
-          const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1;
-          const context = canvas.getContext('2d');
-          context!.fillStyle = getComputedStyle(frame!).backgroundColor;
-          context!.fillRect(0, 0, 1, 1);
-          return { expected: [...context!.getImageData(0, 0, 1, 1).data].map(v => v / 255), actual: model!.geometry.background, width: model!.width };
+          const rgba = (colour: string) => {
+            const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1;
+            const context = canvas.getContext('2d')!;
+            context.clearRect(0, 0, 1, 1);
+            context.fillStyle = colour;
+            context.fillRect(0, 0, 1, 1);
+            return [...context.getImageData(0, 0, 1, 1).data].map(v => v / 255);
+          };
+          // The geometry's surface is what PNG and print draw: the stylesheet's chart surface (STY-18).
+          // A page with grain leaves the page showing through the plot on a screen (DRAFT-34), so the
+          // frame there is clear while the geometry keeps its surface.
+          const probe = document.createElement('i');
+          probe.style.backgroundColor = 'var(--rv-bg-chart)';
+          frame.append(probe);
+          const surface = getComputedStyle(probe).backgroundColor;
+          probe.remove();
+          return {
+            expected: rgba(surface), actual: model!.geometry.background, width: model!.width,
+            screen: rgba(getComputedStyle(frame).backgroundColor), plot: getComputedStyle(frame).getPropertyValue('--rv-plot-background').trim(),
+          };
         }, panel);
         assert.ok(paint.width >= 200, `${style}/${panel}: revealed chart has a measured width`);
         assert.ok(paint.actual.every((v: number, i: number) => Math.abs(v - paint.expected[i]) <= 3 / 255), `${style}/${panel}: geometry surface matches current stylesheet: ${JSON.stringify(paint)}`);
+        // Only Hand-drawn's page has grain; the screen plot there is clear, and everywhere else it is the surface.
+        const clear = style === 'hand-drawn';
+        assert.equal(paint.plot, clear ? 'transparent' : '', `${style}/${panel}: the plot is clear only over a page with grain: ${JSON.stringify(paint)}`);
+        const screen = clear ? [0, 0, 0, 0] : paint.expected;
+        assert.ok(paint.screen.every((v: number, i: number) => Math.abs(v - screen[i]) <= 3 / 255), `${style}/${panel}: the screen plot is ${clear ? 'clear' : 'the chart surface'}: ${JSON.stringify(paint)}`);
         const file = `tabs-${style}-${panel}.png`;
         await styledPage.screenshot({ path: join(dir, file), fullPage: true });
         evidence.screenshots.push(file);

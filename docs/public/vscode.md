@@ -10,11 +10,7 @@ The extension is not on the Visual Studio Marketplace yet. It targets VS Code 1.
 
 ## Install a VSIX
 
-A downloadable VSIX is not available on this site yet. If you already have a package, replace the path below with its location:
-
-```sh
-code --install-extension /absolute/path/to/richview-vscode.vsix
-```
+{{vsix-install}}
 
 <!-- repository-public:start -->
 ## Package from source

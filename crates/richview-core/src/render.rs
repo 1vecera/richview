@@ -1081,6 +1081,15 @@ fn render_document_in_scope(
     if body.contains(" data-rv-filter>") {
         css.push_str(TABLE_FILTER_CSS);
     }
+    // Every table block of a report on a screen gets Download and Expand from the runtime
+    // (DRAFT-33); a slide and paper have none. The block's class is written by core, and escaped
+    // author text cannot write the tag.
+    if !slides
+        && !pdf
+        && (body.contains("<div class=\"rv-table\"") || body.contains("<div class=\"rv-table "))
+    {
+        css.push_str(TABLE_ACTIONS_CSS);
+    }
     // Short labels in table cells (FEA-RP-19); escaped author text cannot write the cell.
     if body.contains("<td class=\"label\"") {
         css.push_str(TABLE_LABEL_CSS);
@@ -2303,6 +2312,7 @@ const SCROLLY_CSS: &str = include_str!("../assets/scrolly.css");
 /// The columns' layout, emitted only by reports that hold them (FEA-RP-68).
 const COLUMNS_CSS: &str = include_str!("../assets/columns.css");
 const TABLE_FILTER_CSS: &str = include_str!("../assets/table-filter.css");
+const TABLE_ACTIONS_CSS: &str = include_str!("../assets/table-actions.css");
 /// A short label of several words in a table cell stands on one line where the runtime found
 /// that the table then fits its box, or scrolls either way, and is no taller than with its
 /// labels wrapped (`data-rv-labels`, FEA-RP-19). Until
@@ -2325,7 +2335,8 @@ const EXTRA_CSS: &str = r#"
 .rv-notes{font-size:.86em;color:var(--rv-ink-soft);max-width:var(--rv-measure-w)}.rv-notes p{display:inline}.footnote-reference{font-family:var(--rv-font-mono);font-size:.7em}.rv-math{padding-block:.7em}.rv-report__body dl{max-width:var(--rv-measure-w)}.rv-report__body dt{font-weight:600}.rv-report__body dd{margin-inline-start:1.5em}
 .rv-report__body blockquote{max-width:var(--rv-measure-w);padding-inline-start:2.5ch;box-sizing:border-box}
 .rv-visually-hidden{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
-.rv-table__title{caption-side:top;text-align:start;font-weight:600;padding-block-end:.5em}.rv-table__part{width:100%}.rv-table__part td,.rv-table__part th{overflow-wrap:break-word}.rv-table__overflow{margin-block:0}.rv-table__total{border-top:1px solid var(--rv-rule)}.rv-table__total td{font-weight:600}
+.rv-table__title{caption-side:top;text-align:start;font-weight:600;padding-block-end:.5em}@media screen and (max-width:640px){.rv-table .rv-table__part{min-width:var(--rv-min-w)!important}.rv-table col{width:var(--rv-min)!important}}.rv-table__part{width:100%}.rv-table__part td,.rv-table__part th{overflow-wrap:break-word}.rv-table__overflow{margin-block:0}.rv-table__total{border-top:1px solid var(--rv-rule)}.rv-table__total td{font-weight:600}
+@media screen{.rv-table__overflow>.rv-table__part[data-rv-fold-fit]{table-layout:fixed;width:var(--rv-fold-width);min-width:0!important}.rv-table__overflow>.rv-table__part[data-rv-fold-fit] col{width:var(--rv-fold-column)!important}}
 .rv-notice{border-block:1px solid var(--rv-rule);padding-block:.6em;margin-block:calc(var(--rv-line) * 1.25);color:var(--rv-ink)}.rv-notice__line{margin:0;font-family:var(--rv-font-ui);font-size:var(--rv-size-small)}.rv-notice__source{margin:.6em 0 0;overflow-x:auto;font-size:var(--rv-size-small)}
 .rv-embed__card{border-block:1px solid var(--rv-rule);padding-block:1em}.rv-embed__caption{margin:0 0 .25em}.rv-embed__host{margin:0;color:var(--rv-ink-soft);font-size:var(--rv-size-small)}.rv-embed__actions{margin:.75em 0 0;display:flex;flex-wrap:wrap;gap:.5em 1em;align-items:baseline}.rv-embed__load{font:inherit;color:var(--rv-link);background:none;border:1px solid currentColor;padding:.3em .8em;cursor:pointer}.rv-embed__load:focus-visible{outline:2px solid var(--rv-accent);outline-offset:3px}
 .rv-transcript{margin-block:.75em}.rv-transcript summary{cursor:pointer;color:var(--rv-link);font-size:var(--rv-size-small)}

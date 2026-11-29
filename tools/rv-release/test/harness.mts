@@ -27,9 +27,10 @@ const SAVES: Record<string, (descriptor: ReleaseDescriptor) => [string, string][
 };
 
 /** A release in a temporary folder, a runner that records `part:stage:step args`, and the knobs a test turns. */
-export function harness({ failing = [], builtin = {}, go = true, chosen, journalKeys = [] }: {failing?: string[]; builtin?: CheckContext["builtin"]; go?: boolean; chosen?: string[]; journalKeys?: [string, string][]} = {}) {
-	const dir = mkdtempSync(join(tmpdir(), "rvrel-"));
-	const desc = { ...loadDescriptor(FIXTURE), dir, journal: join(dir, "go-record-2c220f59") };
+export function harness({ failing = [], builtin = {}, go = true, chosen, journalKeys = [], world, before = {} }: {failing?: string[]; builtin?: CheckContext["builtin"]; go?: boolean; chosen?: string[]; journalKeys?: [string, string][]; world?: {desc: ReleaseDescriptor; repo: string}; before?: Record<string, () => void>} = {}) {
+	// `world` is a release on disk (test/world.mts): its descriptor, its journal folder and its repository. `before` runs as a step starts; a throw fails the step.
+	const dir = world?.desc.dir ?? mkdtempSync(join(tmpdir(), "rvrel-"));
+	const desc = world ? { ...world.desc, journal: join(dir, `go-record-${world.desc.final.slice(0, 8)}`) } : { ...loadDescriptor(FIXTURE), dir, journal: join(dir, "go-record-2c220f59") };
 	const journal = openJournal(desc.journal);
 	journal.save("FINAL", desc.final);
 	for (const [key, value] of journalKeys) journal.save(key, value);
@@ -41,6 +42,7 @@ export function harness({ failing = [], builtin = {}, go = true, chosen, journal
 		step({ step, args, part, stage }) {
 			const name = `${part}:${stage}:${step}${args.length ? ` ${args.join(" ")}` : ""}`;
 			calls.push(name);
+			try { before[`${step} ${args.join(" ")}`.trim()]?.(); } catch { return { code: 1 }; }
 			if (failed.has(step) || failed.has(`${step} ${args.join(" ")}`.trim())) return { code: 1 };
 			for (const [key, value] of SAVES[`${step} ${args.join(" ")}`.trim()]?.(desc) ?? SAVES[step]?.(desc) ?? []) journal.save(key, value);
 			journal.save(`ok-${step}`, "yes");
@@ -48,7 +50,7 @@ export function harness({ failing = [], builtin = {}, go = true, chosen, journal
 		},
 	};
 	const pass = async () => ({ status: "pass", detail: "stub" });
-	const ctx = { desc, journal, repo: dir, scratch: join(dir, "scratch"), builtin: { "site-edge": pass, ...builtin }, newWorker: () => journal.get("NEW_WORKER") ?? null };
+	const ctx = { desc, journal, repo: world?.repo ?? dir, scratch: join(dir, "scratch"), builtin: { "site-baseline": pass, "site-edge": pass, ...builtin }, newWorker: () => journal.get("NEW_WORKER") ?? null };
 	const log: string[] = [];
 	return { dir, desc, journal, model, calls, runner, ctx, parts, log: (line: string) => log.push(line), lines: log };
 }

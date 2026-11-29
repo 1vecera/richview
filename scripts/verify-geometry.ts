@@ -153,7 +153,21 @@ async function readViews(page: import('playwright').Page, { report, style, width
         const canvas = document.querySelectorAll('figure[data-rv-chart]')[i].querySelector<HTMLCanvasElement>('canvas.rv-chart__canvas');
         const ctx = canvas!.getContext('2d');
         const dpr = canvas!.width / parseFloat(canvas!.style.width);
-        const at = ([x, y]: Point) => [...ctx!.getImageData(Math.min(canvas!.width - 1, Math.floor(x * dpr)), Math.min(canvas!.height - 1, Math.floor(y * dpr)), 1, 1).data].slice(0, 3);
+        // A plot left clear over a page with grain (DRAFT-34, Hand-drawn) shows the page, so what the reader sees is the
+        // canvas pixel laid over the page's colour: the first opaque background up the page from the canvas.
+        const colour = (text: string) => {
+          const one = document.createElement('canvas'); one.width = one.height = 1;
+          const c = one.getContext('2d', { willReadFrequently: true })!;
+          c.clearRect(0, 0, 1, 1); c.fillStyle = text; c.fillRect(0, 0, 1, 1);
+          return [...c.getImageData(0, 0, 1, 1).data];
+        };
+        let paper = [255, 255, 255];
+        for (let node: Element | null = canvas; node; node = node.parentElement) {
+          const behind = colour(getComputedStyle(node).backgroundColor);
+          if (behind[3] === 255) { paper = behind.slice(0, 3); break; }
+        }
+        const shown = (d: Uint8ClampedArray, k: number) => d[k + 3] === 255 ? [d[k], d[k + 1], d[k + 2]] : [0, 1, 2].map(c => Math.round((d[k + c] * d[k + 3] + paper[c] * (255 - d[k + 3])) / 255));
+        const at = ([x, y]: Point) => shown(ctx!.getImageData(Math.min(canvas!.width - 1, Math.floor(x * dpr)), Math.min(canvas!.height - 1, Math.floor(y * dpr)), 1, 1).data, 0);
         return list.map(probe => {
           if (probe.kind !== 'ink') return at(probe.p);
           const b = probe.box;
@@ -161,10 +175,10 @@ async function readViews(page: import('playwright').Page, { report, style, width
           const w = Math.max(1, Math.min(canvas!.width - x0, Math.ceil(b.w * dpr))), h = Math.max(1, Math.min(canvas!.height - y0, Math.ceil(b.h * dpr)));
           const data = ctx!.getImageData(x0, y0, w, h).data;
           const counts = new Map();
-          for (let k = 0; k < data.length; k += 4) { const key = `${data[k]},${data[k + 1]},${data[k + 2]}`; counts.set(key, (counts.get(key) ?? 0) + 1); }
+          for (let k = 0; k < data.length; k += 4) { const key = shown(data, k).join(','); counts.set(key, (counts.get(key) ?? 0) + 1); }
           const ground = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0].split(',').map(Number);
           let ink = 0;
-          for (let k = 0; k < data.length; k += 4) if (Math.max(Math.abs(data[k] - ground[0]), Math.abs(data[k + 1] - ground[1]), Math.abs(data[k + 2] - ground[2])) > 60) ink++;
+          for (let k = 0; k < data.length; k += 4) { const px = shown(data, k); if (Math.max(Math.abs(px[0] - ground[0]), Math.abs(px[1] - ground[1]), Math.abs(px[2] - ground[2])) > 60) ink++; }
           return ink / (data.length / 4);
         });
       }, { i, list });

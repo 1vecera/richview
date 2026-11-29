@@ -209,7 +209,7 @@
 							<pre class="hl eco__visual"><code>my-report/<wbr/>Rendered/report.html</code></pre>
 						</li>
 						<li class="eco__card">
-							<h4>Publish it for a link</h4>
+							<h4>Or publish it for a link</h4>
 							<p>Sign in to a RichView server and choose who can open the link.</p>
 							<pre class="hl eco__visual"><code>richview publish <span class="explain__argument">my-report/report.rmd</span></code></pre>
 						</li>
@@ -285,7 +285,7 @@
 									</div>
 								</div>
 								<div class="report-viewport">
-									<p id="demo-fallback"><a href="/landing/demo">Open the example report</a></p>
+									<p id="demo-fallback"><a href="/landing/demo"><img id="demo-preview" alt="" decoding="async" fetchpriority="high" hidden><span>Open the example report</span></a></p>
 									<iframe id="demo-result" title="RichView report rendered from the Rich Markdown source" sandbox="allow-scripts" hidden></iframe>
 									<noscript><iframe title="RichView report rendered from the Rich Markdown source" src="/landing/demo" sandbox="allow-scripts"></iframe></noscript>
 									<div class="report-veil" id="demo-veil" hidden><span>Not updated: this is the last report that rendered. Fix the source or reset the example.</span></div>
@@ -421,7 +421,6 @@
 				</ul>
 			</section>
 
-			<!-- The Rich Markdown card links to the elements above, and Backgrounds to its guide. -->
 			<section class="ecosystem" id="ecosystem" aria-labelledby="h-ecosystem">
 				<header class="section-head">
 					<h2 id="h-ecosystem">RichView is a whole ecosystem.</h2>
@@ -442,12 +441,12 @@ encoding: { x: month, y: anthropic_share }
 *Source: Hacker News items, ClickHouse public copy.*</code></pre>
 					</li>
 					<li class="eco__card">
-						<h3>Renderer</h3>
+						<h3><a href="/docs/first-report">Renderer <span aria-hidden="true">&#8594;</span></a></h3>
 						<p>Validation and chart diagnostics, then one self-contained HTML report.</p>
 						<div class="eco__visual mini-chart" aria-hidden="true"><i style="--h: 4.4%"><em>3%</em></i><i style="--h: 26.7%"><em>18%</em></i><i style="--h: 62.8%"><em>43%</em></i><i style="--h: 100%"><em>68%</em></i></div>
 					</li>
 					<li class="eco__card">
-						<h3>Styles</h3>
+						<h3><a href="/docs/styles">Styles <span aria-hidden="true">&#8594;</span></a></h3>
 						<p>Your brand, decided once and reused every time.</p>
 						<div class="eco__visual eco__visual--tiles" aria-hidden="true">
 							<div class="theme-tiles"><!-- rv-style-tiles --></div>
@@ -462,17 +461,24 @@ encoding: { x: month, y: anthropic_share }
 						</div>
 					</li>
 					<li class="eco__card">
-						<h3>VS Code extension</h3>
+						<h3><a href="/docs/vscode">VS Code extension <span aria-hidden="true">&#8594;</span></a></h3>
 						<p>Live preview beside the source. <a href="/docs/vscode">Build it from source</a> for now.</p>
 						<div class="eco__visual" aria-hidden="true">
 							<div class="split"><span class="split__src"><i></i><i></i><i class="hi"></i><i></i><i></i></span><span class="split__view"><i></i><i></i><i></i><i></i></span></div>
 						</div>
 					</li>
 					<li class="eco__card">
-						<h3>Report server</h3>
+						<h3><a href="/docs/self-hosting">Report server <span aria-hidden="true">&#8594;</span></a></h3>
 						<p>Share a stable, versioned link.</p>
 						<div class="eco__visual" aria-hidden="true">
 							<ul class="versions"><li><code>/r/weekly</code><span>latest</span></li><li><code>/r/weekly/v/1.2.0</code></li><li><code>/r/weekly/v/1.1.0</code></li></ul>
+						</div>
+					</li>
+					<li class="eco__card">
+						<h3><a href="/docs/slides">Slides <span aria-hidden="true">&#8594;</span></a></h3>
+						<p>Present charts, numbers and text in a deck.</p>
+						<div class="eco__visual" aria-hidden="true">
+							<img class="eco__slide" src="/landing/slides/warmest-years.webp" alt="" width="640" height="360" loading="lazy" decoding="async" />
 						</div>
 					</li>
 				</ul>

@@ -4,7 +4,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 after 13-packet; inputs; check_cut
 save SIGNUP_AT_REVIEW "$(signup_http_state)"
 test "$(ref prod)" = "$BASE"
-git diff --exit-code "$BASE" "$FINAL" -- cloudflare/ wrangler.toml
+unchanged_or_reviewed site-worker "$BASE" cloudflare/ wrangler.toml
+# A source change accepted by a recorded review leaves the review's digest in the journal, and the site's go is bound to it.
+if ! git diff --quiet "$BASE" "$FINAL" -- cloudflare/ wrangler.toml; then save REVIEW_SITE_WORKER "$(hashfile "$L/reviews/site-worker.json")"; fi
 test ! -e "$SOUT/rollback.json"
 if [[ -e $SITEWT ]]; then clean_tree; fi
 node "$SITE" "${siteargs[@]}" | tee "$HERE/dry.log"
@@ -21,6 +23,8 @@ checkPredecessor(release,history(wr,cfg),sha);
 verifyOldHome(prior);
 JS
 }
+# A baseline Daniel kept after its live check failed leaves one evidence file (lib/baseline.mts): Daniel's answer and the deployment seen live. The go for the site is bound to it.
+if [[ -e "$HERE/baseline-kept.json" ]]; then save BASELINE_KEPT_SHA "$(hashfile "$HERE/baseline-kept.json")"; fi
 cp "$SOUT/dry-run.json" "$HERE/reviewed-dry.json"
 if node "$S/check-privacy.mjs" "$KEPT/dist/web/privacy.html"; then save PRIVACY ready; else save PRIVACY hold; fi
 test -s "$KEPT/dist/web/install.html"

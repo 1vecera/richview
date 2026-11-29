@@ -55,7 +55,7 @@ fn rules(style: &str) -> Vec<(String, String)> {
     let mut found = vec![];
     for block in sheet.captures_iter(&page) {
         // STY-74's generated background is judged by its own tests (style_backgrounds): its page
-        // layers and the solid surfaces it gives charts and code are not the preset's rules.
+        // layers and the solid surfaces it gives embeds are separate from the preset's rules.
         let own = without_background(&block[1]);
         let css = comment.replace_all(&own, "");
         for r in rule.captures_iter(&css) {

@@ -88,6 +88,8 @@ function docsSource(source: string) {
   source = source.replaceAll('{{native-install}}', nativeInstall);
   const windowsInstall = installEnabled ? '```powershell\nirm https://github.com/1vecera/richview/releases/latest/download/install.ps1 | iex\n```' : '';
   source = source.replaceAll('{{windows-install}}', windowsInstall);
+  const vsixPath = installEnabled ? 'richview-vscode-darwin-arm64.vsix' : '/absolute/path/to/richview-vscode.vsix';
+  source = source.replaceAll('{{vsix-install}}', `\`\`\`sh\ncode --install-extension ${vsixPath}\n\`\`\``);
   source = source.replace(/<!-- windows-preview:start -->([\s\S]*?)<!-- windows-preview:end -->/g, (_, body) => windowsShips ? body : '');
   source = source.replace(/<!-- windows-unsupported:start -->([\s\S]*?)<!-- windows-unsupported:end -->/g, (_, body) => windowsShips ? '' : body);
   source = source.replaceAll('{{agent-prompt}}', siteModeExpectations(installEnabled, repositoryPublic).prompt);
@@ -184,6 +186,9 @@ const navigationViews: string[] = [];
 const staticViews: string[] = [];
 const navigationWidths = [1440, 1024, 768, 390, 320];
 const navigationPages = ['index', ...guidePages.filter(name => name !== 'index'), 'charts', 'reference', ...chartTypes.map(type => `charts/${type}`)];
+// Rapid same-site navigations can outpace reclamation of earlier documents' Wasm reservations.
+// A batch of 32 leaves room for two modules per view and embedded reports.
+const navigationBatchSize = 32;
 const staticPages = ['index', ...guidePages.filter(name => name !== 'index')];
 let navigationContext: BrowserContext | undefined;
 
@@ -219,6 +224,17 @@ async function nativePhase() {
     assert.equal(result.status, 'clean', `${action} ${path}: ${JSON.stringify(result.diagnostics)}`);
   }
   observations.push({ caseKey: 'native/downloadable-examples', ok: true, count: downloads.length });
+  // The extension guide offers the release's VSIX downloads when the install guide offers the release itself (the Windows one with its switch), and says
+  // none exists otherwise; tools/rv-release/steps/assets.sh names the files.
+  const stagedPage = (name: string) => readFileSync(join(publicRoot, 'docs', `${name}.html`), 'utf8');
+  const released = stagedPage('first-report').includes('releases/latest/download/install.sh');
+  const windowsPreview = stagedPage('install').includes('install.ps1 | iex');
+  const extensionGuide = stagedPage('vscode');
+  for (const [target, offered] of [['darwin-arm64', released], ['linux-x64', released], ['win32-x64', released && windowsPreview]] as const) {
+    assert.equal(extensionGuide.includes(`releases/latest/download/richview-vscode-${target}.vsix`), offered, `VS Code guide, ${target} download`);
+  }
+  assert.equal(extensionGuide.includes('A downloadable VSIX is not available on this site yet'), !released, 'VS Code guide: the not-available text goes with the release');
+  observations.push({ caseKey: 'native/vsix-downloads', ok: true });
 
   const copied = join(h.dir, 'copied-example');
   mkdirSync(copied);
@@ -323,15 +339,12 @@ async function nativePhase() {
 
 }
 
-async function startNavigation() {
-  navigationContext = await h.browser.newContext();
-  const page = await navigationContext.newPage();
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  page.on('pageerror', error => errors.push(error.message));
-  const links = new Set<string>();
-  for (const width of navigationWidths) {
-    await page.setViewportSize({ width, height: 1000 });
-    for (const name of navigationPages) {
+async function checkNavigationBatch(width: number, pages: readonly string[], links: Set<string>) {
+  const context = await h.browser.newContext({ viewport: { width, height: 1000 }, reducedMotion: 'reduce' });
+  try {
+    const page = await context.newPage();
+    page.on('pageerror', error => errors.push(`${width}px ${page.url()} ${error.message}`));
+    for (const name of pages) {
       const response = await page.goto(`${h.base}/docs/${name === 'index' ? '' : name}`);
       assert.equal(response!.status(), 200);
       // Every page lists the galleries, the guides and the references, and under the elements gallery the
@@ -446,8 +459,17 @@ async function startNavigation() {
       navigationViews.push(`${width}:${name}`);
       observations.push({ caseKey: `main/navigation/${width}/${name}`, ok: true });
     }
+  } finally { await context.close(); }
+}
+
+async function startNavigation() {
+  const links = new Set<string>();
+  for (const width of navigationWidths) {
+    for (let start = 0; start < navigationPages.length; start += navigationBatchSize) {
+      await checkNavigationBatch(width, navigationPages.slice(start, start + navigationBatchSize), links);
+    }
   }
-  return { page, links };
+  return links;
 }
 
 async function chartPhase(width: number) {
@@ -494,10 +516,12 @@ async function staticPhase() {
   evidence.browser.static_syntax_highlighting = true;
 }
 
-async function finishNavigation({ page, links }: Awaited<ReturnType<typeof startNavigation>>) {
+async function finishNavigation(links: Set<string>) {
+  navigationContext = await h.browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
+  const page = await navigationContext.newPage();
+  page.on('pageerror', error => errors.push(`${page.url()} ${error.message}`));
   for (const url of links) assert.equal((await page.request.get(url)).status(), 200, url);
   observations.push({ caseKey: 'main/internal-links', ok: true });
-  await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(`${h.base}/playground`);
   // The playground preview's charts mount: verify-site proves the preview CSP lets the runtime load,
   // so a preview that never starts is a failure here too (review 1d note 11).
@@ -574,7 +598,7 @@ async function runPhase(key: Phase, action: () => Promise<void | { ok: boolean }
 const chartKey = (result: { width: number; type: string }) => result.width + ':' + result.type;
 const expectedChartCohort = [1440, 390].flatMap(width => chartTypes.map(type => width + ':' + type));
 const observationCohorts = {
-  native: ['editor-commands', 'init', 'downloadable-examples', 'authoring-snippet', 'learn', 'report-export', 'csv-data', 'json-data', 'failure-recovery', 'style-exports', 'mcp', 'live-preview', 'publication'].map(key => `native/${key}`),
+  native: ['editor-commands', 'init', 'downloadable-examples', 'vsix-downloads', 'authoring-snippet', 'learn', 'report-export', 'csv-data', 'json-data', 'failure-recovery', 'style-exports', 'mcp', 'live-preview', 'publication'].map(key => `native/${key}`),
   main: [...navigationWidths.flatMap(width => navigationPages.map(name => `main/navigation/${width}/${name}`)), 'main/internal-links', 'main/playground', 'main/style-contract'],
   desktop: chartTypes.map(type => `desktop/${type}`),
   phone: chartTypes.map(type => `phone/${type}`),
@@ -589,8 +613,8 @@ const checkCharts = () => {
 let failure;
 try {
   if (selection.shard.count === 1) {
-    // Preserve the complete original main-page navigation and viewport lifecycle, including its
-    // position around the chart and script-disabled contexts. Shards isolate those contexts.
+    // Keep the original verification order. Each navigation batch releases its renderer
+    // before the chart and script-disabled phases and the final playground and style checks.
     await runPhase('native', nativePhase);
     let journey;
     const started = Date.now();

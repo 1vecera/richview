@@ -54,12 +54,22 @@ async function pointAt(page: Page, canvas: Locator, width: number, [x, y]: [numb
   await page.mouse.move(box!.x + x * scale, box!.y + y * scale);
   await settled(page);
 }
-async function pixels(canvas: Locator, width: number, points: number[][]) {
-  return canvas.evaluate((c: HTMLCanvasElement, { width, points }) => {
+/** The pixels at CSS points of a chart's canvas. Given `paper`, a pixel the chart drew with alpha is laid over it first, as the
+ * reader sees it: a plot left clear over a page with grain (DRAFT-34) shows the page. */
+async function pixels(canvas: Locator, width: number, points: number[][], paper?: number[]) {
+  return canvas.evaluate((c: HTMLCanvasElement, { width, points, paper }) => {
     const ctx = c.getContext('2d'), scale = c.width / width;
-    return points.map(([x,y]) => [...ctx!.getImageData(Math.floor(x * scale), Math.floor(y * scale), 1, 1).data].slice(0, 3));
-  }, { width, points });
+    return points.map(([x,y]) => {
+      const [r, g, b, a] = ctx!.getImageData(Math.floor(x * scale), Math.floor(y * scale), 1, 1).data;
+      return [r, g, b].map((v, i) => paper && a < 255 ? Math.round((v * a + paper[i] * (255 - a)) / 255) : v);
+    });
+  }, { width, points, paper });
 }
+/** The alpha of the chart's canvas at a CSS point: 0 where the plot is clear, 255 where the chart paints its surface. */
+const alphaAt = (canvas: Locator, width: number, [x, y]: number[]) => canvas.evaluate((c: HTMLCanvasElement, { width, x, y }) => {
+  const scale = c.width / width;
+  return c.getContext('2d')!.getImageData(Math.floor(x * scale), Math.floor(y * scale), 1, 1).data[3];
+}, { width, x, y });
 const distance = (a: number[], b: number[]) => Math.max(...a.map((v: number, i: number) => Math.abs(v - b[i])));
 
 /** Measure the middle of the sharp horizontal band, clear paper, and the original bar fill.
@@ -81,13 +91,15 @@ export async function verifyPalette(page: Page, base: string, style: RingStyle, 
     await page.mouse.move(1, 1);
     await frame.press('Escape');
     await settled(page);
-    const idle = await pixels(canvas, geometry.width, probes);
+    const idle = await pixels(canvas, geometry.width, probes, rgb(paper));
+    // DRAFT-34: Hand-drawn leaves the page's grain showing through its plot, so the canvas there is clear; every other preset paints its surface.
+    assert.equal(await alphaAt(canvas, geometry.width, probes[1]), style === 'hand-drawn' ? 0 : 255, `${style} slot ${i + 1}: the plot is ${style === 'hand-drawn' ? 'clear over the page' : 'painted with the chart surface'}`);
     let pointer;
     for (const input of ['pointer', 'keyboard'] as const) {
       if (input === 'pointer') await pointAt(page, canvas, geometry.width, [cx, y + h / 2]);
       else await selectKey(page, frame, bar.obs!, bars.length);
       assert.equal(await target(page), bar.obs);
-      const [ring, background, fill] = await pixels(canvas, geometry.width, probes);
+      const [ring, background, fill] = await pixels(canvas, geometry.width, probes, rgb(paper));
       const label = `${style} slot ${i + 1} ${input}`;
       assert.ok(distance(background, rgb(paper)) <= 2, label + ' clear paper ' + background);
       assert.deepEqual(fill, idle[2], label + ' bar fill');
@@ -166,12 +178,13 @@ export async function verifySizedMarker(page: Page, base: string, shape: string)
   assert.ok(Math.hypot(at[0]-x, at[1]-y) < radius, shape + ' probe inside the backing');
   await pointAt(page, canvas, geometry.width, m.center);
   assert.equal(await target(page), m.obs);
-  const [pointer] = await pixels(canvas, geometry.width, [at]);
+  const paper = rgb(palettes['hand-drawn'].paper);
+  const [pointer] = await pixels(canvas, geometry.width, [at], paper);
   const i = palettes['hand-drawn'].marks.indexOf(hex(m.stroke!.color));
   assert.ok(i >= 0);
   assert.ok(distance(pointer, rgb(palettes['hand-drawn'].rings[i])) <= 12, shape + ' sharp band ' + pointer);
   await selectKey(page, frame, m.obs!, panel.observations.length);
-  assert.deepEqual(await pixels(canvas, geometry.width, [at]), [pointer]);
+  assert.deepEqual(await pixels(canvas, geometry.width, [at], paper), [pointer]);
   return { shape, pointer };
 }
 

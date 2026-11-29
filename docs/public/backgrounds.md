@@ -4,21 +4,13 @@ description: Put your report on paper grain, graph paper, a soft glow or your ow
 styles: [scientific]
 ---
 
-A background makes a report yours at a glance: paper grain, graph paper, a light from your colour or your own picture behind the page. Three presets ship one, you change it in one word, and text stays as readable as on a flat page.
+A background makes a report yours at a glance: paper grain, graph paper, a light from your colour or your own picture behind the page. Hand-drawn starts with a soft paper grain. You can choose a background in one word, and text stays as readable as on a flat page.
 
 {{background-comparison}}
 
 ## What each preset ships
 
-| Preset | Background | Why |
-| --- | --- | --- |
-| `hand-drawn` | `grain` | Hand lettering on paper. |
-| `scientific` | `grid` at `small` | Graph paper behind the serif text, faint enough to read past. |
-| `sleek` | `glow` | A light from the accent in the top corner of the dark page. |
-| `air` | none | Its white space is the point. |
-| `brutalist` | none | Flat newsprint. |
-
-The extended presets take their base's: `chalk` is Hand-drawn on slate with grain, `ledger` Scientific with its grid, `midnight` Sleek with its glow. A report that names no style renders in Sleek, so it has the glow too.
+Hand-drawn uses `grain` at `xsmall`. Every other preset starts with a flat page, including Sleek, the default when a report names no style.
 
 ## Say it in one word
 
@@ -78,7 +70,7 @@ A background never costs the reader anything:
 - Every ink keeps its contrast over the background's darkest pixel: body text 7:1, secondary text, links and the colours of rises and falls 4.5:1, the accent and chart ticks 3:1.
 - Inks you did not set move a little in lightness to keep that contrast. If they cannot, the background weakens instead, and `richview check` says so with the info `style.background-adjusted`.
 - A picture under text is washed just enough to hold over a black or a white pixel.
-- Charts and tables keep their solid surfaces, and code its own panel, so they read as cards on the background.
+- Charts and tables sit directly on the report and let paper grain show through. Embeds keep a solid surface, and code keeps its own panel.
 - Nothing moves. Paper and PDF print the flat page, and high-contrast and forced-colour modes drop the background.
 
 ## A complete example

@@ -149,13 +149,27 @@ const step = <T>(page: import('playwright').Page, k: number, probe: string, ms: 
   return out;
 }, { k, probe, ms });
 
-/** The drawn pixel at CSS point `p` of chart `k`'s canvas, as `[r, g, b]`. */
+/**
+ * The drawn pixel at CSS point `p` of chart `k`'s canvas, as `[r, g, b]` the way the reader sees it. A plot left
+ * clear over a page with grain (DRAFT-34) shows the page, so a pixel with alpha is laid over the page's colour.
+ */
 const PIXEL = `
   const ctx = canvas.getContext('2d');
   const scale = canvas.width / canvas.clientWidth;
   const at = window.__probe;
   const d = ctx.getImageData(Math.round(at[0] * scale), Math.round(at[1] * scale), 1, 1).data;
-  return [d[0], d[1], d[2]];`;
+  if (d[3] === 255) return [d[0], d[1], d[2]];
+  const colour = text => {
+    const one = document.createElement('canvas'); one.width = one.height = 1;
+    const c = one.getContext('2d', { willReadFrequently: true }); c.clearRect(0, 0, 1, 1); c.fillStyle = text; c.fillRect(0, 0, 1, 1);
+    return [...c.getImageData(0, 0, 1, 1).data];
+  };
+  let page = [255, 255, 255, 255];
+  for (let node = canvas; node; node = node.parentElement) {
+    const seen = colour(getComputedStyle(node).backgroundColor);
+    if (seen[3] === 255) { page = seen; break; }
+  }
+  return [0, 1, 2].map(i => Math.round((d[i] * d[3] + page[i] * (255 - d[3])) / 255));`;
 /** How many pixels in a box around `window.__probe` differ from `window.__before`. */
 const CHANGED = `
   const ctx = canvas.getContext('2d');

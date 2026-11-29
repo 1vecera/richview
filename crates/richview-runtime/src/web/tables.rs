@@ -11,12 +11,18 @@
 //! the rows whose shown text holds every typed word, whatever the case or accents, and says how
 //! many it kept. The static page has no field, so no control is dead before the runtime starts.
 //! Sorting and filtering arrange the rows through one function, so each keeps the other.
+//!
+//! Every table block gets two tools (DRAFT-33): Expand, which opens the table at the width of the
+//! window in a dialog and returns it to its place on Close or Escape, and Download, which saves
+//! every row the author's data has, in the author's order, as a CSV or an Excel workbook. The
+//! rows are read from the page and written by `richview_chart::sheet`, which is pure.
 
-use super::{document, on, query_all, window};
+use super::{document, el, on, query_all, window};
 use richview_chart::data::compare_decimal_text;
+use richview_chart::sheet::{Cell, Sheet, file_stem};
 use std::cmp::Ordering;
-use wasm_bindgen::JsCast;
-use web_sys::Element;
+use wasm_bindgen::{JsCast, JsValue};
+use web_sys::{Element, HtmlElement};
 
 /// A cell's sort key: empty, a number (as decimal text) or text.
 #[derive(Debug, Clone, PartialEq)]
@@ -233,6 +239,7 @@ pub fn mark_table(node: &Element) {
 
 /// The verdict on a table block's short labels, `line` or `wrap`.
 const LABELS: &str = "data-rv-labels";
+const FOLDED_TABLES: &str = "div.rv-table:has(> details.rv-table__overflow)";
 
 /// Every table block that holds a short label (`td.label`, such as `Store 40`).
 fn label_tables() -> Vec<Element> {
@@ -290,6 +297,66 @@ fn fit_labels(tables: &[Element]) {
         // The table stands the other way now: set it back when the verdict is the first way.
         if line == was_line {
             let _ = t.set_attribute(LABELS, if line { "line" } else { "wrap" });
+        }
+    }
+}
+
+/// Copy the visible table's used column widths into its fold, even while it is closed.
+/// Read every header before writing any of the measured widths.
+fn fit_folds(tables: &[Element]) {
+    let measured: Vec<_> = tables
+        .iter()
+        .filter_map(|wrap| {
+            if wrap.has_attribute("data-rv-expanded") {
+                return None;
+            }
+            let fold: HtmlElement = wrap
+                .query_selector(":scope > details.rv-table__overflow > table.rv-table__part")
+                .ok()??
+                .dyn_into()
+                .ok()?;
+            let main = wrap
+                .query_selector(":scope > table.rv-table__part")
+                .ok()??;
+            let width = main.get_bounding_client_rect().width();
+            let headers = main.query_selector_all("thead th").ok()?;
+            let cols = fold.query_selector_all("colgroup col").ok()?;
+            if width <= 0.0 || headers.length() == 0 || headers.length() != cols.length() {
+                return None;
+            }
+            let columns = (0..cols.length())
+                .map(|i| {
+                    let header: Element = headers.item(i)?.dyn_into().ok()?;
+                    let col: HtmlElement = cols.item(i)?.dyn_into().ok()?;
+                    Some((col, header.get_bounding_client_rect().width()))
+                })
+                .collect::<Option<Vec<_>>>()?;
+            Some((fold, width, columns))
+        })
+        .collect();
+    let set_width = |element: &HtmlElement, property: &str, width: f64| {
+        let style = element.style();
+        let value = format!("{width}px");
+        if style.get_property_value(property).ok().as_deref() != Some(value.as_str()) {
+            let _ = style.set_property(property, &value);
+        }
+    };
+    for (fold, width, columns) in measured {
+        set_width(&fold, "--rv-fold-width", width);
+        // The disclosure is as wide as the table. A box that scrolls moves it with the table, and
+        // its summary, stuck to the box's left edge, stays in view only inside it: left as wide
+        // as the box, it scrolled away with the folded rows at the end of a wide table.
+        if let Some(details) = fold
+            .parent_element()
+            .and_then(|parent| parent.dyn_into::<HtmlElement>().ok())
+        {
+            set_width(&details, "min-width", width);
+        }
+        for (column, width) in columns {
+            set_width(&column, "--rv-fold-column", width);
+        }
+        if !fold.has_attribute("data-rv-fold-fit") {
+            let _ = fold.set_attribute("data-rv-fold-fit", "");
         }
     }
 }
@@ -446,8 +513,8 @@ enum Changed<'a> {
     Marks,
 }
 
-/// Measure again on the next frame: the labels of the tables a change can have moved, then
-/// every scroll box's marks. Window resizes, the size observer's notes, fonts that finish
+/// Measure again on the next frame: table labels, scroll marks, then folded columns.
+/// Window resizes, the size observer's notes, fonts that finish
 /// loading and a filter or sort that changes a table's rows all ask here, and one frame answers
 /// however many asked, so a burst of resize events costs one pass.
 fn refit(changed: Changed) {
@@ -476,12 +543,15 @@ fn refit(changed: Changed) {
                 std::mem::take(&mut pending.tables),
             )
         });
-        if all {
+        let folds = if all {
             fit_labels(&label_tables());
+            query_all(FOLDED_TABLES)
         } else {
             fit_labels(&tables);
-        }
+            tables
+        };
         mark_scrollers();
+        fit_folds(&folds);
     });
     let _ = window().request_animation_frame(next.unchecked_ref());
 }
@@ -751,7 +821,11 @@ fn arrange(main: &Element) {
             (if keep { &mut kept } else { &mut dropped }).push(i);
         }
         let matching = kept.len();
-        let (body_now, rest_now) = if rest.is_some() {
+        // An expanded block is one table: every row in its main body, the fold empty and out of sight.
+        let merged = wrap
+            .as_ref()
+            .is_some_and(|w| w.has_attribute("data-rv-expanded"));
+        let (body_now, rest_now) = if rest.is_some() && !merged {
             let split = matching.min(table.places);
             let folded: Vec<usize> = kept[split..].iter().chain(&dropped).copied().collect();
             kept.truncate(split);
@@ -840,6 +914,23 @@ fn arrange(main: &Element) {
     }
 }
 
+/// A table's caption becomes a paragraph above the table that still names it, so the line under
+/// the title (the filter box, the tools) can stand between the title and the headings.
+fn lift_title(wrap: &Element, main: &Element, id: &str) {
+    if let Ok(Some(caption)) = main.query_selector(":scope > caption")
+        && let Ok(title) = document().create_element("p")
+    {
+        let _ = title.set_attribute("id", id);
+        let _ = title.set_attribute("class", "rv-table__title");
+        while let Some(child) = caption.first_child() {
+            let _ = title.append_child(&child);
+        }
+        let _ = wrap.insert_before(&title, Some(main));
+        caption.remove();
+        let _ = main.set_attribute("aria-labelledby", id);
+    }
+}
+
 /// Give each table marked for it (`data-rv-filter`) its filter box (FEA-RP-70): a labelled search
 /// field and a status line that screen readers hear politely, above the rows and under the
 /// table's title. The title leaves the caption for a paragraph that still names the table, so the
@@ -866,19 +957,7 @@ fn add_filters() {
         ) else {
             continue;
         };
-        if let Ok(Some(caption)) = main.query_selector(":scope > caption")
-            && let Ok(title) = doc.create_element("p")
-        {
-            let id = format!("rv-table-title-{n}");
-            let _ = title.set_attribute("id", &id);
-            let _ = title.set_attribute("class", "rv-table__title");
-            while let Some(child) = caption.first_child() {
-                let _ = title.append_child(&child);
-            }
-            let _ = wrap.insert_before(&title, Some(&main));
-            caption.remove();
-            let _ = main.set_attribute("aria-labelledby", &id);
-        }
+        lift_title(&wrap, &main, &format!("rv-table-title-{n}"));
         let id = format!("rv-table-filter-{n}");
         let _ = line.set_attribute("class", "rv-table__filter");
         let _ = label.set_attribute("for", &id);
@@ -940,6 +1019,420 @@ fn add_filters() {
     });
 }
 
+/// The words of a table's tools in the page's language.
+struct ActionWords {
+    group: &'static str,
+    expand: &'static str,
+    close: &'static str,
+    download: &'static str,
+}
+
+fn action_words() -> ActionWords {
+    match lang().split('-').next().unwrap_or("en") {
+        "cs" => ActionWords {
+            group: "Akce tabulky",
+            expand: "Zvětšit tabulku",
+            close: "Zavřít zvětšenou tabulku",
+            download: "Stáhnout tabulku",
+        },
+        "sk" => ActionWords {
+            group: "Akcie tabuľky",
+            expand: "Zväčšiť tabuľku",
+            close: "Zavrieť zväčšenú tabuľku",
+            download: "Stiahnuť tabuľku",
+        },
+        "de" => ActionWords {
+            group: "Tabellenaktionen",
+            expand: "Tabelle vergrößern",
+            close: "Vergrößerte Tabelle schließen",
+            download: "Tabelle herunterladen",
+        },
+        "fr" => ActionWords {
+            group: "Actions du tableau",
+            expand: "Agrandir le tableau",
+            close: "Fermer le tableau agrandi",
+            download: "Télécharger le tableau",
+        },
+        "es" => ActionWords {
+            group: "Acciones de la tabla",
+            expand: "Ampliar la tabla",
+            close: "Cerrar la tabla ampliada",
+            download: "Descargar la tabla",
+        },
+        _ => ActionWords {
+            group: "Table actions",
+            expand: "Expand table",
+            close: "Close expanded table",
+            download: "Download table",
+        },
+    }
+}
+
+/// One of the chart actions' icons, drawn in the text colour.
+fn icon(kind: &str, class: &str) -> String {
+    format!(
+        "<svg class=\"rv-table__icon {class}\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"{}\"/></svg>",
+        richview_chart::interaction::action_icon(kind)
+    )
+}
+
+/// The group of a table's tools: Download, which opens the two formats beside it, and Expand,
+/// which is Close while the table is expanded. Icons alone, as the chart's actions are; the
+/// label is the name (FEA-CH-43).
+fn actions_html(n: usize) -> String {
+    let words = action_words();
+    format!(
+        concat!(
+            "<span class=\"rv-table__actions\" role=\"group\" aria-label=\"{group}\">",
+            "<span class=\"rv-table__download\">",
+            "<button type=\"button\" class=\"rv-table__action rv-table__action--download\" aria-label=\"{download}\" title=\"{download}\" aria-expanded=\"false\" aria-controls=\"rv-table-formats-{n}\">{download_icon}</button>",
+            "<span class=\"rv-table__formats\" id=\"rv-table-formats-{n}\" hidden>",
+            "<button type=\"button\" class=\"rv-table__format\" data-rv-format=\"csv\">CSV</button>",
+            "<button type=\"button\" class=\"rv-table__format\" data-rv-format=\"xlsx\">Excel</button>",
+            "</span></span>",
+            "<button type=\"button\" class=\"rv-table__action rv-table__action--expand\" aria-label=\"{expand}\" title=\"{expand}\" aria-haspopup=\"dialog\">{expand_icon}{close_icon}</button>",
+            "</span>"
+        ),
+        group = words.group,
+        download = words.download,
+        expand = words.expand,
+        n = n,
+        download_icon = icon("download", "rv-table__icon--download"),
+        expand_icon = icon("expand", "rv-table__icon--expand"),
+        close_icon = icon("close", "rv-table__icon--close"),
+    )
+}
+
+/// The cell's value as the author's data has it: a number at the precision the cell shows, the
+/// address a link stands for, the text, or nothing for a missing value (TYP-91).
+fn cell_of(td: &Element, comma: bool) -> Cell {
+    let text = td.text_content().unwrap_or_default();
+    let shown = text.trim();
+    if let Some(value) = td
+        .get_attribute("data-rv-sort-value")
+        .and_then(|v| v.trim().parse::<f64>().ok())
+        .filter(|v| v.is_finite())
+    {
+        return Cell::shown(value, shown, comma);
+    }
+    if let Ok(Some(link)) = td.query_selector("a[href]")
+        && let Some(address) = link.get_attribute("href")
+    {
+        return Cell::Text(address);
+    }
+    if shown == "–" || shown == "—" || richview_chart::rows::is_missing_text(shown) {
+        return Cell::Empty;
+    }
+    Cell::Text(shown.to_owned())
+}
+
+/// The elements a node holds directly.
+fn children(node: &Element) -> Vec<Element> {
+    let list = node.children();
+    (0..list.length()).filter_map(|i| list.item(i)).collect()
+}
+
+/// A table block's rows in the author's order, every one: the rows the sorts and the filter
+/// moved or hid, and the folded rows past `max_rows`, but not the total row, which is derived.
+fn author_rows(wrap: &Element, main: &Element) -> Vec<Element> {
+    let known = TABLES.with(|tables| {
+        tables
+            .borrow()
+            .iter()
+            .find(|t| t.main == *main)
+            .map(|t| t.rows.iter().map(|r| r.tr.clone()).collect::<Vec<_>>())
+    });
+    if let Some(rows) = known {
+        return rows;
+    }
+    let mut rows = Vec::new();
+    for part in [
+        main.query_selector("tbody"),
+        wrap.query_selector(".rv-table__overflow tbody"),
+    ] {
+        if let Ok(Some(body)) = part {
+            rows.extend(children(&body));
+        }
+    }
+    rows
+}
+
+/// A table block as the sheet that both downloads are written from.
+fn sheet_of(wrap: &Element) -> Option<Sheet> {
+    let main = wrap.query_selector(":scope > table").ok().flatten()?;
+    let head = main.query_selector("thead tr").ok().flatten()?;
+    let comma = decimal_comma();
+    let name = wrap
+        .query_selector(".rv-table__title")
+        .ok()
+        .flatten()
+        .and_then(|t| t.text_content())
+        .map(|t| t.trim().to_owned())
+        .unwrap_or_default();
+    Some(Sheet {
+        name,
+        header: children(&head)
+            .iter()
+            .map(|th| th.text_content().unwrap_or_default().trim().to_owned())
+            .collect(),
+        rows: author_rows(wrap, &main)
+            .iter()
+            .map(|tr| children(tr).iter().map(|td| cell_of(td, comma)).collect())
+            .collect(),
+    })
+}
+
+/// Save a table block as `csv` or `xlsx`, named after its title.
+fn save(wrap: &Element, format: &str) {
+    let Some(sheet) = sheet_of(wrap) else {
+        return;
+    };
+    let options = web_sys::BlobPropertyBag::new();
+    let blob = if format == "xlsx" {
+        options.set_type("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        let bytes = js_sys::Uint8Array::from(sheet.xlsx().as_slice());
+        web_sys::Blob::new_with_u8_array_sequence_and_options(&js_sys::Array::of1(&bytes), &options)
+    } else {
+        options.set_type("text/csv;charset=utf-8");
+        web_sys::Blob::new_with_str_sequence_and_options(
+            &js_sys::Array::of1(&JsValue::from_str(&sheet.csv())),
+            &options,
+        )
+    };
+    if let Ok(blob) = blob {
+        super::host::download(&format!("{}.{format}", file_stem(&sheet.name)), &blob);
+    }
+}
+
+/// Open or fold the formats beside a Download button.
+fn set_formats(button: &Element, open: bool) {
+    let _ = button.set_attribute("aria-expanded", if open { "true" } else { "false" });
+    if let Some(formats) = button.next_element_sibling() {
+        if open {
+            let _ = formats.remove_attribute("hidden");
+        } else {
+            let _ = formats.set_attribute("hidden", "");
+        }
+    }
+}
+
+/// Name a block's Expand button for what it does now: expand, or close the expanded table.
+fn name_expand(wrap: &Element, expanded: bool) {
+    let words = action_words();
+    let label = if expanded { words.close } else { words.expand };
+    if let Ok(Some(button)) = wrap.query_selector(".rv-table__action--expand") {
+        let _ = button.set_attribute("aria-label", label);
+        let _ = button.set_attribute("title", label);
+    }
+}
+
+/// Focus an element without scrolling to it.
+fn focus(node: &Element) {
+    if let Some(node) = node.dyn_ref::<web_sys::HtmlElement>() {
+        let options = web_sys::FocusOptions::new();
+        options.set_prevent_scroll(true);
+        let _ = node.focus_with_options(&options);
+    }
+}
+
+/// Arrange a table block's rows again, as its state asks: the folded rows join the main body while it is expanded.
+fn arrange_block(wrap: &Element) {
+    if let Ok(Some(main)) = wrap.query_selector(":scope > table") {
+        arrange(&main);
+    }
+}
+
+/// Open a table block at the width of the window. The block itself moves into a modal dialog
+/// that sits in its own parent, so the report's table styles still reach it, and a placeholder
+/// of its height keeps its place on the page. Sorting and filtering are the block's own, so they
+/// work as they did and the block comes back as it was left.
+fn expand(wrap: &Element) {
+    let Some(parent) = wrap.parent_node() else {
+        return;
+    };
+    let hold = el("div", "rv-table-hold");
+    let _ = hold.set_attribute("aria-hidden", "true");
+    let _ = hold.style().set_property(
+        "height",
+        &format!("{}px", wrap.get_bounding_client_rect().height()),
+    );
+    let dialog: web_sys::HtmlDialogElement = el("dialog", "rv-table-dialog").unchecked_into();
+    match wrap
+        .query_selector(".rv-table__title[id]")
+        .ok()
+        .flatten()
+        .and_then(|t| t.get_attribute("id"))
+    {
+        Some(id) => {
+            let _ = dialog.set_attribute("aria-labelledby", &id);
+        }
+        None => {
+            let _ = dialog.set_attribute("aria-label", table_name());
+        }
+    }
+    let _ = parent.insert_before(&hold, Some(wrap));
+    let _ = parent.insert_before(&dialog, Some(wrap));
+    let _ = dialog.append_child(wrap);
+    let _ = wrap.set_attribute("data-rv-expanded", "");
+    // The author's max_rows sets the view on the page; a reader who expands the table asked for
+    // all of it, as one table: the folded rows join the main body and the fold goes (arrange).
+    arrange_block(wrap);
+    name_expand(wrap, true);
+    let _ = dialog.show_modal();
+    let _ = document()
+        .body()
+        .map(|b| b.class_list().add_1("rv-scroll-locked"));
+    let element: Element = dialog.clone().into();
+    on(&element.clone().into(), "cancel", move |event| {
+        event.prevent_default();
+        collapse(&element);
+    });
+    refit(Changed::Table(wrap));
+    if let Ok(Some(button)) = wrap.query_selector(".rv-table__action--expand") {
+        focus(&button);
+    }
+}
+
+/// Close an expanded table: the block returns to its place and the page is as it was.
+fn collapse(dialog: &Element) {
+    let wrap = dialog.query_selector(":scope > .rv-table").ok().flatten();
+    let hold = dialog
+        .previous_element_sibling()
+        .filter(|h| h.class_list().contains("rv-table-hold"));
+    if let (Some(wrap), Some(hold)) = (&wrap, &hold)
+        && let Some(parent) = hold.parent_node()
+    {
+        let _ = parent.insert_before(wrap, Some(hold));
+    }
+    if let Some(wrap) = &wrap {
+        let _ = wrap.remove_attribute("data-rv-expanded");
+        // The rows past the author's max_rows fold again, in the order the reader left them.
+        arrange_block(wrap);
+        name_expand(wrap, false);
+        for open in query_all(".rv-table__download button[aria-expanded=true]") {
+            set_formats(&open, false);
+        }
+    }
+    if let Some(hold) = hold {
+        hold.remove();
+    }
+    if let Ok(d) = dialog.clone().dyn_into::<web_sys::HtmlDialogElement>() {
+        d.close();
+    }
+    dialog.remove();
+    let _ = document()
+        .body()
+        .map(|b| b.class_list().remove_1("rv-scroll-locked"));
+    if let Some(wrap) = wrap {
+        refit(Changed::Table(&wrap));
+        if let Ok(Some(button)) = wrap.query_selector(".rv-table__action--expand") {
+            focus(&button);
+        }
+    }
+}
+
+/// Give every table block its tools: the line under its title holds Download and Expand, beside
+/// the filter box where there is one. A table without a filter gets the line as a paragraph of
+/// its own, with its title lifted out of the caption as the filtered tables' is. The static page
+/// has none of it, so no control is dead before the runtime starts. Slides and the authoring
+/// view's tables keep to their own tools.
+fn add_actions() {
+    for (n, wrap) in query_all("div.rv-table").into_iter().enumerate() {
+        if wrap.has_attribute("data-rv-actions")
+            || wrap
+                .closest(".rv-slot, .rv-slide, dialog")
+                .ok()
+                .flatten()
+                .is_some()
+            || wrap
+                .query_selector(":scope > script[data-rv-table]")
+                .ok()
+                .flatten()
+                .is_some()
+        {
+            continue;
+        }
+        let Ok(Some(main)) = wrap.query_selector(":scope > table[data-rv-typed]") else {
+            continue;
+        };
+        let line = match wrap.query_selector(":scope > .rv-table__filter") {
+            Ok(Some(line)) => line,
+            _ => {
+                lift_title(&wrap, &main, &format!("rv-table-head-{n}"));
+                let Ok(line) = document().create_element("p") else {
+                    continue;
+                };
+                let _ = line.set_attribute("class", "rv-table__bar");
+                let _ = wrap.insert_before(&line, Some(&main));
+                line
+            }
+        };
+        let holder = el("span", "");
+        holder.set_inner_html(&actions_html(n));
+        if let Some(group) = holder.first_element_child() {
+            let _ = line.append_child(&group);
+        }
+        let _ = wrap.set_attribute("data-rv-actions", "ready");
+    }
+    let target: web_sys::EventTarget = document().into();
+    on(&target, "click", |event| {
+        let Some(target) = event.target().and_then(|t| t.dyn_into::<Element>().ok()) else {
+            return;
+        };
+        let menu = target.closest(".rv-table__download").ok().flatten();
+        // A click anywhere else folds the formats.
+        for open in query_all(".rv-table__download button[aria-expanded=true]") {
+            if open.closest(".rv-table__download").ok().flatten() != menu {
+                set_formats(&open, false);
+            }
+        }
+        if let Ok(Some(button)) = target.closest(".rv-table__action--download") {
+            let open = button.get_attribute("aria-expanded").as_deref() != Some("true");
+            set_formats(&button, open);
+        } else if let Ok(Some(format)) = target.closest(".rv-table__format") {
+            let Ok(Some(wrap)) = format.closest(".rv-table") else {
+                return;
+            };
+            save(
+                &wrap,
+                &format.get_attribute("data-rv-format").unwrap_or_default(),
+            );
+            if let Ok(Some(button)) = wrap.query_selector(".rv-table__action--download") {
+                set_formats(&button, false);
+                focus(&button);
+            }
+        } else if let Ok(Some(button)) = target.closest(".rv-table__action--expand") {
+            let Ok(Some(wrap)) = button.closest(".rv-table") else {
+                return;
+            };
+            match wrap.closest("dialog.rv-table-dialog").ok().flatten() {
+                Some(dialog) => collapse(&dialog),
+                None => expand(&wrap),
+            }
+        }
+    });
+    // Escape folds the formats first, and a second one closes an expanded table.
+    on(&target, "keydown", |event| {
+        let Some(key) = event.dyn_ref::<web_sys::KeyboardEvent>() else {
+            return;
+        };
+        if key.key() != "Escape" {
+            return;
+        }
+        let Some(target) = event.target().and_then(|t| t.dyn_into::<Element>().ok()) else {
+            return;
+        };
+        if let Ok(Some(menu)) = target.closest(".rv-table__download")
+            && let Ok(Some(button)) = menu.query_selector(".rv-table__action--download")
+            && button.get_attribute("aria-expanded").as_deref() == Some("true")
+        {
+            event.prevent_default();
+            set_formats(&button, false);
+            focus(&button);
+        }
+    });
+}
+
 pub fn start() {
     fit_labels(&label_tables());
     mark_scrollers();
@@ -960,7 +1453,9 @@ pub fn start() {
     on(&fonts.into(), "loadingdone", |_| refit(Changed::Any));
     upgrade_headers();
     add_filters();
-    // Sort buttons and filter boxes change what fits.
+    add_actions();
+    fit_folds(&query_all(FOLDED_TABLES));
+    // Sort buttons, filter boxes and the tools' line change what fits.
     refit(Changed::Any);
     open_for_print();
     let target: web_sys::EventTarget = document().into();

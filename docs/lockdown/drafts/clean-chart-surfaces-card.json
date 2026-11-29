@@ -1,0 +1,51 @@
+{
+  "id": "drafts-clean-chart-surfaces",
+  "title": "Draft card for chart surfaces and preset backgrounds",
+  "status": "draft",
+  "summary": "DRAFT-34 amends the figure framing and background proposals in Part 06 after Daniel's 26 November review.",
+  "items": [
+    {
+      "id": "DRAFT-34",
+      "part": "06-styles",
+      "kind": "style",
+      "importance": "important",
+      "refId": "S-CHART-SURFACES",
+      "component": "C-WEB-CHART-HOST",
+      "group": "Charts",
+      "title": "Charts sit directly on the report",
+      "question": "How should the chart figure, page and header share a surface in each preset?",
+      "why": "The figure card reduces chart space, especially on a phone. A pattern behind the report also makes a flat header look like a different surface. Daniel reviewed both in the 26 November screen annotation.",
+      "proposed": "Every preset puts its chart figures directly on the report at phone and desktop widths. A figure has no card fill, border, shadow, rounded corners or card inset. Tables sit directly on the page too, and their row rules and heading line stay visible. The chart surface token takes the page colour. On a page with paper grain, the screen chart leaves the page visible through the plot. Captions are plain text. Keep the title, actions, controls and legend in their style's order, and leave a half body line before a below-plot title or description and between the figure and its source. Every preset starts with a flat page except Hand-drawn, which keeps its page grain at `xsmall`. The report header and contents share the page background. The flagship's site header and style rail use the same page colour and texture as its active report. Authors may still set an explicit background in a style file or report frontmatter, with the placement and contrast rules of STY-74.",
+      "options": [
+        {
+          "label": "Use one surface for the preset",
+          "detail": "Give charts the page colour and leave Hand-drawn's light paper grain as the only preset pattern."
+        },
+        {
+          "label": "Keep the current preset framing and backgrounds",
+          "detail": "The figure frame and default background continue to vary by style."
+        }
+      ],
+      "recommendation": "Use one surface for the preset, following Daniel's review on 26 November.",
+      "confidence": "stated",
+      "sources": [
+        {
+          "label": "Daniel's 26 November screen annotation, frames 02 to 10. Remove chart cards in every style, soften the retained Hand-drawn grain, and match the header to the page.",
+          "ref": "2026-11-26 screen annotation 893121d3",
+          "date": "2026-11-26"
+        },
+        {
+          "label": "Styles vary in structure, including chart title and legend placement",
+          "ref": "STY-01",
+          "date": "2026-10-26"
+        },
+        {
+          "label": "Background choices and contrast floors",
+          "ref": "STY-74",
+          "date": "2026-11-19"
+        }
+      ],
+      "conflicts": "STY-01 and STY-67 allow default outlines and shading to distinguish styles. STY-09 and STY-11 specify a separate chart colour. STY-18 and STY-40 name the chart surface role, which now takes the page colour in every preset. STY-74 gives three presets default backgrounds and paints a solid surface around charts and tables. This changes those defaults and carries the background through the flagship frame in STY-60. STY-39 still governs where a title, description or legend goes. Scientific's below-plot caption is plain text under this ruling."
+    }
+  ]
+}

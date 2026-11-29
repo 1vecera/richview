@@ -13,6 +13,9 @@ archive=richview-x86_64-unknown-linux-gnu.tar.gz
 slot=$HOME/tmp/richview-rewrite/locks/lenovo-3
 task=$2
 [[ "$task" == public || "$task" == private ]] || exit 2
+# The CLI version the release expects (the descriptor's binaryVersion), from the caller: no version is written in this script.
+version=${3:-}
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'usage: lenovo-build.sh FINAL public|private BINARY_VERSION' >&2; exit 2; }
 phase=preflight
 
 record_status() {
@@ -48,8 +51,17 @@ if [[ -d "$seed/linux" ]]; then mv "$seed/linux" "$seed/linux-prior-$(date +%s)"
 if [[ -d "$seed/checkout/tmp/wasm-from" ]]; then mv "$seed/checkout/tmp/wasm-from" "$seed/wasm-from-prior-$(date +%s)"; fi
 date '+Linux public started %F %T %Z' > "$release/linux-$short.log"
 bash "$kit/native-build.sh" linux "$seed" "$seed/wasm" >> "$release/linux-$short.log" 2>&1
-grep -Fq "richview 3.0.0 (commit $(sed -n 's/^public=//p' "$seed/manifest" | cut -c1-10), runtime $(cat "$seed/wasm/RUNTIME"))" "$release/linux-$short.log"
-(cd "$seed/linux" && sha256sum "$archive" manifest.json > SHA256SUMS)
+grep -Fq "richview $version (commit $(sed -n 's/^public=//p' "$seed/manifest" | cut -c1-10), runtime $(cat "$seed/wasm/RUNTIME"))" "$release/linux-$short.log"
+# The VS Code extension of this platform, from the editor and worker the build staged beside it. Its programs, like the archive's, need glibc 2.35 at most.
+vsix=richview-vscode-linux-x64.vsix
+bin=$seed/checkout/packages/vscode/bin
+for binary in richview-editor richview-sql-worker; do
+  glibc=$(objdump -T "$bin/$binary" | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1)
+  printf '%s %s\n' "$binary" "$glibc" >> "$release/linux-$short.log"
+  [[ $(printf '%s\n' "$glibc" GLIBC_2.35 | sort -V | tail -1) == GLIBC_2.35 ]]
+done
+bash "$release/package-vsix.sh" "$seed/checkout" linux-x64 "$bin" "$seed/linux/$vsix" >> "$release/linux-$short.log" 2>&1
+(cd "$seed/linux" && sha256sum "$archive" "$vsix" manifest.json > SHA256SUMS)
 date '+Linux public verified %F %T %Z' > "$release/linux-$short.done"
 
 phase=complete
@@ -81,9 +93,9 @@ cd "$go5"
   printf '%s\n' "$identity"
   mkdir check
   tar -xzf "$archive" -C check ./bin/richview ./bin/richview-sql-worker
-  version=$(check/bin/richview --version)
-  printf '%s\n' "$version"
-  [[ "$version" == "richview 3.0.0 (commit ${final:0:10}, runtime $(cat "$seed/wasm/RUNTIME"))" ]]
+  installed=$(check/bin/richview --version)
+  printf '%s\n' "$installed"
+  [[ "$installed" == "richview $version (commit ${final:0:10}, runtime $(cat "$seed/wasm/RUNTIME"))" ]]
   worker=$(printf '{}' | check/bin/richview-sql-worker)
   printf 'worker: %s\n' "$worker"
   [[ "$worker" == '{"status":"failed","error":"input"}' ]]

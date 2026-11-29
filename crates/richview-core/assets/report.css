@@ -254,6 +254,7 @@ body {
   font-size: calc(var(--rv-size-small) * .92); line-height: 1.4; color: var(--rv-ink-soft);
   margin-block: calc(var(--rv-line) * .25) var(--rv-line);
 }
+.rv-report__body .rv-chart + .rv-source { margin-top: calc(var(--rv-line) * .5); }
 .rv-report__body .rv-source a { color: inherit; }
 .rv-report__body .rv-source code { background: none; padding: 0; }
 /* Stat line: the value under one rule, at the h1 size so the title stays the largest text.

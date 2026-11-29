@@ -5,7 +5,7 @@
 //! every CSS value here is generated from validated numbers (INT-28, ARC-12, ARC-13). The
 //! background yields to the text: each ink keeps its STY-25 floor over the background's worst
 //! pixel. Inks the author did not set move in lightness first; only when they cannot does the
-//! background weaken. Charts, tables and embeds keep solid surfaces, and code keeps its own opaque
+//! background weaken. Embeds keep solid surfaces, and code keeps its own opaque
 //! panel (STY-61). Everything is screen only:
 //! paper prints the flat page (STY-21).
 
@@ -349,8 +349,8 @@ fn wash(document: &Value, page: Oklch, step: usize) -> f64 {
     (spread * 1000.0).round() / 1000.0
 }
 
-/// The solid surfaces figures keep over a page background.
-const SOLID: &str = ".rv-chart,.rv-table,.rv-table-scroll,.rv-embed{background:var(--rv-bg-chart);box-shadow:0 0 0 .75rem var(--rv-bg-chart);border-radius:var(--rv-radius-s,0)}";
+/// Embeds keep their surfaces over a page background.
+const EMBED_SURFACE: &str = ".rv-embed{background:var(--rv-bg-chart);box-shadow:0 0 0 .75rem var(--rv-bg-chart);border-radius:var(--rv-radius-s,0)}";
 /// High contrast and forced colours show the flat page.
 const PLAIN: &str = "@media (prefers-contrast:more),(forced-colors:active){html{background:var(--rv-bg)!important}.rv-report__header::before,.rv-report__header::after,body::before{display:none}}\n";
 /// The sheet the report sits on when its background is in the margins.
@@ -427,7 +427,13 @@ pub(super) fn css(document: &Value) -> String {
         return String::new();
     }
     let layers = layers.join(",");
-    let mut css = String::from("@media screen{");
+    let mut css = String::new();
+    // The frame token also tells the live canvas to let the grain show through. Keep the
+    // token available while printing so charts first mounted there know how to draw on screen.
+    if spec.place == "page" && spec.texture.as_deref() == Some("grain") && spec.gradient.is_none() {
+        css.push_str(".rv-report .rv-chart:not(.rv-chart--expanded)>.rv-chart__frame{--rv-plot-background:transparent}\n");
+    }
+    css.push_str("@media screen{");
     match spec.place.as_str() {
         "header" => css.push_str(&format!(
             "body{{overflow-x:clip}}.rv-report__header{{position:relative;isolation:isolate;margin-bottom:var(--rv-line)}}.rv-report__header::before{{content:\"\";position:absolute;z-index:-1;top:-100vh;bottom:calc(-1 * var(--rv-line));left:calc(50% - 50vw);width:100vw;background:{layers},{page}}}"
@@ -440,9 +446,9 @@ pub(super) fn css(document: &Value) -> String {
         }
         _ => {
             css.push_str(&format!(
-                "html{{background:{layers},{page}}}body{{background:transparent}}"
+                "html{{background:var(--rv-page-background);--rv-page-background:{layers},{page}}}body{{background:transparent}}"
             ));
-            css.push_str(SOLID);
+            css.push_str(EMBED_SURFACE);
         }
     }
     css.push_str("}\n");
@@ -469,7 +475,7 @@ pub(crate) fn picture_css(document: &Value, uri: &str, width: u32, height: u32) 
             );
             let ratio = f64::from(width) / f64::from(height.max(1));
             css.push_str(&format!(
-                "html{{background:linear-gradient(to bottom,{veil} 0,{veil} 55vh,{page} 100vh) 0 0/100% 100% no-repeat,{image} 50% 0/max(100%,calc(100vh * {ratio:.4})) auto no-repeat,{page}}}body{{background:transparent}}{SOLID}"
+                "html{{background:linear-gradient(to bottom,{veil} 0,{veil} 55vh,{page} 100vh) 0 0/100% 100% no-repeat,{image} 50% 0/max(100%,calc(100vh * {ratio:.4})) auto no-repeat,{page}}}body{{background:transparent}}{EMBED_SURFACE}"
             ));
         }
         "margins" => {

@@ -1,6 +1,6 @@
 # Performance budgets
 
-The release and full gates run [the perf step](../tools/rv-gate/perf.mts) and its [budget definitions](../tools/rv-gate/lib/perf.mts). Measurements identify the source and runtime hashes; an older capture does not establish a new build's performance. Historical captures remain in [merged baseline `3c07128`](https://github.com/richview-universe/richview-v3/tree/3c07128b7139687b754f6e1b5848c2a46c31cfe5/docs/evidence).
+The release and full gates run [the perf step](../tools/rv-gate/perf.mts) and its [budget definitions](../tools/rv-gate/lib/perf.mts). Measurements identify the source and runtime hashes; an older capture does not establish a new build's performance. The merged baseline `3c07128` recorded the historical captures in `docs/evidence`.
 
 Until launch, Daniel’s 9 November ruling makes all size limits advisory: the perf step records measurements and original limits and reports overages without failing. Missing or invalid measurements still fail; timing, instructions and memory remain binding. Trimming and restoring the size gates is tracked in Linear.
 

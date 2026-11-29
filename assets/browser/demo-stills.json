@@ -1,0 +1,12 @@
+[
+  { "width": 360, "height": 844, "dpr": 2, "file": "demo-360-2.webp" },
+  { "width": 360, "height": 844, "dpr": 3, "file": "demo-360-3.webp" },
+  { "width": 390, "height": 844, "dpr": 2, "file": "demo-390-2.webp" },
+  { "width": 390, "height": 844, "dpr": 3, "file": "demo-390-3.webp" },
+  { "width": 412, "height": 844, "dpr": 2, "file": "demo-412-2.webp" },
+  { "width": 412, "height": 844, "dpr": 2.625, "file": "demo-412-2_625.webp" },
+  { "width": 412, "height": 844, "dpr": 3, "file": "demo-412-3.webp" },
+  { "width": 430, "height": 844, "dpr": 2, "file": "demo-430-2.webp" },
+  { "width": 430, "height": 844, "dpr": 3, "file": "demo-430-3.webp" },
+  { "width": 1280, "height": 900, "dpr": 1, "file": "demo-1280-1.webp" }
+]

@@ -1,6 +1,8 @@
 // Host reason (ARC-03): runs a release's parts in their fixed order with a journal for each part (DEL-83).
 // One go covers the parts it names. Checks that can run before a deploy run first. A part that fails stops and rolls back alone:
-// the parts that do not need it still run, and the parts that do are skipped and named.
+// the parts that do not need it still run, and the parts that do are skipped and named. With `stopOnFailure` (the run's
+// --first-failure-stops) the first part that fails or is refused stops the whole release instead: every part not yet finished is
+// skipped and names that failure, so no deploy follows it.
 import { activeParts } from "./parts.mts";
 import { runBuiltin } from "./predeploy.mts";
 import { verifiedGo } from "./go.mts";
@@ -21,10 +23,12 @@ export type PartState = {
 	carried?: boolean; updatedAt?: string;
 };
 export type Runner = {step(input: {step: string; args: string[]; part: string; stage: StageOrRollback; spec: Step}): {code?: number} | Promise<{code?: number}>};
-type RunOptions = {model: PartsModel; desc: ReleaseDescriptor; chosen: string[]; journal: Journal; runner: Runner; ctx: CheckContext; log?: (line: string) => void; now?: () => string; stubbed?: boolean};
+type RunOptions = {model: PartsModel; desc: ReleaseDescriptor; chosen: string[]; journal: Journal; runner: Runner; ctx: CheckContext; log?: (line: string) => void; now?: () => string; stubbed?: boolean; stopOnFailure?: boolean};
 
 const BAD = new Set(["refused", "failed-unchanged", "failed-rolled-back", "failed-left", "skipped"]);
 export const isBad = (status: Status) => BAD.has(status);
+/** A part that failed or was refused itself, not one skipped for another's failure. */
+const FAILED = new Set(["refused", "failed-unchanged", "failed-rolled-back", "failed-left"]);
 
 /** The outcome words of the final report, in plain terms. */
 export const OUTCOME = {
@@ -46,7 +50,7 @@ const STAGES = ["prepare", "checks", "deploy"];
  * Run the stages over the active parts. `runner.step({step, args, part, stage})` returns `{code}`; `ctx` carries what the built-in
  * checks need (and `newWorker()`, which reads the Worker a failed deploy left). The result is the state of every part.
  */
-export async function runRelease({ model, desc, chosen, journal, runner, ctx, log = () => {}, now = () => new Date().toISOString(), stubbed = false }: RunOptions) {
+export async function runRelease({ model, desc, chosen, journal, runner, ctx, log = () => {}, now = () => new Date().toISOString(), stubbed = false, stopOnFailure = false }: RunOptions) {
 	const active = activeParts(model, chosen), activeIds = new Set(active.map((p) => p.id));
 	const states = new Map<string, PartState>();
 	for (const part of model.parts) {
@@ -61,7 +65,13 @@ export async function runRelease({ model, desc, chosen, journal, runner, ctx, lo
 	const state = (id: string) => states.get(id)!; // The runner only works on known part ids.
 	const save = (id: string) => { state(id).updatedAt = now(); journal.writePart(id, state(id)); };
 	const say = (line: string) => { log(line); journal.event({ at: now(), line }); };
-	const set = (id: string, status: Status, reason = "") => { Object.assign(state(id), { status, reason }); save(id); say(`${id}: ${status}${reason ? ` — ${reason}` : ""}`); };
+	// The first failure, when it stops the release: a part latched from an earlier run counts from the start.
+	let stopped: string | null = null;
+	const failed = (id: string) => { if (stopOnFailure && !stopped && FAILED.has(state(id).status)) stopped = `${id} (${OUTCOME[state(id).status]})`; };
+	const set = (id: string, status: Status, reason = "") => { Object.assign(state(id), { status, reason }); save(id); say(`${id}: ${status}${reason ? ` — ${reason}` : ""}`); failed(id); };
+	for (const id of activeIds) failed(id);
+	/** With stopOnFailure, a part not finished when the release stopped is skipped and names the failure; true when it was. */
+	const halt = (id: string) => { if (!stopped) return false; set(id, "skipped", `stopped after ${stopped}: the first failure stops the release`); return true; };
 
 	// A part waits for the shared prelude and for each need to have finished the same stage; a need that failed, was refused or was skipped blocks it.
 	const blocker = (part: Part, stage: Stage) => {
@@ -108,6 +118,7 @@ export async function runRelease({ model, desc, chosen, journal, runner, ctx, lo
 	for (const part of active) {
 		const s = state(part.id);
 		if (s.status !== "pending" || s.done.prepare) continue;
+		if (halt(part.id)) continue;
 		const why = blocker(part, "prepare");
 		if (why) { set(part.id, "skipped", `needs ${why}`); continue; }
 		if (part.implicitFor && !part.implicitFor.some((id) => activeIds.has(id) && viable(id, part.id))) { set(part.id, "skipped", "no part that needs it can run"); continue; }
@@ -122,6 +133,7 @@ export async function runRelease({ model, desc, chosen, journal, runner, ctx, lo
 	for (const part of active) {
 		const s = state(part.id);
 		if (s.status !== "pending" || !s.done.prepare || s.done.checks) continue;
+		if ((part.checks?.length || part.deploy?.length || part.closing?.length) && halt(part.id)) continue;
 		const why = blocker(part, "checks");
 		if (why) { set(part.id, "skipped", `needs ${why}`); continue; }
 		let refused = null;
@@ -166,6 +178,7 @@ export async function runRelease({ model, desc, chosen, journal, runner, ctx, lo
 		const s = state(part.id);
 		if (s.status !== "pending" || !s.done.checks || s.done.deploy) continue;
 		if (!part.deploy) { s.done.deploy = true; if (!part.closing) set(part.id, "passed"); else save(part.id); continue; }
+		if (halt(part.id)) continue;
 		const why = blocker(part, "deploy");
 		if (why) { set(part.id, "skipped", `needs ${why}`); continue; }
 		const missing = (part.rollback?.requires ?? []).filter((key) => journal.get(key) === undefined);
@@ -197,6 +210,7 @@ export async function runRelease({ model, desc, chosen, journal, runner, ctx, lo
 	for (const part of active) {
 		const s = state(part.id);
 		if (s.status !== "deployed") continue;
+		if (stopped) { set(part.id, "held", `${part.closing!.map((s) => s.outward ?? s.step).join(", ")}: the release stopped after ${stopped}, so it stays as it is`); continue; }
 		const waiting = (part.closingAfter ?? []).filter((id) => state(id) && state(id).status !== "excluded" && state(id).status !== "passed");
 		if (waiting.length) { set(part.id, "held", `${part.closing!.map((s) => s.outward ?? s.step).join(", ")}: waiting for ${waiting.map((id) => `${id} (${OUTCOME[state(id).status]})`).join(", ")}, so it stays as it is`); continue; }
 		const closed = gate(part, "closing");

@@ -10,5 +10,8 @@ RV_RELEASE_BUILD_PAUSED=1 bash "$KIT/native-build.sh" macos "$NEXT" > "$L/macos-
 (cd "$NEXT/wasm" && shasum -a 256 -c SHA256SUMS)
 grep -Fx "richview $BINVER (commit ${SEED:0:10}, runtime $(cat "$NEXT/wasm/RUNTIME"))" "$L/macos-${FINAL:0:8}.log"
 grep -Fq 'PASS aarch64-apple-darwin archive' "$L/macos-${FINAL:0:8}.log"
+# The VS Code extension of this platform, from the editor and worker the build just staged beside it.
+vsix="$NEXT/macos/$(vsix_asset darwin-arm64)"; if [[ -e $vsix ]]; then mv "$vsix" "$vsix-prior-$(date +%s)"; fi
+bash "$S/kit/package-vsix.sh" "$NEXT/checkout" darwin-arm64 "$NEXT/checkout/packages/vscode/bin" "$vsix" > "$L/vsix-macos-${FINAL:0:8}.log" 2>&1
 save RUNTIME "$(cat "$NEXT/wasm/RUNTIME")"
 finish

@@ -236,6 +236,44 @@ fn a_table_of_more_than_ten_rows_is_marked_for_the_filter_box() {
 }
 
 #[test]
+fn a_report_with_a_table_brings_the_rules_of_its_tools_and_the_static_page_has_no_control() {
+    let table =
+        "```table\ndata:\n  inline:\n    - {name: a, units: 1}\n    - {name: b, units: 2}\n```\n";
+    let with = render(table);
+    assert!(with.html.contains(".rv-table__actions"), "the tools' rules");
+    assert!(
+        with.html.contains(".rv-table-dialog"),
+        "the expanded table's rules"
+    );
+    // The runtime adds the tools, so a page that never runs it holds no dead control, and it
+    // keeps the line's room under the title until the runtime starts.
+    assert!(!body(&with).contains("rv-table__action"));
+    assert!(!body(&with).contains("<dialog"));
+    assert!(with.html.contains("rv-bar-room-out"));
+    // A report with no table, a slide and paper carry none of it.
+    assert!(!render("Just words.\n").html.contains(".rv-table__actions"));
+    let slides = render(
+        "format: rslide/1\ntitle: Deck\n---\ntitle: One\ntable:\n  data:\n    inline:\n      - {name: a, units: 1}\n",
+    );
+    assert!(slides.html.contains("<div class=\"rv-table\"><table"));
+    assert!(!slides.html.contains(".rv-table__actions"));
+    let paper = render_with(
+        table,
+        &RenderOptions {
+            output: Output::Pdf,
+            ..Default::default()
+        },
+    );
+    assert!(!paper.html.contains(".rv-table__actions"));
+    // A Markdown table is not a table block: it has no tools.
+    assert!(
+        !render("| a | b |\n| - | - |\n| 1 | 2 |\n")
+            .html
+            .contains(".rv-table__actions")
+    );
+}
+
+#[test]
 fn sortable_false_keeps_the_headings_plain() {
     let r = render(&format!("```table\n{ROWS}```\n"));
     assert!(body(&r).contains("data-rv-key=\"units\""));
@@ -646,4 +684,103 @@ fn decimals_on_a_year_column_do_not_change_the_year() {
     );
     let values = cells(body(&r));
     assert_eq!([&values[0].2, &values[1].2], ["2024", "1999"]);
+}
+
+const FUEL: &str = "data:\n  inline:\n    - {day: \"2024-03-01\", station: \"North, depot\", price: 1.499, share: 0.452}\n    - {day: \"2024-03-02\", station: \"Ring road\", price: 1.519, share: 0.18}\n    - {day: \"2024-03-03\", station: \"Old town\", price: 1.5, share: 0.1}\n    - {day: \"2024-03-04\", station: \"Airport\", price: 1.689, share: 0.12}\n    - {day: \"2024-03-05\", station: \"Ring road east\", price: 1.509, share: 0.098}\n    - {day: \"2024-03-06\", station: \"Harbour\", price: 1.549, share: 0.05}\ncolumns:\n  - {key: day, label: Day}\n  - {key: station, label: Station}\n  - {key: price, label: Price per litre, unit: \"€\", decimals: 3}\n  - {key: share, label: Share of sales, format: percent, decimals: 1}\n";
+
+/// The `style` of every `<col>` of the first table, as `(width, minimum)` percentages.
+fn column_shares(body: &str) -> Vec<(f64, f64)> {
+    let group = &body[body.find("<colgroup>").unwrap()..body.find("</colgroup>").unwrap()];
+    let number = |text: &str, name: &str| -> f64 {
+        let at = text.find(name).unwrap() + name.len();
+        text[at..text[at..].find('%').unwrap() + at]
+            .parse()
+            .unwrap()
+    };
+    group
+        .split("<col ")
+        .skip(1)
+        .map(|col| (number(col, "width:"), number(col, "--rv-min:")))
+        .collect()
+}
+
+/// The table's phone floor, `--rv-min-w:calc(<em>em + <ch>ch)`, as `(em, ch)`.
+fn phone_room(body: &str) -> (f64, f64) {
+    let at = body.find("--rv-min-w:calc(").expect("a phone floor") + "--rv-min-w:calc(".len();
+    let text = &body[at..body[at..].find(')').unwrap() + at];
+    let (em, ch) = text.split_once("em + ").unwrap();
+    (
+        em.parse().unwrap(),
+        ch.trim_end_matches("ch").parse().unwrap(),
+    )
+}
+
+#[test]
+fn a_folded_table_keeps_its_column_widths_and_adds_the_minimums_a_phone_uses() {
+    let r = render(&format!("```table\nmax_rows: 4\n{FUEL}```\n"));
+    let b = body(&r);
+    // The widths a wide screen uses are the weights they always were: the widest cell or the whole heading,
+    // 10, 14, 15 and 14 characters of 53, and the table's minimum width 53 plus two a column.
+    let shares = column_shares(b);
+    let weights: Vec<f64> = shares.iter().map(|s| s.0).collect();
+    assert_eq!(weights, [18.87, 26.42, 28.30, 26.42]);
+    assert!(b.contains("style=\"min-width:61ch;--rv-min-w:calc("), "{b}");
+    // A phone's minimums are shares of the floor and add up to it.
+    let minimums: Vec<f64> = shares.iter().map(|s| s.1).collect();
+    assert!((minimums.iter().sum::<f64>() - 100.0).abs() < 0.05);
+    // The headings of Price and Share of sales wrap at their words, so their columns need less than the whole heading
+    // says, and less than the Day and Station columns, whose widest cells are ten and fourteen characters.
+    assert!(
+        minimums[2] < weights[2] && minimums[3] < weights[3],
+        "{minimums:?} {weights:?}"
+    );
+    assert!(
+        minimums[0].min(minimums[1]) > minimums[2].max(minimums[3]),
+        "{minimums:?}"
+    );
+    // The figures of the dates are counted in `ch`, the width of a zero in the table's face, whatever that face is.
+    let (em, ch) = phone_room(b);
+    assert!(ch >= 8.0 && em > 6.0, "{em} {ch}");
+    // Every part of the table, the folded rows and the total included, takes the same floor.
+    assert_eq!(b.matches("--rv-min-w:calc(").count(), 2);
+    // The report's CSS lifts the weights for a phone only.
+    assert!(r.html.contains("@media screen and (max-width:640px){.rv-table .rv-table__part{min-width:var(--rv-min-w)!important}.rv-table col{width:var(--rv-min)!important}}"));
+}
+
+#[test]
+fn a_table_that_is_not_folded_has_no_minimums() {
+    let plain = render(&format!("```table\n{FUEL}```\n"));
+    assert!(
+        !body(&plain).contains("--rv-min"),
+        "no fold, no column widths to set"
+    );
+}
+
+/// A folded table of three one-figure rows whose one column has `label` as its heading.
+fn headed(label: &str, extra: &str) -> (f64, f64) {
+    let r = render(&format!(
+        "```table\nmax_rows: 1\n{extra}data: {{inline: [{{n: 12}}, {{n: 34}}, {{n: 56}}]}}\ncolumns: [{{key: n, label: \"{label}\", format: number}}]\n```\n"
+    ));
+    phone_room(body(&r))
+}
+
+#[test]
+fn a_heading_sets_the_floor_by_its_longest_word_and_a_sort_arrow_adds_its_room() {
+    // More words do not widen the column: the heading wraps. A longer word does.
+    let word = headed("Average", "");
+    assert_eq!(headed("Average selling price per unit", ""), word);
+    assert!(headed("Averages", "").0 > word.0);
+    // The cells here are two figures, which the heading word outgrows: the floor is its width in `em` and no `ch`.
+    assert!(word.0 > 2.0 && word.1 == 0.0, "{word:?}");
+    // A sortable heading keeps room for the arrow its button adds; one that cannot be sorted does not.
+    let fixed = headed("Average", "sortable: false\n");
+    assert!((word.0 - fixed.0 - 0.75).abs() < 0.01, "{word:?} {fixed:?}");
+    // A long cell counts by its first words only, so one long description does not hold the column wide.
+    let long = render(
+        "```table\nmax_rows: 1\ndata: {inline: [{t: \"A description that runs on across the whole line and then some more\"}, {t: b}]}\ncolumns: [{key: t, label: Text}]\n```\n",
+    );
+    let short = render(
+        "```table\nmax_rows: 1\ndata: {inline: [{t: \"A description that runs on across t\"}, {t: b}]}\ncolumns: [{key: t, label: Text}]\n```\n",
+    );
+    assert_eq!(phone_room(body(&long)), phone_room(body(&short)));
 }

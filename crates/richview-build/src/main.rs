@@ -819,6 +819,7 @@ fn stage_browser_scripts(root: &Path, public: &Path) -> Result<()> {
             &[
                 "node_modules/esbuild/bin/esbuild",
                 source,
+                "--bundle",
                 "--format=iife",
                 "--target=es2020",
                 "--minify-whitespace",
@@ -1053,8 +1054,54 @@ fn stage_landing_report(
         .map_err(|errors| format!("The {name} report failed: {errors:?}"))?;
     let landing = public.join("landing");
     fs::create_dir_all(&landing)?;
-    fs::write(landing.join(format!("{page}.html")), report.html)?;
+    let mut html = report.html;
+    if page == "demo" {
+        add_demo_handoff(&mut html)?;
+    }
+    fs::write(landing.join(format!("{page}.html")), html)?;
     let _ = fs::remove_dir_all(landing.join(name));
+    Ok(())
+}
+
+/// Tell the landing the sandbox has painted its first settled report. This stays in the
+/// generated demo document, under its own CSP, and reports no document data to the parent.
+fn add_demo_handoff(html: &mut String) -> Result<()> {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+
+    let tag = "<script type=\"module\">";
+    let start = html
+        .rfind(tag)
+        .map(|start| start + tag.len())
+        .ok_or("Demo runtime module is missing")?;
+    let end = html[start..]
+        .find("</script>")
+        .map(|end| start + end)
+        .ok_or("Demo runtime module is not closed")?;
+    let module = &html[start..end];
+    let old_hash = STANDARD.encode(Sha256::digest(module));
+    let (binding, boot) = module
+        .split_once("\nawait richview_runtime(")
+        .ok_or("Demo runtime module has no boot call")?;
+    let handoff = format!(
+        r#"{binding}
+try {{
+await richview_runtime({boot}
+if (parent !== window) {{
+  await window.__richview.settled();
+  await document.querySelector(".rv-report__header .rv-image img")?.decode().catch(() => {{}});
+}}
+}} finally {{
+if (parent !== window) parent.postMessage("richview:landing-demo-settled", "*");
+}}
+"#
+    );
+    let new_hash = STANDARD.encode(Sha256::digest(&handoff));
+    let policy = html[..start]
+        .find(&format!("sha256-{old_hash}"))
+        .map(|at| at + "sha256-".len())
+        .ok_or("Demo CSP is missing its runtime hash")?;
+    html.replace_range(start..end, &handoff);
+    html.replace_range(policy..policy + old_hash.len(), &new_hash);
     Ok(())
 }
 

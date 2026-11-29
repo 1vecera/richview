@@ -1,0 +1,89 @@
+{
+ "id": "drafts-table-expand-download",
+ "title": "Draft card: tables expand to the width of the window and download as CSV and Excel",
+ "status": "draft",
+ "summary": "A draft card proposing that every table block gets Expand and Download, written under DEL-06 because the lockdown decides the chart's Expand and CSV (FEA-CH-43, FEA-CH-48) and the table's sort and filter (FEA-RP-22, FEA-RP-70) but no tool that opens a table wide or saves it. DRAFT-33 belongs in part 04b beside FEA-RP-70; it is not in a part file yet.",
+ "items": [
+  {
+   "id": "DRAFT-33",
+   "part": "04b-features-report",
+   "kind": "feature",
+   "importance": "important",
+   "refId": "F-WEB-TABLE-ACTIONS",
+   "component": "C-RICHVIEW-WEB",
+   "group": "Rich blocks: tables and metrics",
+   "title": "Tables expand to the width of the window and download as CSV and Excel",
+   "question": "Does every table block get an Expand that opens it at the width of the window, and a Download that saves every row the author's data has as a CSV or an Excel file, with numbers as numbers and dates as dates in the Excel file and the CSV written as the chart's is?",
+   "why": "A wide table scrolls sideways inside the report's column, and a reader who wants the rows in a spreadsheet has to copy them by hand. A chart already opens wide and saves its rows (FEA-CH-43, FEA-CH-48); a table, which is the more spreadsheet-like block, does neither. The two files are what a reader does next with a table: read it at full width, or work with it elsewhere. An Excel file that holds numbers and dates as text is no better than the copy, and a CSV that quotes or encodes differently from the chart's makes two downloads of one report read differently.",
+   "proposed": "**Every table block gets two tools on the line under its title: Expand, which opens the table at the width of the window, and Download, which saves every row the author's data has as a CSV or an Excel file.**\n\n- **Where.** Two icon buttons, as the chart's actions are (FEA-CH-43): the label is the name and shows on hover and focus. They stand at the end of the line under the table's title, beside the filter box where the table has one (FEA-RP-70), and on a line of their own where it has none. A page that runs scripts reserves the line from the first paint, so nothing moves when the tools arrive; a static page has no dead control. Paper, slides and the authoring view's tables have none.\n- **Expand** opens the table block itself in a modal dialog as wide as the window allows, 1,400 px at most, and the whole screen on a phone. It answers the pointer, Enter and Space, and a tap; the page behind stops scrolling. The same button is Close while the table is open and takes focus; Escape closes too, after it has emptied a filter box that holds text. Closing returns the table to its place on the page, whatever the reader sorted or filtered inside, and focus to Expand. Sorting and filtering work as they do inline, and a change in either place is the table's own.\n- **Download** opens the two formats, CSV and Excel, beside its button; Escape, a click elsewhere or a choice folds them, and a choice saves the file and returns focus to Download. Touch targets are 44 px.\n- **What the files hold** is the same sheet: the header row of the column labels, then every row of the author's data in the author's order, whatever the reader has sorted or filtered, the rows folded under \"Show remaining rows\" included. A total row is derived from the rows and is left out. A missing value is an empty cell; a cell that links holds its whole address; text is written as the source had it. Numbers are never more precise than the table shows them (FEA-CH-37), and a number with more than 15 significant digits, more than a double holds, is written as the text of its digits.\n- **The CSV** follows the chart's CSV exactly (FEA-CH-48): UTF-8, no byte-order mark, a header line, one line per row ending in CRLF, standard quoting from one shared function, numbers written as plain digits by the chart's number writer, and no more digits than the table shows. A chart's file and a table's file read alike.\n- **The Excel file** is one worksheet named after the table's title, its header in bold above a frozen first row. A numeric cell is a number, not text, in a number format with the decimals the column shows, so `1.50` still reads `1.50` and sums as 1.5. A column whose cells are all ISO dates holds real dates: `yyyy-mm-dd` for a day, `yyyy-mm-dd hh:mm:ss` for a day and a time without a zone. A value Excel cannot hold as itself stays text exactly as shown: a month on its own (`2024-03`), a time with a zone or a fraction of a second, a date before 1 March 1900. Every other cell is text. The engine writes the file in Rust and the browser only hands over the bytes (ARC-02, ARC-03).\n- **The name** of both files is the table's title, with the characters a file name cannot hold made spaces and at most 80 characters, and `table` for a table with no title.",
+   "options": [
+    {
+     "label": "Expand and Download on every table block, with a CSV and an Excel file",
+     "detail": "One behaviour for every table, as every chart has its actions. The cost is a line under each title and an engine writer for the workbook."
+    },
+    {
+     "label": "Only on tables that ask for them in their block",
+     "detail": "Quieter pages, and no tools on a table of three rows; the author has to know to switch them on, and a reader cannot rely on a table's being downloadable."
+    },
+    {
+     "label": "Download what the reader sees: the filtered and sorted rows",
+     "detail": "The file matches the screen. It differs from the chart's CSV, which holds every row including those the chart excluded (FEA-CH-48), and a reader who filters cannot get the other rows."
+    },
+    {
+     "label": "A CSV only",
+     "detail": "No workbook to write. A reader who opens the CSV in Excel gets its guesses at numbers and dates, and a leading-zero identifier loses its zeros."
+    }
+   ],
+   "recommendation": "Expand and Download on every table block, with both files holding every row: it is the lead's brief and it follows the chart's actions and rules, so the two blocks behave alike.",
+   "confidence": "inferred",
+   "sources": [
+    {
+     "label": "The brief: tables expand to full width, with CSV and Excel downloads of every row, the Excel file in Rust",
+     "ref": "tmp/team/launch/d16/launch/next25/brief-table-expand.md",
+     "date": "2026-11-26"
+    },
+    {
+     "label": "The lead's two checks: Excel numbers are numbers at the shown precision and dates are dates, and the CSV is the chart's CSV exactly",
+     "ref": "tmp/team/launch/d16/launch/next25/brief-table-expand.md",
+     "date": "2026-11-26"
+    },
+    {
+     "label": "CSV download: every row, UTF-8, standard quoting, readout precision, named after the title",
+     "ref": "FEA-CH-48",
+     "date": "2026-10-16"
+    },
+    {
+     "label": "Table view: every row at the chart's readout precision, text as the source wrote it",
+     "ref": "FEA-CH-45",
+     "date": "2026-10-16"
+    },
+    {
+     "label": "Readers never get more precision than the author chose",
+     "ref": "FEA-CH-37",
+     "date": "2026-10-16"
+    },
+    {
+     "label": "Chart actions are icons alone with the label as the name; Expand opens a dialog",
+     "ref": "FEA-CH-43",
+     "date": "2026-10-16"
+    },
+    {
+     "label": "Sortable tables and the table filter, which the expanded table keeps",
+     "ref": "FEA-RP-22",
+     "date": "2026-10-16"
+    },
+    {
+     "label": "The filter box and the line under the table's title",
+     "ref": "FEA-RP-70",
+     "date": "2026-10-16"
+    },
+    {
+     "label": "Core and engine stay pure; handwritten JavaScript only where listed",
+     "ref": "ARC-03",
+     "date": "2026-10-16"
+    }
+   ],
+   "conflicts": "The brief names FEA-CH-45 for the chart CSV's rules; the CSV download is FEA-CH-48 and FEA-CH-45 is the Table view whose precision rule FEA-CH-48 repeats, so the card cites both. FEA-RP-70 puts the filter box on the line under the title; this card puts the tools on the same line. No accepted card decides a table's width or its download."
+  }
+ ]
+}

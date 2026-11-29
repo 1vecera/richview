@@ -1,7 +1,7 @@
 //! Charts that compute what they draw, and interval charts: histograms, box plots and authored
 //! intervals (FEA-CH-11 to FEA-CH-14, FEA-CH-70).
 
-use super::{BASELINE_WIDTH, Ctx, GRID_WIDTH, LABEL_GAP, MIN_PLOT, POINT_RADIUS, Painted, Style};
+use super::{BASELINE_WIDTH, Ctx, GRID_WIDTH, LABEL_GAP, MIN_PLOT, POINT_RADIUS, Painted, Style, place};
 use crate::axis::{self, CategoryLayout, ValueAxis, ValueSpec, Zero};
 use crate::binning;
 use crate::block::{ChartType, Measure, Orientation};
@@ -566,6 +566,24 @@ fn histogram(ctx: &mut Ctx, facets: &[(Option<String>, Vec<usize>)]) -> Painted 
                 x: (x0 + x1) / 2.0,
                 readout: Readout { heading, lines }.into(),
             });
+        }
+        if !block.annotations.is_empty() {
+            let mut labels_taken = items
+                .iter()
+                .filter_map(|item| match item {
+                    Item::Text(text) => Some(text.bounds),
+                    _ => None,
+                })
+                .collect();
+            place::annotations(
+                ctx,
+                plot,
+                &|value| place::numeric_anchor(value).map(xmap),
+                &ymap,
+                &mut items,
+                &mut labels_taken,
+                &[],
+            );
         }
         let mut panel = Panel {
             facet: None,

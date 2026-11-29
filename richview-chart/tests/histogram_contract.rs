@@ -19,6 +19,57 @@ fn the_golden_chart_meets_the_shared_contract() {
 }
 
 #[test]
+fn a_reference_line_uses_the_bin_scale_and_leaves_the_bin_readouts_alone() {
+    use richview_chart::geometry::{Cmd, Item, Role};
+
+    let rows = json!([{"value": 2}, {"value": 5}, {"value": 12}, {"value": 28}]);
+    let mut plain = histogram(rows.clone());
+    plain["binning"] = json!({"edges": [0, 10, 30]});
+    plain["axes"] = json!({"y": {"max": 8}});
+    let mut annotated = plain.clone();
+    annotated["annotations"] = json!([{"kind": "line", "at": {"value": "15"}, "text": "Target"}]);
+
+    for width in common::WIDTHS {
+        let before = common::draw_at(&plain, rows.as_array().unwrap(), width);
+        let after = common::draw_at(&annotated, rows.as_array().unwrap(), width);
+        let panel = &after.panels[0];
+        let x = panel.plot.x + panel.plot.w / 2.0;
+        assert!(
+            panel.items.iter().any(|item| matches!(
+                item,
+                Item::Line { role: Role::Annotation, path, obs: None, .. }
+                    if path.cmds == [Cmd::M { p: [x, panel.plot.y] }, Cmd::L { p: [x, panel.plot.bottom()] }]
+            )),
+            "{width}: the line crosses the plot at the numeric midpoint"
+        );
+        assert!(
+            panel.items.iter().any(|item| matches!(
+                item, Item::Text(text) if text.role == Role::Annotation && text.text == "Target"
+            )),
+            "{width}: the rule's label is drawn"
+        );
+        assert_eq!(panel.observations, before.panels[0].observations);
+        assert_eq!(panel.targeting, before.panels[0].targeting);
+    }
+}
+
+#[test]
+fn a_histogram_reports_an_annotation_that_does_not_resolve() {
+    use richview_chart::diag::Level;
+
+    let rows = json!([{"value": 2}, {"value": 12}]);
+    let mut spec = histogram(rows.clone());
+    spec["binning"] = json!({"edges": [0, 10, 30]});
+    spec["annotations"] = json!([{"kind": "line", "at": {"x": 90}, "text": "Outside the bins"}]);
+    let geometry = common::draw(&spec, rows.as_array().unwrap());
+    assert!(geometry.checks.iter().any(|check| {
+        check.kind == "unresolved-annotation"
+            && check.level == Level::Warning
+            && check.path.as_deref() == Some("chart.annotations[0]")
+    }));
+}
+
+#[test]
 fn density_rectangles_touch_and_keep_authored_probability_areas() {
     use richview_chart::geometry::{Item, Role};
 

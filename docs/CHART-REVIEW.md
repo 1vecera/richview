@@ -14,7 +14,7 @@ node scripts/design-review/figma-plates.ts tmp/chart-after
 
 The after check rejects actual SVG glyph overlap/clipping, page overflow, browser errors, extra calendar rows, color bars, misaligned captions/axis titles/legends and overflowing tooltips. A phone keyboard cycle hides both categorical series and restores them, including from the all-hidden state. It runs after font loading and the production `settled()` barrier. Native glyph estimates and browser glyph rectangles remain separate evidence. A fixed matrix establishes those cases; arbitrary custom fonts, arbitrarily long source text and other datasets still need their own checks.
 
-Hosted CI is advisory and manual-only; it supplies no per-PR chart-review evidence. The release gate records the required captures and checks in its receipt (DEL-21, ARC-50). Full generated reports and large capture archives stay in ignored `tmp/`; the [small current gallery](evidence/chart-review/README.md) is the review entry point in Git. Historical generated archives remain available at [the merged baseline](https://github.com/richview-universe/richview-v3/tree/3c07128b7139687b754f6e1b5848c2a46c31cfe5/docs/evidence).
+Hosted CI is advisory and manual-only; it supplies no per-PR chart-review evidence. The release gate records the required captures and checks in its receipt (DEL-21, ARC-50). Full generated reports and large capture archives stay in ignored `tmp/`; the [small current gallery](evidence/chart-review/README.md) is the review entry point in Git. The merged baseline `3c07128` recorded the historical generated archives in `docs/evidence`.
 
 ## Editable sketches
 

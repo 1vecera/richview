@@ -4,6 +4,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { checkKeptOffline } from "./baseline.mts";
 import { edgeFetch, startEdge } from "./edge.mts";
 import { edgeProbes } from "./probes.mts";
 import type { ReleaseDescriptor } from "./descriptor.mts";
@@ -65,7 +66,18 @@ export async function siteEdge({ desc, journal, repo, scratch, home = homedir(),
 	}
 }
 
-export const BUILTIN: Record<string, BuiltinCheck> = { "site-edge": siteEdge };
+/**
+ * The site's baseline, the paper half, before the dry run: when the previous deploy failed its live check and Daniel kept it, his answer and the deploy's own
+ * record must be there (lib/baseline.mts). Without them the site is refused here, before anything is touched. The deployment seen live is the dry run's
+ * (40-dry-run lists the Worker's history and records what it saw); an ordinary baseline is authenticated by the previous journal there too.
+ */
+export function siteBaseline({ desc, repo }: CheckContext) {
+	if (!desc.worker.keptAfterFailedCheck) return { status: "pass", detail: `${desc.oldCandidate}'s deployment is authenticated by its own journal in the dry run` };
+	const facts = checkKeptOffline({ desc, releaseDir: desc.dir, repo });
+	return { status: "pass", detail: `Daniel's answer ${facts.answer.ask} (${facts.answer.option}, ${facts.answer.at}) keeps ${desc.oldCandidate} on Worker ${facts.version}; the dry run checks the Worker's live history and records what it sees` };
+}
+
+export const BUILTIN: Record<string, BuiltinCheck> = { "site-baseline": siteBaseline, "site-edge": siteEdge };
 
 /** Run one built-in check; a check that throws has failed, and its reason is kept. */
 export async function runBuiltin(id: string, ctx: CheckContext) {

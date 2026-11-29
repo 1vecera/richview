@@ -2,6 +2,9 @@
 
 Run after the full Rust build; --package packages this host's VSIX first:
 uv run --no-project python scripts/verify-packaging.py --package
+
+--target checks the VSIX of another platform (darwin-arm64, linux-x64 or win32-x64) against that platform's programs, which --bin-dir names
+(default target/release); the release kit's own check of its three VSIX is tools/rv-release/steps/kit/verify-vsix.mjs.
 """
 
 import argparse
@@ -22,19 +25,26 @@ families = {font.name.split("-latin")[0].split("-greek")[0] for font in (root / 
 assert families, "no shipped font found under assets/showcase/fonts"
 assert families == {license.stem for license in licenses}, (sorted(families ^ {license.stem for license in licenses}))
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--vsix", type=Path, help="Explicit locally built VSIX; defaults to this host and package version")
+parser.add_argument("--vsix", type=Path, help="Explicit locally built VSIX; defaults to the target and package version")
+parser.add_argument("--target", choices=["darwin-arm64", "linux-x64", "win32-x64"], help="The VSIX target to verify; defaults to this host's")
+parser.add_argument("--bin-dir", type=Path, help="Folder holding the target's editor and SQL worker programs; defaults to target/release")
 parser.add_argument("--package", action="store_true", help="Package this host's VSIX first (bundle and vsce), after the release build staged the editor")
 args = parser.parse_args()
 system = {"Linux": "linux", "Darwin": "darwin", "Windows": "win32"}.get(platform.system())
 arch = {"x86_64": "x64", "AMD64": "x64", "aarch64": "arm64", "arm64": "arm64", "armv7l": "armhf"}.get(platform.machine())
-assert system and arch, "Use a supported native host for package verification"
-target = f"{system}-{arch}"
+assert args.target or (system and arch), "Use a supported native host for package verification, or name the --target"
+host = f"{system}-{arch}"
+target = args.target or host
+bin_dir = (args.bin_dir or root / "target/release").resolve()
 version = json.loads((root / "packages/vscode/package.json").read_text())["version"]
 vsix = (args.vsix or root / f"packages/vscode/richview-vscode-{target}-{version}.vsix").resolve()
 if args.package:
+    # vsce packages what is staged in packages/vscode, which holds this host's programs only.
+    assert target == host, "--package packages this host's VSIX; package another target with the programs of that target (tools/rv-release/steps/kit/package-vsix.sh)"
     subprocess.run(["npm", "--workspace", "richview-vscode", "run", "package", "--", "--target", target, "--out", str(vsix)], cwd=root, check=True)
-backend = "richview-editor.exe" if system == "win32" else "richview-editor"
-worker = "richview-sql-worker.exe" if system == "win32" else "richview-sql-worker"
+windows = target.startswith("win32")
+backend = "richview-editor.exe" if windows else "richview-editor"
+worker = "richview-sql-worker.exe" if windows else "richview-sql-worker"
 
 def signature(path):
     return {"path": str(path.relative_to(root) if path.is_relative_to(root) else path), "bytes": path.stat().st_size,
@@ -55,13 +65,15 @@ with zipfile.ZipFile(vsix) as archive:
     assert archive.read("extension/dist/THIRD-PARTY-NOTICES.txt") == npm_notices.read_bytes()
     assert (root / "node_modules/minimatch/LICENSE.md").read_text().strip() in npm_notices.read_text(), "minimatch notice"
     for packaged, source in {
-        f"extension/bin/{backend}": f"target/release/{backend}",
-        f"extension/bin/{worker}": f"target/release/{worker}",
-        "extension/web/richview_runtime_bg.wasm": "dist/web/richview_runtime_bg.wasm",
-        "extension/web/richview_runtime_bg.wasm.gz": "dist/web/richview_runtime_bg.wasm.gz",
-        "extension/web/richview_runtime.js": "dist/web/richview_runtime.js",
+        f"extension/bin/{backend}": bin_dir / backend,
+        f"extension/bin/{worker}": bin_dir / worker,
+        "extension/web/richview_runtime_bg.wasm": root / "dist/web/richview_runtime_bg.wasm",
+        "extension/web/richview_runtime_bg.wasm.gz": root / "dist/web/richview_runtime_bg.wasm.gz",
+        "extension/web/richview_runtime.js": root / "dist/web/richview_runtime.js",
     }.items():
-        assert archive.read(packaged) == (root / source).read_bytes(), packaged
+        assert archive.read(packaged) == source.read_bytes(), packaged
+    # A VSIX holds the editor and the worker of its platform and no other program.
+    assert sorted(name for name in archive.namelist() if name.startswith("extension/bin/")) == sorted([f"extension/bin/{backend}", f"extension/bin/{worker}"]), "bin/ holds only the editor and the worker"
     members = archive.namelist()
 
 evidence = {
@@ -71,7 +83,7 @@ evidence = {
     "vsix": {**signature(vsix), "target": target, "members": members,
              "runtime_and_native_backend_byte_identical_to_local_distribution": True},
 }
-destination = root / "tmp/verification/packaging.json"
+destination = root / "tmp/verification" / ("packaging.json" if target == host else f"packaging-{target}.json")
 destination.parent.mkdir(parents=True, exist_ok=True)
 destination.write_text(json.dumps(evidence, indent=2) + "\n")
 print(json.dumps({"font_notices": len(licenses), "vsix_members": len(members)}))

@@ -9,6 +9,7 @@ export -n RICHVIEW_SMTP_PASSWORD
 umask 077
 die() { printf '%s\n' "$*" >&2; exit 1; }
 S=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P); KITROOT=$(dirname "$S")
+source "$S/assets.sh" # the release's assets, defined once
 D=${RV_RELEASE_DESCRIPTOR:?Set RV_RELEASE_DESCRIPTOR to the release.json of this release}
 [[ -f $D ]] || die "No release descriptor at $D"
 L=${RV_RELEASE_DIR:-$(dirname "$D")} # the release's working folder: journal, builds, evidence (not in git)
@@ -20,11 +21,9 @@ export PATH="$HOME/tmp/richview-rewrite/node-v26.5.0/bin:$PATH"
 FINAL=${RV_RELEASE_FINAL:?Export the reviewed 40-character commit first}
 [[ $FINAL = $(dget .final) ]] || die "This release descriptor is for $(dget .final), not $FINAL."
 [[ $FINAL =~ ^[0-9a-f]{40}$ && $(git rev-parse "$FINAL^{commit}") = "$FINAL" ]] || die 'Unknown candidate source.'
-# The commit the release replaces: what private prod, the website and the hosted archive run before it.
-OLD=$(dget .old); BASE=$OLD; OLD_CANDIDATE=$(dget .oldCandidate)
+# The commit the release replaces: what private prod, the website and the public repository run before it. The hosted part may replace an earlier one (bases.sh).
+source "$S/bases.sh"
 RELNAME=$(dget .name); RELNUM=${RELNAME#release-}
-PREV="$L/../$(dget .previous.release)" # the previous release's folder
-OLD_JOURNAL="$PREV/$(dget .previous.journal)"; OLD_RETAINED="$PREV/$(dget .previous.retainedFull)"
 TREE=$(git rev-parse "$FINAL^{tree}"); GATE="$ROOT/tools/rv-gate/rv-gate.mjs"
 E="$HOME/.local/share/richview-gate/evidence"; KEPT="$HOME/tmp/richview-rewrite/bin-release/${FINAL:0:10}"
 HERE="$L/go-record-${FINAL:0:8}"; REC="$HERE/steps.tsv"; STEP=$(basename "$0" .sh)
@@ -58,6 +57,14 @@ part_of() { jq -r --arg s "$1" --arg a "${2:-}" '[.parts[] | select(any((.prepar
 PART=$(part_of "$STEP" "${1:-}")
 guard() { if [[ -f "$HERE/selected-route.json" ]]; then cmp -s "$HERE/selected-route.json" "$L/selected-route.json" || die 'A different route is selected. Preserve this journal and its attempts.'; fi
   [[ ! -e "$HERE/FAILED.$PART" && ! -e "$HERE/FAILED.shared" && ! -e "$L/STOP" && ( ! -e "$L/FINAL" || $(cat "$L/FINAL") = "$FINAL" || $STEP = c-* || ${RV_HOTFIX_ROUTE:-} = yes ) ]] || die "Release part $PART held by STOP or a latched failure."; }
+# Paths the candidate must not change from what the release replaces. A change is accepted only through a recorded review of exactly this pair of commits
+# (lib/review.mts; written by steps/review-baseline.mjs): it names both digests of the paths and the digest of the change, and any later change refuses again.
+unchanged_or_reviewed() {
+  local key=$1 old=$2 paths; shift 2
+  git diff --quiet "$old" "$FINAL" -- "$@" && return 0
+  paths=$(IFS=,; printf '%s' "$*")
+  node "$KITROOT/release.mjs" review-check --release "$D" --key "$key" --old "$old" --paths "$paths"
+}
 ref() { git ls-remote --heads origin "refs/heads/$1" | cut -f1; }
 check_cut() { test "$(ref "$C")" = "$FINAL"; }
 check_prod() { check_cut; test "$(ref prod)" = "$FINAL"; }
@@ -90,6 +97,8 @@ if(r?.id!==id) throw Error('The gate would select a different receipt.');
 JS
 }
 STEPS="$S"; TAG=$(dget .tag); PREV_TAG=$(dget .previousTag)
+# How many assets the previous release published, from the descriptor: an earlier release can have fewer than this release's list (assets.sh).
+prev_assets() { jq -er '.previousAssetCount | select(type == "number" and . > 0 and . == floor)' "$D" 2>/dev/null || die 'The release descriptor must name previousAssetCount, the number of assets the previous release published.'; }
 # The CLI prints the workspace version of its build; a tag and the CLI can differ when the workspace version is not bumped.
 BINVER=$(dget .binaryVersion); [[ $(git show "$FINAL:Cargo.toml" | awk -F '"' '/^version = /{print $2; exit}') = "$BINVER" ]] || die 'The CLI version expected by this release differs from the workspace version of FINAL.'
 BEFORE=$(dget .publicBefore) # public main before this release: the parent of the seed

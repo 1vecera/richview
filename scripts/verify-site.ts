@@ -213,6 +213,8 @@ const installEnabled = configuredInstall && !localPreview;
 const repositoryPublic = installEnabled || process.argv.includes('--repository-public');
 const siteMode = siteModeExpectations(installEnabled, repositoryPublic);
 const stagedHome = readFileSync(join(root, 'dist/web/index.html'), 'utf8');
+const stagedLandingBootstrap = readFileSync(join(root, 'dist/web/landing/bootstrap.js'), 'utf8');
+assert.doesNotMatch(stagedLandingBootstrap, /\brequire\b|\bmodule\s*\.\s*exports\b/, 'the staged landing bootstrap runs as a classic script without CommonJS');
 assert.ok(stagedHome.includes(`<label class="updates__label" for="interest-email">${installEnabled ? 'Get release updates.' : 'Coming soon.'}</label>`), 'signup copy follows the install switch');
 assert.deepEqual(readFileSync(join(root, 'dist/web/share/home.png')), readFileSync(join(root, installEnabled ? 'assets/site-home-launched.png' : 'assets/share/home.png')), 'home share image follows the install switch');
 // Observe the same site's startup, fonts and report paint before the layout/policy checks.
@@ -242,12 +244,16 @@ async function readyPage(page: Page, route: string) {
     }, null, { timeout });
   }
   if (route === '/' || route === '/playground' || route === '/showcase/openai-vs-anthropic/') {
-    // Offscreen previews may defer drawing; their runtime must still start under the policy.
-    const element = await page.locator('iframe:not([hidden])').first().elementHandle({ timeout: 15_000 });
+    const staticLanding = route === '/' && await page.evaluate(() => document.documentElement.dataset.landing === 'static');
+    if (staticLanding) await page.locator('.report-viewport').scrollIntoViewIfNeeded();
+    // Approach the static demo before checking its active frame under the deployed policy.
+    const selector = route === '/' ? '#demo-result:not([hidden])' : 'iframe:not([hidden])';
+    const element = await page.locator(selector).first().elementHandle({ timeout: 15_000 });
     const frame = await element.contentFrame();
     assert.ok(frame, route + ': the preview frame is attached');
     await element.dispose();
     await frame.waitForFunction(() => document.documentElement.dataset.rvRuntime === 'started' && !!window.__richview && document.fonts.status === 'loaded', null, { timeout: 30_000, polling: 50 });
+    if (staticLanding) await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
   }
   await settled(page); // Start any fonts selected by the first real layout.
   await page.waitForFunction(() => document.fonts.status === 'loaded', null, { timeout });
@@ -298,6 +304,7 @@ try {
   if (installEnabled) {
     assert.ok(page.body.includes('curl -fsSL https://github.com/1vecera/richview/releases/latest/download/install.sh | sh'), 'install page shows the GitHub release command');
     assert.ok(!page.body.includes('rv-agent-prompt'), 'install page renders the agent prompt');
+    assert.ok(page.body.includes('href="/docs/vscode"'), 'the install page points at the extension guide');
   }
   for (const path of ['/install.sh', '/install-release.json', '/downloads/']) {
     assert.equal((await fetchStatus(path)).status, 404, `retired hosted route ${path}`);
@@ -307,6 +314,10 @@ try {
   assert.equal(agents.body.includes('https://github.com/1vecera/richview/releases/latest'), installEnabled, 'agent install instructions follow the switch');
   const guide = await fetchStatus('/docs/install');
   assert.equal(guide.body.includes('https://github.com/1vecera/richview/releases/latest/download/install.sh'), installEnabled, 'documentation install command follows the switch');
+  // The extension is a download of the same release: its guide and the agents' reference follow the same switch.
+  const extensionGuide = await fetchStatus('/docs/vscode');
+  assert.equal(extensionGuide.body.includes('https://github.com/1vecera/richview/releases/latest/download/richview-vscode-linux-x64.vsix'), installEnabled, 'the extension download follows the switch');
+  assert.equal(agents.body.includes('https://richview.ai/docs/vscode'), installEnabled, 'the agents are told about the extension with the release');
   // Every served route answers; every removed one is 404. `/api/` is the Worker's, not the static build's.
   for (const route of map.serve) {
     // The loopback serves `/page.html` as it is; the live site answers it with a 307 to `/page`.
@@ -659,15 +670,36 @@ try {
   const context = await h.browser.newContext({ viewport: { width: 1440, height: 900 }, permissions });
   {
     const page = await context.newPage();
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    const editor = Promise.withResolvers<void>();
+    await page.route('**/richview_site_bg.wasm', async route => {
+      await editor.promise;
+      await route.continue();
+    });
     await page.goto(h.base + '/', { waitUntil: 'load' });
-    if (await page.evaluate(() => document.documentElement.dataset.landing === 'static')) {
-      await page.mouse.wheel(0, 600);
-      await page.waitForFunction(() => window.scrollY > 0);
-      await page.waitForTimeout(500);
-      assert.equal(await page.evaluate(() => document.documentElement.dataset.homepageEngine ?? null), null, 'scrolling the static landing does not start the editor');
-      await page.locator('#demo-source').click();
-      await page.waitForFunction(() => document.documentElement.dataset.homepageEngine === 'rust', null, { timeout: 15_000 });
+    try {
+      if (await page.evaluate(() => document.documentElement.dataset.landing === 'static')) {
+        assert.equal(await page.locator('#demo').getAttribute('aria-busy'), null, 'the editor is idle on arrival');
+        assert.equal(await page.locator('#demo-result').getAttribute('src'), null, 'the report is idle on arrival');
+        const requested = Promise.all(['/landing/demo-1280-1.webp', '/landing/demo'].map(path =>
+          page.waitForRequest(request => new URL(request.url()).pathname === path)));
+        await page.locator('.report-viewport').evaluate(viewport => {
+          const top = viewport.getBoundingClientRect().top + scrollY;
+          scrollTo({ top: top - innerHeight - 400, behavior: 'instant' });
+        });
+        await requested;
+        assert.ok(await page.locator('.report-viewport').evaluate(viewport =>
+          viewport.getBoundingClientRect().top > innerHeight), 'the report starts before the pane enters the viewport');
+        assert.equal(await page.evaluate(() => document.documentElement.dataset.homepageEngine ?? null), null, 'the report starts before the editor Wasm finishes');
+      }
+    } finally {
+      editor.resolve();
     }
+    await page.locator('#demo-source').click();
+    await page.waitForFunction(() => document.documentElement.dataset.homepageEngine === 'rust', null, { timeout: 15_000 });
+    assert.deepEqual(errors, [], 'the staged landing bootstrap starts the still, report and editor in a browser');
     await page.close();
   }
   for (const route of ['/', '/playground']) {
@@ -721,10 +753,10 @@ try {
         brand: (slot => slot && { file: text(slot.querySelector('.brand__file pre code'))?.startsWith('# Your Company Name Inc.'), page: slot.querySelector('.brand__page img')?.getAttribute('src'), before: !!(slot.compareDocumentPosition(document.querySelector('.voices__label')!) & Node.DOCUMENT_POSITION_FOLLOWING) })(document.querySelector('.brand-slot[data-brand]')),
         lede: text(document.querySelector('.voices__head p')),
         rowLabel: text(document.querySelector('.voices__label')),
-        eco: [...document.querySelectorAll('.eco__card h3')].map(heading => text(heading)!.replace(/\s*[↑→]$/, '')),
+        eco: [...document.querySelectorAll('#ecosystem .eco__card h3')].map(heading => ({
+          title: text(heading)!.replace(/\s*[↑→]$/, ''), href: heading.querySelector('a')?.getAttribute('href'),
+        })),
         ecoLines: [...document.querySelectorAll('#ecosystem .eco__card > p')].map(text),
-        ecoLink: document.querySelector('.eco__card h3 a')?.getAttribute('href'),
-        ecoLinks: [...document.querySelectorAll('#ecosystem .eco__card a')].map(link => link.getAttribute('href')),
         deckLinks: [...document.querySelectorAll('a[href*="/warmest-years/"], a[href^="/docs/slides"], img[src^="/landing/slides/"]')].map(link => link.closest('section')?.id),
         explain: (box => box && {
           heading: text(box.querySelector('h3')),
@@ -752,6 +784,7 @@ try {
         close: { note: text(document.querySelector('.close__note')), open: text(document.querySelector('.close__open')), updates: text(document.querySelector('.updates__label')), formInside: !!document.querySelector('.updates #interest-form'), fields: [...document.querySelectorAll<HTMLInputElement>('#interest-form input:not([tabindex="-1"])')].map(input => input.type), terms: !!document.querySelector('.updates__terms a[href="/privacy"]') },
         removed: ['#how', '#why', '#flagship', '.signup', '.workflow', '.why'].filter(selector => document.querySelector(selector)),
         header: { links: [...document.querySelectorAll('.nav__links a')].map(link => text(link) || link.getAttribute('aria-label')), github: document.querySelector('.nav__github')?.getAttribute('href') ?? null, motto: document.querySelectorAll('.nav__motto').length },
+        headerDestinations: [...document.querySelectorAll('.nav__links a')].slice(0, 2).map(link => link.getAttribute('href')),
         frames: document.querySelectorAll('.best__frame iframe').length,
       };
     });
@@ -808,7 +841,7 @@ try {
         { heading: 'Write a specification', line: 'Describe your text, charts and images in a file.', code: ['richview init my-report', 'my-report/report.rmd'] },
         { heading: 'Convert it to HTML', line: 'Turn your local files into one self-contained HTML file.', code: ['richview generate my-report/report.rmd'] },
         { heading: 'Send it to a colleague', line: 'They can open the file in their browser.', code: ['my-report/Rendered/report.html'] },
-        { heading: 'Publish it for a link', line: 'Sign in to a RichView server and choose who can open the link.', code: ['richview publish my-report/report.rmd'] },
+        { heading: 'Or publish it for a link', line: 'Sign in to a RichView server and choose who can open the link.', code: ['richview publish my-report/report.rmd'] },
       ],
       install: '/docs/install',
       trust: 'Everything runs on your computer: no account, no upload, no AI calls of its own. Publishing is optional.',
@@ -816,12 +849,17 @@ try {
       afterProof: true,
       proofBeforeAnswer: true,
     });
-    // The release homepage has six ecosystem pieces and no slide destinations.
-    assert.deepEqual(story.eco, ['Rich Markdown', 'Renderer', 'Styles', 'Backgrounds', 'VS Code extension', 'Report server']);
-    assert.deepEqual(story.ecoLines, ['Your agent writes it, guided by richview learn.', 'Validation and chart diagnostics, then one self-contained HTML report.', 'Your brand, decided once and reused every time.', 'Your report on a background of its own, set in its style.', 'Live preview beside the source. Build it from source for now.', 'Share a stable, versioned link.']);
-    assert.equal(story.ecoLink, '#elements');
-    assert.deepEqual(story.ecoLinks, ['#elements', '/docs/backgrounds', '/docs/vscode']);
-    assert.deepEqual(story.deckLinks, []);
+    assert.deepEqual(story.eco, [
+      { title: 'Rich Markdown', href: '#elements' },
+      { title: 'Renderer', href: '/docs/first-report' },
+      { title: 'Styles', href: '/docs/styles' },
+      { title: 'Backgrounds', href: '/docs/backgrounds' },
+      { title: 'VS Code extension', href: '/docs/vscode' },
+      { title: 'Report server', href: '/docs/self-hosting' },
+      { title: 'Slides', href: '/docs/slides' },
+    ]);
+    assert.deepEqual(story.ecoLines, ['Your agent writes it, guided by richview learn.', 'Validation and chart diagnostics, then one self-contained HTML report.', 'Your brand, decided once and reused every time.', 'Your report on a background of its own, set in its style.', 'Live preview beside the source. Build it from source for now.', 'Share a stable, versioned link.', 'Present charts, numbers and text in a deck.']);
+    assert.deepEqual(story.deckLinks, ['ecosystem', 'ecosystem'], 'the Slides card links to its guide and has a still');
     assert.equal(story.elementsTarget, 'best', 'the Rich Markdown card leads to the best elements');
     assert.deepEqual(story.elementsMore, { text: 'All elements in the docs →', href: '/docs/elements' });
     const elementsGallery = await fetchStatus(story.elementsMore.href);
@@ -838,7 +876,9 @@ try {
     // The page carries the menu twice, for the side column and for the narrow layout; a type counts once.
     const galleryTypes = new Set([...(await fetchStatus('/docs/charts')).body.matchAll(/<details class="docs-nav__more docs-chart-types">.*?<\/details>/gs)].flatMap(menu => [...menu[0].matchAll(/<a [^>]*href="([^"]+)"/g)].map(link => link[1]))).size;
     assert.ok(galleryTypes >= 9, 'the chart gallery lists its chart types');
-    const chartTypes = /(\d+) chart types, from a line chart/.exec((await fetchStatus('/docs/')).body.replace(/<[^>]+>/g, ''))?.[1];
+    const reportsGallery = await fetchStatus('/docs/');
+    assert.ok(reportsGallery.body.includes('href="/docs/charts"'), 'the reports gallery links directly to the chart gallery');
+    const chartTypes = /(\d+) chart types, from a line chart/.exec(reportsGallery.body.replace(/<[^>]+>/g, ''))?.[1];
     assert.equal(chartTypes, String(galleryTypes + 2), "the docs count the chart gallery's types, the flow chart and the pivot table");
     assert.equal(story.chartCount, chartTypes, 'the home page and the docs state one number of chart types');
     assert.equal(story.charts, `RichView has its own charting library: ${chartTypes} chart types, from line and bar to Sankey diagrams, treemaps and maps, each drawn from the data beside it. The chart gallery shows them, with flow charts and pivot tables on pages of their own.`);
@@ -849,6 +889,7 @@ try {
     assert.deepEqual(story.close, { note: "Of course, you won't be doing any of this: it's for your agent.", open: 'RichView is open source and MIT licensed.', updates: installEnabled ? 'Get release updates.' : 'Coming soon.', formInside: true, fields: ['email'], terms: true });
     assert.deepEqual(story.removed, [], 'the how, why, flagship and sign-up sections are gone');
     assert.deepEqual(story.header, siteMode.header);
+    assert.deepEqual(story.headerDestinations, ['/docs/install', '/docs/'], 'Docs opens installation and Gallery opens reports');
     assert.equal(story.frames, 0, 'the best elements are named, not a report in a frame');
     // Homepage section titles and the workflow labels sit above their content, including on tablets.
     for (const width of [390, 960, 1280]) {

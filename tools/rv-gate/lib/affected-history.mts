@@ -7,13 +7,27 @@ import type {GateStep} from "./steps.mts";
 import type {StoredReceipt} from "./store.mts";
 import type {AffectedReceipt} from "./affected-coverage.mts";
 
+const fullNames = (dir: string) => existsSync(dir)
+	? readdirSync(dir).filter(name => /^full-\d{8}T\d{6}Z-[0-9a-f]+\.json$/.test(name)).sort()
+	: [];
+
+function readFull(dir: string, name: string): StoredReceipt {
+	const receipt: StoredReceipt = JSON.parse(readFileSync(join(dir, name), "utf8"));
+	if (receipt.kind !== "full" || `${receipt.id}.json` !== name) throw new Error(`Invalid full receipt identity: ${name}`);
+	return receipt;
+}
+
 /** Iterate immutable full receipts in filename order, excluding their separate notes. */
 export function* fullReceipts(dir = join(evidenceDir(), "receipts")) {
-	if (!existsSync(dir)) return;
-	for (const name of readdirSync(dir).filter(value => /^full-\d{8}T\d{6}Z-[0-9a-f]+\.json$/.test(value)).sort()) {
-		const receipt: StoredReceipt = JSON.parse(readFileSync(join(dir, name), "utf8"));
-		if (receipt.kind !== "full" || `${receipt.id}.json` !== name) throw new Error(`Invalid full receipt identity: ${name}`);
-		yield receipt;
+	for (const name of fullNames(dir)) yield readFull(dir, name);
+}
+
+/** Find the latest full on this history. Unreadable advisory evidence cannot stop a full. */
+export function latestFullOnLine(contains: (commit: string) => boolean, dir = join(evidenceDir(), "receipts")) {
+	for (const name of fullNames(dir).reverse()) {
+		let receipt: StoredReceipt;
+		try { receipt = readFull(dir, name); } catch { continue; }
+		if (/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(receipt.commit) && contains(receipt.commit)) return receipt;
 	}
 }
 

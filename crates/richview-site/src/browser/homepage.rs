@@ -475,6 +475,7 @@ fn start_demo() -> Result<(), JsValue> {
             on(&frame.into(), "load", move |_| {
                 swap_buffers(&loaded);
                 if loaded.id() == "demo-result"
+                    && !loaded.has_attribute("data-initializing")
                     && (loaded.get_attribute("src").as_deref() == Some("/landing/demo")
                         || loaded.has_attribute("srcdoc"))
                     && let Some(fallback) = query("#demo-fallback")
@@ -483,8 +484,15 @@ fn start_demo() -> Result<(), JsValue> {
                 }
             });
         }
-        current.set_attribute("src", "/landing/demo")?;
-        current.remove_attribute("hidden")?;
+        // The static landing bootstrap starts this frame as the preview approaches. The
+        // scroll story retains its original start and handoff.
+        if document()
+            .document_element()
+            .is_some_and(|root| root.get_attribute("data-landing").as_deref() != Some("static"))
+        {
+            current.set_attribute("src", "/landing/demo")?;
+            current.remove_attribute("hidden")?;
+        }
     }
     super::complete::start(&source, None);
     for a in [source.clone(), style_area.clone()] {

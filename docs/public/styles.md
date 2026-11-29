@@ -93,7 +93,7 @@ Every other setting takes one of five steps. `medium` is the preset's own value,
 | --- | --- | --- | --- | --- | --- |
 | `text-size` | the whole type scale | ×0.8 | ×0.9 | ×1.1 | ×1.2 |
 | `spacing` | space between blocks and before sections | ×0.5 | ×0.75 | ×1.33 | ×1.67 |
-| `padding` | space inside paragraphs, lists, table cells, callouts, metrics and framed charts | ×0.75 | ×0.875 | ×1.25 | ×1.5 |
+| `padding` | space inside paragraphs, lists, table cells, callouts and metrics | ×0.75 | ×0.875 | ×1.25 | ×1.5 |
 | `corners` | images, embeds, code, the readout and bar ends | square | half | rounder | roundest |
 | `lines` | header bars, callout and metric rules (hairlines stay at least 1 px) | ×0.5 | ×0.75 | ×1.5 | ×2 |
 | `gridlines` | the chart's soft rules: gridlines, and the tracks and empty cells some charts draw | faintest | fainter | stronger | strongest |
@@ -114,7 +114,7 @@ The steps are built to combine. The type scale moves as one, so headings stay cl
 
 ## Put it on a background
 
-Hand-drawn, Scientific and Sleek ship a background: paper grain, graph paper and a glow. Change it, or turn it off, in one word in the report's frontmatter (`background: dots`, `background: none`), or once for every report in a style file. The [backgrounds guide](https://richview.ai/docs/backgrounds) shows each one.
+Charts and tables sit directly on the report, with chart captions in plain text and the table rules visible. Hand-drawn starts with a soft paper grain, and other presets start with a flat page. Choose a background or turn off the grain in the report's frontmatter (`background: dots`, `background: none`) or in a style file. The [backgrounds guide](https://richview.ai/docs/backgrounds) shows the options live.
 
 ## Bring your fonts
 

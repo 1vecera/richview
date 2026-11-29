@@ -1133,6 +1133,8 @@ try {
   // The landing starts its engine on the reader's first interaction.
   await page.keyboard.press('Shift');
   await page.waitForFunction(() => document.documentElement.dataset.homepageEngine === 'rust');
+  // The static landing loads its report when the pane comes within 900 px of the screen, so the reader scrolls toward it.
+  if (await page.evaluate(() => document.documentElement.dataset.landing === 'static')) await page.locator('.report-viewport').scrollIntoViewIfNeeded();
   const homepageReport = page.frameLocator('#demo-result');
   await settledCharts(homepageReport, 1);
   assert.equal(await homepageReport.locator('figure[data-rv-chart] canvas.rv-chart__canvas').count(), 1);

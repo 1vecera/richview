@@ -2513,6 +2513,15 @@ pub(super) struct Drawn {
     rules: Vec<Rect>,
 }
 
+/// A numeric annotation coordinate can be a JSON number or decimal text.
+pub(super) fn numeric_anchor(value: &Value) -> Option<f64> {
+    match value {
+        Value::Number(number) => number.as_f64(),
+        Value::String(text) => rows::parse_decimal(text).and_then(Result::ok),
+        _ => None,
+    }
+}
+
 /// Annotations anchored to data coordinates (FEA-CH-32): rules, shaded ranges, marked points
 /// and notes, with text through the shared search, clear of the data points, the drawn bars
 /// and a point annotation's own ring, and of the drawn lines wherever a place clear of them
@@ -2584,13 +2593,7 @@ pub(super) fn annotations(
             })
             .map(|(_, v)| v.clone())
     };
-    let y_of = |v: &Value| -> Option<f64> {
-        match v {
-            Value::Number(n) => n.as_f64().map(ymap),
-            Value::String(s) => rows::parse_decimal(s).and_then(Result::ok).map(ymap),
-            _ => None,
-        }
-    };
+    let y_of = |v: &Value| numeric_anchor(v).map(ymap);
     // A position outside the plot matches nothing on this chart.
     let inside_x = |x: f64| (plot.x - 0.5..=plot.right() + 0.5).contains(&x);
     let inside_y = |y: f64| (plot.y - 0.5..=plot.bottom() + 0.5).contains(&y);

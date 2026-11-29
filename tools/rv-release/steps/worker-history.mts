@@ -4,6 +4,7 @@ import {existsSync,readdirSync,readFileSync,unlinkSync,writeFileSync} from 'node
 import {dirname,join,resolve} from 'node:path';
 // The release descriptor names the candidate this release deploys, the candidate it replaces and that deployment's history (DEL-83).
 import type { DescriptorInput } from '../lib/descriptor.mts';
+import { checkKeptOffline, recordKept } from '../lib/baseline.mts';
 
 export type Deployment = { id: string; created_on: string; versions: {percentage: number; version_id: string}[]; annotations?: Record<string, string> };
 type Binding = {sha: string; id: string; candidate: string};
@@ -31,8 +32,18 @@ export function history(wr: string,cfg: string){
  if(!rows.length||rows.some((r,i)=>!Number.isFinite(Date.parse(r.created_on))||(i&&Date.parse(r.created_on)===Date.parse(rows[i-1].created_on))))throw Error('Empty or ambiguous deployment history.');
  return rows;
 }
-// Authenticate the completed deployment of the previous candidate as this release's starting point.
+// Authenticate the completed deployment of the previous candidate as this release's starting point: its own journal says it passed its live check
+// (strict), or Daniel kept it after that check failed and the descriptor names his answer (kept; lib/baseline.mts). The kept path is a second,
+// complete check, tried only when the descriptor declares it and the strict one refuses.
 export function checkBaseline(release: string,rows: Deployment[]){
+ try{checkStrictBaseline(release,rows);}
+ catch(strict){
+  if(!desc.worker.keptAfterFailedCheck)throw strict;
+  try{checkKeptBaseline(release,rows);}
+  catch(kept){throw new Error((kept as Error).message+' (the strict baseline check said: '+(strict as Error).message+')');}
+ }
+}
+function checkStrictBaseline(release: string,rows: Deployment[]){
  const dir=join(release,'..',desc.previous.release,desc.previous.journal);
  const json=<T,>(f: string): T=>JSON.parse(readFileSync(f,'utf8'));
  const attempt=json<Attempt>(join(dir,'worker-attempt.json')), seen=json<Observation>(join(dir,'worker-history-observed.json'));
@@ -44,6 +55,22 @@ export function checkBaseline(release: string,rows: Deployment[]){
     deploy.candidate!==desc.oldCandidate||deploy.commit!==baselineSha||deploy.result!=='pass'||deploy.http!=='pass'||deploy.version!==baselineWorker||deploy.before?.version!==baselineFirstWorker||
     !journal.includes('NEW_WORKER\t'+baselineWorker)||!journal.includes('ok-41-deploy\tyes')||!journal.includes('ok-42-verify\tyes')||
     existsSync(join(dir,'worker-awaiting-history'))||existsSync(join(dir,'worker-restored.json')))throw Error('The previous candidate\'s deployment evidence differs from the reviewed baseline.');
+}
+// The previous deploy failed its live route check and Daniel kept it. Its journal never recorded the Worker as verified, so the three things a keep needs
+// are checked here: his answer (and the deploy's own failure record) from lib/baseline.mts, the deployment seen live in this listing with the writer's
+// message and the Worker the descriptor names, and the deployment it replaced. What was seen is recorded once in this release's journal.
+function checkKeptBaseline(release: string,rows: Deployment[]){
+ const facts=checkKeptOffline({desc,releaseDir:release,repo:repoDir}), kept=desc.worker.keptAfterFailedCheck!;
+ const at=rows.findIndex(r=>r.id===baselineDeployment), row=rows[at], before=rows[at+1];
+ if(!row||sole(row)!==baselineWorker)throw Error('Kept baseline: the live Worker history has no deployment '+baselineDeployment+' serving Worker '+baselineWorker+' alone.');
+ if(!before||before.id!==baselineFirstDeployment||sole(before)!==baselineFirstWorker)throw Error('Kept baseline: the deployment before it is not '+baselineFirstDeployment+' serving Worker '+baselineFirstWorker+'.');
+ if(row.annotations?.['workers/message']!==facts.message)throw Error('Kept baseline: the live deployment '+baselineDeployment+' does not carry the message the previous writer recorded, so it is not that deploy.');
+ return recordKept(join(release,'go-record-'+fullSha.slice(0,8)),{
+  kind:'kept-after-failed-live-check',candidate:desc.candidate,
+  previous:{candidate:desc.oldCandidate,commit:baselineSha,version:baselineWorker,failure:'Live route check failed or omitted coverage',finished:facts.deployFinished},
+  answer:{ask:kept.ask,option:facts.answer.option,label:facts.answer.label,at:facts.answer.at,via:facts.answer.via,note:facts.answer.note},
+  observed:{deployment:row.id,created:row.created_on,version:baselineWorker,message:facts.message,predecessor:{deployment:before.id,version:baselineFirstWorker}},
+ });
 }
 export function checkPredecessor(release: string,rows: Deployment[],sha: string,markLegacyPending=false){
  const row=rows[0], prior=priorFor(sha), full=sha===fullSha;

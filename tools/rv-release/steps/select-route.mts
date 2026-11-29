@@ -2,13 +2,14 @@ import {execFileSync} from 'node:child_process';
 import {existsSync,readFileSync,writeFileSync,renameSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {fileURLToPath,pathToFileURL} from 'node:url';
-import {join} from 'node:path';
+import {dirname,join} from 'node:path';
 import {selected} from './route-choice.mts';
 import {authorization,eligible,latestAnswer} from './windows/decision.mts';
 
 import type { DescriptorInput } from '../lib/descriptor.mts';
 
-const steps=fileURLToPath(new URL('.',import.meta.url)), root=join(steps,'..');
+// The release folder (journal, precut records, Windows evidence) is the descriptor's folder, as in lib.sh; the kit itself lives in git.
+const steps=fileURLToPath(new URL('.',import.meta.url)), root=process.env.RV_RELEASE_DIR||dirname(process.env.RV_RELEASE_DESCRIPTOR!);
 const [op,route,sha,arg]=process.argv.slice(2);
 const desc=JSON.parse(readFileSync(process.env.RV_RELEASE_DESCRIPTOR!,'utf8')) as DescriptorInput, lockName='site-route-'+desc.candidate.split('/')[1];
 const answer=latestAnswer();

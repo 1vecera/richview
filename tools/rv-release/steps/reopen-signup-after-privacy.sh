@@ -6,9 +6,9 @@ after 55-update; after 57-smtp; after 59-hold
 test "$(get SIGNUP_ORIGINAL)" = open # release 31 restores the state it found: open
 # Verify stable release bytes and their public tag again at the registration decision.
 if part public; then after 31-downloads; bash "$S/31-downloads.sh"
-else # No new release in this run: the published latest must still be the previous one, with its eight assets answering.
+else # No new release in this run: the published latest must still be the previous one, with all the assets it published answering.
   gh api repos/1vecera/richview/releases/latest > "$HERE/release-at-reopen.json"
-  jq -e --arg tag "$PREV_TAG" '.tag_name==$tag and .draft==false and .prerelease==false and (.assets|length)==8' "$HERE/release-at-reopen.json" >/dev/null
+  jq -e --arg tag "$PREV_TAG" --argjson n "$(prev_assets)" '.tag_name==$tag and .draft==false and .prerelease==false and (.assets|length)==$n' "$HERE/release-at-reopen.json" >/dev/null
   for url in $(jq -r '.assets[].browser_download_url' "$HERE/release-at-reopen.json"); do test "$(curl -sSIL --max-time 60 -o /dev/null -w '%{http_code}' "$url")" = 200; done
 fi
 H=$(get H); [[ $H =~ ^[0-9a-f]{64}$ ]]

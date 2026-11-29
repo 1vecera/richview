@@ -1,6 +1,11 @@
 // Host reason (ARC-03): start the landing's wasm-bindgen module on the reader's first intent.
 // Hovering is not intent: a cursor resting over the page gets pointer events as it loads (Firefox).
+import demoStills from './demo-stills.json' with { type: 'json' };
+
 declare function wasm_bindgen(options: { module_or_path: string }): Promise<unknown>;
+
+const demoUrl = '/landing/demo';
+const demoSettled = 'richview:landing-demo-settled';
 
 (() => {
   const staticPage = document.documentElement.dataset.landing === 'static';
@@ -9,6 +14,75 @@ declare function wasm_bindgen(options: { module_or_path: string }): Promise<unkn
     : ['scroll', 'wheel', 'pointerdown', 'keydown', 'touchstart', 'click', 'focusin', 'input', 'change', 'hashchange'];
   let started = false;
   let observer: IntersectionObserver | undefined;
+  function startStill(fallback: HTMLElement) {
+    const preview = fallback.querySelector<HTMLImageElement>('#demo-preview');
+    const pane = fallback.parentElement;
+    if (!preview || !pane || matchMedia('(forced-colors: active)').matches) return;
+    const shape = demoStills.find(({ width, dpr }) =>
+      matchMedia(`(width: ${width}px) and (resolution: ${dpr}dppx)`).matches);
+    if (!shape) return;
+    const { width, dpr, file } = shape;
+    // The desktop pane can grow with its editor. Keep the preview sized as the settled pane,
+    // and show its top while the shorter loading pane clips it.
+    const show = () => {
+      const box = pane.getBoundingClientRect();
+      const heightDifference = preview.naturalHeight - box.height * dpr;
+      const fits = !fallback.hidden && preview.naturalWidth > 0 && window.devicePixelRatio === dpr &&
+        Math.abs(box.width * dpr - preview.naturalWidth) <= 1 &&
+        heightDifference >= -1 && heightDifference <= (width === 1280 ? 36 : 1);
+      preview.hidden = !fits;
+      fallback.toggleAttribute('data-preview', fits);
+    };
+    preview.addEventListener('load', () => {
+      preview.style.width = `${preview.naturalWidth / dpr}px`;
+      preview.style.height = `${preview.naturalHeight / dpr}px`;
+      show();
+    }, {once: true});
+    const size = typeof ResizeObserver === 'function' ? new ResizeObserver(show) : null;
+    size?.observe(pane);
+    preview.src = `/landing/${file}`;
+    return () => {
+      size?.disconnect();
+      preview.removeAttribute('src');
+    };
+  }
+  function startReport() {
+    const frame = document.querySelector<HTMLIFrameElement>('#demo-result');
+    if (!frame || frame.hasAttribute('src') || frame.hasAttribute('srcdoc')) return;
+    const fallback = document.getElementById('demo-fallback');
+    const stopStill = fallback && startStill(fallback);
+    let timeout: number | undefined;
+    const complete = () => {
+      window.clearTimeout(timeout);
+      frame.removeEventListener('load', loaded);
+      stopStill?.();
+      frame.removeAttribute('data-initializing');
+      frame.inert = false;
+      if (frame.id === 'demo-result' && fallback) fallback.hidden = true;
+      window.removeEventListener('message', settled);
+    };
+    const settled = (event: MessageEvent) => {
+      if (event.source === frame.contentWindow && event.data === demoSettled) complete();
+    };
+    const loaded = () => { timeout = window.setTimeout(complete, 8000); };
+    window.addEventListener('message', settled);
+    // A response without the report runtime still needs to become readable.
+    frame.addEventListener('load', loaded, {once: true});
+    frame.setAttribute('data-initializing', '');
+    frame.inert = true;
+    const load = () => {
+      if (frame.id !== 'demo-result' || frame.hasAttribute('srcdoc')) {
+        complete();
+        return;
+      }
+      frame.src = demoUrl;
+      frame.hidden = false;
+      start();
+    };
+    // Let the high-priority still enter the request queue before the two large downloads.
+    if (stopStill) requestAnimationFrame(load);
+    else load();
+  }
   function start(event?: Event) {
     if (started) return;
     const target = event?.target as Element | null | undefined;
@@ -39,10 +113,26 @@ declare function wasm_bindgen(options: { module_or_path: string }): Promise<unkn
   for (const name of events) window.addEventListener(name, start, {capture: true, passive: true});
   if (staticPage && 'IntersectionObserver' in window) {
     observer = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) start(); });
-    for (const section of document.querySelectorAll('#demo, #styles')) observer.observe(section);
+    const styles = document.getElementById('styles');
+    if (styles) observer.observe(styles);
+    const viewport = document.querySelector('.report-viewport');
+    if (viewport) {
+      const near = new IntersectionObserver(entries => {
+        if (!entries.some(entry => entry.isIntersecting)) return;
+        near.disconnect();
+        startReport();
+      }, { rootMargin: '900px 0px' });
+      near.observe(viewport);
+    }
   } else if (staticPage) {
-    // Older browsers still get the demo and style previews as they scroll.
-    window.addEventListener('scroll', start, {capture: true, passive: true, once: true});
+    const near = () => {
+      const viewport = document.querySelector('.report-viewport');
+      if (!viewport || viewport.getBoundingClientRect().top > innerHeight + 900) return;
+      window.removeEventListener('scroll', near);
+      startReport();
+    };
+    window.addEventListener('scroll', near, {passive: true});
+    near();
   }
   if (!staticPage && (location.hash || window.scrollX || window.scrollY)) start();
 })();

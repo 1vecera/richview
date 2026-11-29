@@ -17,7 +17,7 @@ export function docsInventory(root: string) {
 	const pages = [...statics, "charts", "reference", ...types.map(type => `charts/${type}`)];
 	const navigation = WIDTHS.flatMap(width => pages.map(name => `${width}:${name}`));
 	const observations = {
-		native: ["editor-commands", "init", "downloadable-examples", "authoring-snippet", "learn", "report-export", "csv-data", "json-data", "failure-recovery", "style-exports", "mcp", "live-preview", "publication"].map(key => `native/${key}`),
+		native: ["editor-commands", "init", "downloadable-examples", "vsix-downloads", "authoring-snippet", "learn", "report-export", "csv-data", "json-data", "failure-recovery", "style-exports", "mcp", "live-preview", "publication"].map(key => `native/${key}`),
 		main: [...WIDTHS.flatMap(width => pages.map(name => `main/navigation/${width}/${name}`)), "main/internal-links", "main/playground", "main/style-contract"],
 		desktop: types.map(type => `desktop/${type}`),
 		phone: types.map(type => `phone/${type}`),

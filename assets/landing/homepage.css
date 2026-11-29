@@ -968,6 +968,14 @@ html:not(.js) .tools {
 html:not(.js) .themes {
 	display: none;
 }
+@media (scripting: enabled) {
+	/* The editor and report appear independently. Reserve the controls' rows in both sheets. */
+	html[data-landing="static"]:not(.js) .tools:not([hidden]),
+	html[data-landing="static"]:not(.js) .themes {
+		display: flex;
+		visibility: hidden;
+	}
+}
 
 .report-viewport {
 	position: relative;
@@ -993,6 +1001,13 @@ html:not(.js) .themes {
 .report-viewport iframe[hidden] {
 	display: none;
 }
+.report-viewport iframe[data-initializing] {
+	opacity: 0;
+	pointer-events: none;
+}
+html[data-landing="static"] .report-viewport iframe[src="/landing/demo"]:not([srcdoc]) {
+	transition: none;
+}
 /* Until the live report loads, the empty pane offers the pre-rendered report on its own page, a
    quiet link at its centre (B1); after a failure it is the way to the report, so it takes the ink. */
 #demo-fallback {
@@ -1016,6 +1031,20 @@ html:not(.js) .themes {
 	transition:
 		color 150ms var(--ease-out),
 		text-decoration-color 150ms var(--ease-out);
+}
+#demo-fallback[data-preview] a {
+	position: absolute;
+	inset: 0;
+}
+#demo-fallback[data-preview] img {
+	display: block;
+}
+#demo-fallback[data-preview] span {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
 }
 #demo-fallback a:hover,
 #demo[data-engine-failed] #demo-fallback a {
@@ -2236,9 +2265,8 @@ body[data-homepage] .voices__label {
 	padding: 0;
 	list-style: none;
 }
-/* The line the pieces sit on: six pieces make two rows of four and two, so each piece draws its own
-   stretch of the line to the next, and the last of a row stops at its own edge. The phone's vertical line
-   is the list's. */
+/* Each piece draws its stretch of the line to the next. The last of a row stops at its own edge.
+   The phone's vertical line belongs to the list. */
 .eco::before {
 	content: "";
 	position: absolute;
@@ -2267,7 +2295,7 @@ body[data-homepage] .voices__label {
 	padding-top: 2.2rem;
 	color: var(--ink);
 }
-/* Each stop on the line is a dab of one of Vee's paints; the first, which links, is the brand blue. */
+/* Each stop on the line is a dab of one of Vee's paints. The first is brand blue. */
 .eco__card::before {
 	content: "";
 	position: absolute;
@@ -2299,7 +2327,7 @@ body[data-homepage] .eco__card :is(h3, h4) {
 	font-size: 0.95rem;
 	line-height: 1.5;
 }
-/* The Rich Markdown and Backgrounds cards each have a single link covering the card. */
+/* A card's title link also covers its visual. */
 .eco__card :is(h3, h4) a {
 	color: var(--blue-ink);
 	text-decoration: none;
@@ -2320,6 +2348,11 @@ body[data-homepage] .eco__card :is(h3, h4) {
 .eco__visual {
 	margin-top: auto;
 	padding-top: 0.6rem;
+}
+.eco__slide {
+	display: block;
+	width: 100%;
+	height: auto;
 }
 .eco pre.hl {
 	margin: auto 0 0;

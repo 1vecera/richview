@@ -993,6 +993,7 @@ pub(crate) const FIGURE_CSS: &str = concat!(
     "@media (max-width:600px){.rv-chart__titlerow{flex-wrap:nowrap}.rv-chart__titlerow>.rv-chart__title{flex-basis:0}.rv-chart__titlerow>.rv-chart__actions>.rv-chart__action--png,.rv-chart__titlerow>.rv-chart__actions>.rv-chart__action--csv{display:none}}",
     ".rv-chart__subtitle{margin:0;font:var(--rv-size-small,14px)/1.45 var(--rv-font-text,inherit);color:var(--rv-ink-soft)}",
     ".rv-chart__frame{position:relative;width:100%;aspect-ratio:var(--rv-ratio,1.6);background:var(--rv-bg-chart,transparent)}",
+    "@media screen{.rv-chart__frame{background:var(--rv-plot-background,var(--rv-bg-chart,transparent))}}",
     "@media (max-width:600px){.rv-chart__frame{aspect-ratio:var(--rv-ratio-phone,var(--rv-ratio,1.2))}.rv-chart__legend.rv-chart__legend--desktop{display:none}}",
     "@media (min-width:601px){.rv-chart__legend.rv-chart__legend--phone{display:none}}",
     // The focused chart's ring (STY-38): 2 px in the link colour, the accent where the style's

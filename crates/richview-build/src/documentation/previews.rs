@@ -650,12 +650,12 @@ pub(super) fn stage(
     name_pictures(docs, &names)
 }
 
-/// The backgrounds guide's frames (STY-74): the three presets that ship a background, then each
-/// word over Air, as a short report with its header, since the background is the page's.
+/// The backgrounds guide's frames (STY-74): Hand-drawn's grain, two flat presets and each
+/// background setting over Air, shown with the report header.
 pub(super) const BACKGROUNDS: [(&str, &str, &str, Option<&str>); 9] = [
     ("hand-drawn", "Hand-drawn: grain", "hand-drawn", None),
-    ("scientific", "Scientific: grid", "scientific", None),
-    ("sleek", "Sleek: glow", "sleek", None),
+    ("scientific", "Scientific: flat", "scientific", None),
+    ("sleek", "Sleek: flat", "sleek", None),
     ("grain", "grain", "air", Some("grain")),
     ("dots", "dots", "air", Some("dots")),
     ("grid", "grid", "air", Some("grid")),
@@ -676,7 +676,7 @@ fn backgrounds(
         .find(|page| page.name == "line")
         .ok_or("the backgrounds preview needs the line chart's page")?;
     let source = format!(
-        "---\ntitle: Orders doubled in the launch week\ndescription: A short report on a background.\nauthor: RichView example\n---\n\nThe launch week brought **1,240** orders, twice the week before. Text keeps its contrast over every pixel of the background; the chart keeps its own surface.\n\n{}\n\n*Source: fictional inline example data.*\n",
+        "---\ntitle: Orders doubled in the launch week\ndescription: A short report on a background.\nauthor: RichView example\n---\n\nThe launch week brought **1,240** orders, twice the week before. Text stays readable over the background, and the chart lets paper grain show through.\n\n{}\n\n*Source: fictional inline example data.*\n",
         line.chart_fence
     );
     let variants: Vec<(String, Vec<String>)> = BACKGROUNDS

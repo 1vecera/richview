@@ -553,9 +553,17 @@ mod tests {
         let source = format!("{ANCHOR}\n{}", Add::Chart.block());
         let chart = charts(&source).pop().unwrap();
         let fitting = fitting(&source, &chart, &options());
-        println!("FITS {fitting:?}");
         assert!(fitting.contains(&"strip") && fitting.contains(&"violin"));
-        assert!(!fitting.contains(&"lollipop") && !fitting.contains(&"boxplot"));
+        assert!(!fitting.contains(&"lollipop"));
+
+        // The unframed column has room for all four region labels. At the former inner widths
+        // of 318 px on phone and 632 px on desktop, the Americas label does not fit on phone.
+        assert!(fitting.contains(&"boxplot"));
+        let narrow = RenderOptions {
+            chart_widths: vec![318.0, 632.0],
+            ..options()
+        };
+        assert!(!fits(&source, &chart, "boxplot", &narrow));
     }
 
     #[test]

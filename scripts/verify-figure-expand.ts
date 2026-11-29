@@ -1018,28 +1018,40 @@ try {
       await page.close();
     }
   }
-  // The report's own table boxes on a phone: every-block's table block is wider than a 390 px
-  // column, and shows it as the chart's Table does.
+  // The report's own table boxes on a phone: a table that cannot fit a 390 px column shows it as the
+  // chart's Table does, with the edge cue and the line of its fold. A table's columns are as wide as
+  // their widest cell or longest heading word on a phone, so every-block's tables fit it (the phone
+  // table width); the check therefore brings a table that cannot, eight columns of long heading
+  // words with rows folded under the first four, beside every-block's own.
   evidence.reportTableCues = [];
   {
-    const page = await h.browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' });
-    watchErrors(page, evidence.errors);
-    await page.goto(`${inputs.base}/every-block/report.html`);
-    await settle(page, 45_000, { models: false });
-    const boxes = page.locator('.rv-report__body :is(.rv-table-scroll, div.rv-table)');
-    let wider = 0, folded = 0;
-    for (let i = 0; i < await boxes.count(); i++) {
-      const box = boxes.nth(i);
-      await box.scrollIntoViewIfNeeded();
-      const c = await cuesOf(page, box);
-      if (c.start.wider) wider++;
-      if (c.start.wider && c.start.folds.length && c.start.kept.length) folded++;
-      failures.push(...cueFailures(`390x844 every-block table box ${i + 1}`, c, ''));
-      evidence.reportTableCues.push(c);
-    }
-    if (!wider) failures.push('390x844 every-block: no table box is wider than its column, so the edge cue goes unchecked');
-    if (!folded) failures.push("390x844 every-block: no long table that folds its rows is wider than its column, so its fold's line goes unchecked");
-    await page.close();
+    const regions = ['North', 'South', 'East', 'West', 'Central', 'Coast', 'Highlands'];
+    const words = ['Reimbursement', 'Fulfilment', 'Conversion', 'Satisfaction', 'Replenishment', 'Subscriptions', 'Cancellations', 'Escalations'];
+    const rows = regions.map((region, r) => Object.fromEntries([['region', region], ...words.map((word, w) => [word.toLowerCase(), 1000 + 137 * r + 29 * w])]));
+    const columns = [{ key: 'region', label: 'Region' }, ...words.map(word => ({ key: word.toLowerCase(), label: word, format: 'number' }))];
+    const wide = await reports(join(h.dir, 'wide-table'), { only: [], extra: { 'wide-table': `---\ntitle: A table too wide for a phone\nversion: "1"\n---\n\nEight columns of long heading words, with rows folded under the first four.\n\n\`\`\`table\ntitle: Orders by region and measure\nmax_rows: 4\ndata: {inline: ${JSON.stringify(rows)}}\ncolumns: ${JSON.stringify(columns)}\n\`\`\`\n` } });
+    try {
+      const page = await h.browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'reduce' });
+      watchErrors(page, evidence.errors);
+      let wider = 0, folded = 0;
+      for (const [report, base] of [['every-block', inputs.base], ['wide-table', wide.base]] as const) {
+        await page.goto(`${base}/${report}/report.html`);
+        await settle(page, 45_000, { models: false });
+        const boxes = page.locator('.rv-report__body :is(.rv-table-scroll, div.rv-table)');
+        for (let i = 0; i < await boxes.count(); i++) {
+          const box = boxes.nth(i);
+          await box.scrollIntoViewIfNeeded();
+          const c = await cuesOf(page, box);
+          if (c.start.wider) wider++;
+          if (c.start.wider && c.start.folds.length && c.start.kept.length) folded++;
+          failures.push(...cueFailures(`390x844 ${report} table box ${i + 1}`, c, ''));
+          evidence.reportTableCues.push(c);
+        }
+      }
+      if (!wider) failures.push('390x844 every-block: no table box is wider than its column, so the edge cue goes unchecked');
+      if (!folded) failures.push("390x844 every-block: no long table that folds its rows is wider than its column, so its fold's line goes unchecked");
+      await page.close();
+    } finally { await wide.close(); }
   }
   // A click or tap that opens the expanded view leaves the chart holding focus without its
   // keyboard ring, in every engine, as a click draws no ring anywhere else; a key pressed in the

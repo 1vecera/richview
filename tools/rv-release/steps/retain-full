@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail; umask 077
-L=$(cd "$(dirname "$0")/.." && pwd -P); E="$HOME/.local/share/richview-gate/evidence"
+# The release folder is the descriptor's (RV_RELEASE_DESCRIPTOR, or RV_RELEASE_DIR as steps/run reads them): the kit lives in git, the folders it keeps evidence in do not.
+L=${RV_RELEASE_DIR:-}; if [[ -z $L && -n ${RV_RELEASE_DESCRIPTOR:-} ]]; then L=$(dirname "$RV_RELEASE_DESCRIPTOR"); fi
+[[ -n $L && -d $L ]] || { echo 'Set RV_RELEASE_DESCRIPTOR to the release.json of the release that keeps the manifest.' >&2; exit 2; }
+L=$(cd "$L" && pwd -P); E="$HOME/.local/share/richview-gate/evidence"
 id=${1:?use the exact full receipt ID}; [[ $id =~ ^full-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{10}$ ]]
 sha=$(jq -er --arg id "$id" 'select(.kind=="full" and .id==$id and .result=="pass" and .cancelled!=true)|.commit' "$E/receipts/$id.json")
 [[ $sha =~ ^[0-9a-f]{40}$ && ${sha:0:10} = "${id##*-}" ]]

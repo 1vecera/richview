@@ -286,14 +286,6 @@ pub(crate) fn frame_inset_px(document: &Value, print: bool) -> f64 {
     {
         Some("shaded") => padding,
         Some("outline") => padding + if print { 4.0 } else { 0.0 },
-        // The lettering style uses the page's paper texture as its frame on screen.
-        Some("none")
-            if !print
-                && super::background::Spec::read(document)
-                    .is_some_and(|spec| spec.texture.as_deref() == Some("grain")) =>
-        {
-            padding
-        }
         _ => 0.0,
     }
 }
@@ -335,15 +327,28 @@ fn figure_css(c: &Value) -> String {
             order(description, 2, 8),
         ));
         if title.unwrap_or("above") != "above" {
-            css.push_str(".rv-chart .rv-chart__titlerow{display:contents}.rv-chart .rv-chart__titlerow>.rv-chart__title{order:7;flex:none}.rv-chart .rv-chart__titlerow>.rv-chart__actions{order:3;align-self:flex-end;margin:0}\n");
+            css.push_str(".rv-chart .rv-chart__titlerow{display:contents}.rv-chart .rv-chart__titlerow>.rv-chart__title{order:7;flex:none;margin-top:calc(var(--rv-line) * .5)}.rv-chart .rv-chart__titlerow>.rv-chart__actions{order:3;align-self:flex-end;margin:0}\n");
             // A phone gives the icons no line of their own (Daniel, 17 Nov): up to 600 px the row
             // is whole again, under the chart, with the icons at the right end of the title's
             // first line as in every other style.
-            css.push_str("@media (max-width:600px){.rv-chart .rv-chart__titlerow{display:flex}.rv-chart .rv-chart__titlerow>.rv-chart__title{order:0;flex:1 1 0}.rv-chart .rv-chart__titlerow>.rv-chart__actions{order:0;align-self:auto;margin:calc(.5625 * var(--rv-size-base,1.125rem) - 16px) 0 0 auto}}\n");
+            css.push_str("@media (max-width:600px){.rv-chart .rv-chart__titlerow{display:flex;margin-top:calc(var(--rv-line) * .5)}.rv-chart .rv-chart__titlerow>.rv-chart__title{order:0;flex:1 1 0;margin-top:0}.rv-chart .rv-chart__titlerow>.rv-chart__actions{order:0;align-self:auto;margin:calc(.5625 * var(--rv-size-base,1.125rem) - 16px) 0 0 auto}}\n");
+            // On paper the title and source note travel with the chart. Keep that unit compact
+            // so the following text can fill the space left when the figure floats.
+            css.push_str(concat!(
+                "@media print{",
+                ".rv-chart .rv-chart__titlerow,.rv-chart .rv-chart__titlerow>.rv-chart__title{margin-top:0}",
+                ".rv-report__body .rv-chart + .rv-source{margin-top:calc(var(--rv-line) * .25)}",
+                "}\n",
+            ));
         }
     }
+    if matches!(description, Some("below" | "below-boxed")) && title.unwrap_or("above") == "above" {
+        css.push_str(".rv-chart .rv-chart__subtitle{margin-top:calc(var(--rv-line) * .5)}\n");
+    }
     if description == Some("below-boxed") {
-        css.push_str(".rv-chart .rv-chart__subtitle{border:1px solid var(--rv-rule);padding:.5rem .75rem;margin-top:.5rem}\n");
+        css.push_str(
+            ".rv-chart .rv-chart__subtitle{border:1px solid var(--rv-rule);padding:.5rem .75rem}\n",
+        );
     }
     css
 }

@@ -239,6 +239,7 @@ fn follow_style(state: &Showcase) {
     let value = |key: &str| tokens[key].as_str().unwrap_or("").to_owned();
     for (property, key) in [
         ("--paper", "bg"),
+        ("--report-background", "background"),
         ("--panel", "bg-elev"),
         ("--ink", "ink"),
         ("--soft", "ink-soft"),

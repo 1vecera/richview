@@ -61,7 +61,7 @@
 			"needs": ["prod"],
 			"authority": "the go",
 			"gated": ["deploy"],
-			"checks": [{ "step": "40-dry-run", "args": [] }, { "builtin": "site-edge" }],
+			"checks": [{ "builtin": "site-baseline" }, { "step": "40-dry-run", "args": [] }, { "builtin": "site-edge" }],
 			"deploy": [
 				{ "step": "41-deploy", "args": [], "outward": "Worker richview-teaser is deployed" },
 				{ "step": "42-verify", "args": [] }

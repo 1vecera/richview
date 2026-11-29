@@ -75,15 +75,49 @@ function dependencies(groups: GateStep[][]) {
 	return result;
 }
 
+/** Keep the serial build prefix and exclusive turns where they are. */
+function serialPriority(steps: readonly GateStep[], after: Map<string, string[]>, failed: ReadonlySet<string>) {
+	const order: GateStep[] = [], pending: GateStep[] = [], placed = new Set<string>();
+	const append = (step: GateStep) => { order.push(step); placed.add(step.id); };
+	const flush = () => {
+		while (pending.length) {
+			const ready = pending.findIndex(step => failed.has(step.id) && after.get(step.id)!.every(id => placed.has(id)));
+			append(pending.splice(Math.max(ready, 0), 1)[0]);
+		}
+	};
+	let built = false;
+	for (const step of steps) {
+		if (built && !step.alone && step.parallel !== 1) pending.push(step);
+		else { flush(); append(step); }
+		if (step.id === "build") built = true;
+	}
+	flush();
+	return order.map(step => [step]);
+}
+
+/** Plan admissions; the receipt's verdicts still use registry order. */
+export function fullSchedule(steps: readonly GateStep[], parallel = 1, weights = NO_WEIGHTS, failed: ReadonlySet<string> = new Set()) {
+	const groups = fullStepGroups(steps, parallel);
+	const after = parallel > 1 || failed.size ? dependencies(groups) : new Map<string, string[]>(steps.map(step => [step.id, []]));
+	if (parallel === 1) return { groups: failed.size ? serialPriority(steps, after, failed) : groups, after };
+	let built = false;
+	const ordered = groups.map(group => {
+		const weighted = longestFirst(group, step => weights.steps.get(step.id));
+		const next = built && failed.size ? weighted.sort((a, b) => Number(failed.has(b.id)) - Number(failed.has(a.id))) : weighted;
+		if (group.some(step => step.id === "build")) built = true;
+		return next;
+	});
+	return {groups: ordered, after};
+}
+
 /**
  * Run every full step; serialize own Cargo writers while independent work shares the budget. With
  * `weights` (recent run times), the steps of a group start longest first, so the longest chains do not
- * start last and leave the budget idle at the end. Dependencies come from the registry order, unchanged.
+ * start last and leave the budget idle at the end. A full may pass its planned priority order.
  */
 export async function runFullSteps(steps: readonly GateStep[], run: (step: GateStep, schedule: ScheduleCommand) => StepOutcome | Promise<StepOutcome>,
-	parallel = 1, weights = NO_WEIGHTS, {signal}: {signal?: AbortSignal} = {}) {
-	const groups = fullStepGroups(steps, parallel);
-	const after = parallel > 1 ? dependencies(groups) : new Map<string, string[]>(steps.map(step => [step.id, []]));
+	parallel = 1, weights = NO_WEIGHTS, {signal, schedule = fullSchedule(steps, parallel, weights)}: {signal?: AbortSignal; schedule?: ReturnType<typeof fullSchedule>} = {}) {
+	const {groups, after} = schedule;
 	const order = parallel === 1 ? steps : [...steps.filter(step => !step.alone), ...steps.filter(step => step.alone)];
 	const results = new Map<string, Pick<GateStep, "id" | "title" | "cards"> & StepOutcome>(), scheduleCommand = commandScheduler(parallel, signal);
 	const cancelled = () => ({status: "unrun" as const, reason: "Gate cancelled before completion."});
@@ -104,7 +138,7 @@ export async function runFullSteps(steps: readonly GateStep[], run: (step: GateS
 		results.set(step.id, { id: step.id, title: step.title, cards: step.cards, ...outcome });
 	};
 	for (const group of groups) {
-		const pending = parallel > 1 ? longestFirst(group, step => weights.steps.get(step.id)) : [...group], running = new Map<string, Promise<void>>();
+		const pending = [...group], running = new Map<string, Promise<void>>();
 		let cargoActive = false;
 		while (pending.length || running.size) {
 			if (signal?.aborted) for (const step of pending.splice(0)) results.set(step.id, {id: step.id, title: step.title, cards: step.cards, ...cancelled()});

@@ -9,6 +9,7 @@ import * as fs from "node:fs";
 import * as checks from "../lib/checks.mts";
 import {stepsForTier} from "../lib/steps.mts";
 import {runFullSteps} from "../lib/full.mts";
+import {fullOrderLines,planFullRun} from "../lib/full-order.mts";
 import {runPool} from "../lib/release.mts";
 import {gateEnv, ignoredTests, unrunLines} from "../lib/proc.mts";
 import {runScheduledCommand} from "../lib/command.mts";
@@ -78,6 +79,38 @@ test("cancellation keeps a completed command failure while its active sibling be
 	const history=validateAffectedHistory({receipts:[receipt],base:"base",head:"a",policyHash:"new",contains:()=>true,treeOf:()=>"tree-a",allowPolicyChange:true});
 	assert.ok(outstandingCoverage({obligations:[],receipts:history,contains:()=>true,head:undefined}).some(item=>item.unit===ids[0]));
 });
+
+test("the full runner uses the plan it records and keeps verdicts in registry order", async t => {
+	const dir=mkdtempSync(join(tmpdir(),"full-order-execution-"));t.after(()=>rmSync(dir,{recursive:true,force:true}));
+	const step=(id: string)=>({id, tier:"full", title:id, cards:[]});
+	const command=(name: string)=>({cmd:"node", args:[name]});
+	const steps=[
+		{...step("build"),fn:"fixtureBuild"},
+		{...step("other"),run:[command("other")]},
+		{...step("chromium"),parallel:2,run:[command("first"),command("last-failed")]},
+	];
+	const seen: string[]=[];
+	const execute=runner(steps,dir,{
+		checks:{buildTreeResult:(result: unknown)=>result},
+		special:{fixtureBuild:()=>{seen.push("build");return {status:"pass"};}},
+		fullOrderLines,planFullRun,
+		latestFullOnLine:()=>({id:"prior",commit:"a".repeat(40),steps:[
+			{id:"chromium",status:"fail",details:{commands:[{command:"node last-failed",status:"fail"}]}},
+		]}),
+		runScheduledCommand:async(_command: unknown,[name]: string[],options: {
+			scheduleCommand: (run: () => Promise<{ status: string; command: string }>) => Promise<unknown>;
+		})=>options.scheduleCommand(async()=>{seen.push(name);return {status:"pass",command:`node ${name}`};}),
+	});
+	const ctx={cwd:dir,runDir:dir,mode:"full",head:"b".repeat(40),fullRun:true,phasePolicy:{phase:"launch",rotation:[]},executionOrder:undefined};
+	const results=await execute(ctx,"full");
+	assert.deepEqual(seen,["build","last-failed","first","other"]);
+	assert.deepEqual(JSON.parse(JSON.stringify(results.map(result=>result.id))),["build","other","chromium"]);
+	assert.deepEqual(JSON.parse(JSON.stringify(ctx.executionOrder)),planFullRun(steps as Parameters<typeof planFullRun>[0],{
+		id:"prior",kind:"full",result:"fail",commit:"a".repeat(40),tree:"tree",at:receiptTime,
+		steps:[{id:"chromium",status:"fail",details:{commands:[{command:"node last-failed",status:"fail"}]}}],
+	}).order);
+});
+
 test("shipping quota exception skips only the dated prelaunch full and actually executes other cases",async t=>{
 	for(const [phase,mode,now,id,paused]of [
 		["prelaunch","full","2026-10-30T14:00:00Z","fresh-agent",true],

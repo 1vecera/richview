@@ -1316,6 +1316,13 @@
     "STY-64": {
       "judged": "review: Impeccable is an optional review aid, not a product behaviour (STY-64)"
     },
+    "STY-67": {
+      "checks": [
+        "rust-tests:richview-core tests/style_presets.rs::every_retired_leaf_is_skipped_with_one_located_warning",
+        "rust-tests:richview-core tests/style_presets.rs::presets_place_unframed_charts_on_the_page_colour",
+        "rust-tests:richview-core tests/styles.rs::the_builtins_differ_in_structure_not_only_in_colour_and_type"
+      ]
+    },
     "STY-68": {
       "checks": [
         "reviews"
@@ -1341,7 +1348,8 @@
         "rust-tests:richview-core src/style.rs::a_dark_company_rederives_its_palette_for_print",
         "rust-tests:richview-site src/lib.rs::company_demo_returns_the_report_cascade_and_rejects_bad_input",
         "rust-tests:richview-core tests/style_presets.rs::retired_company_colours_cannot_select_air_or_change_the_palette",
-        "rust-tests:richview-core tests/style_presets.rs::presets_resolve_byte_for_byte_as_before"
+        "rust-tests:richview-core tests/style_presets.rs::builtin_cascade_snapshots",
+        "rust-tests:richview-core tests/style_presets.rs::presets_place_unframed_charts_on_the_page_colour"
       ],
       "partial": "Proposed company derivation and the site API are checked; visual design remains under review."
     },
@@ -1365,10 +1373,10 @@
         "rust-tests:richview-core tests/style_presets.rs::a_dark_page_colour_makes_a_dark_report",
         "rust-tests:richview-core tests/style_presets.rs::a_bad_step_or_preset_is_skipped_with_a_finding",
         "rust-tests:richview-core tests/style_presets.rs::a_knockout_metric_keeps_its_text_readable_with_any_colours",
-        "rust-tests:richview-core tests/style_presets.rs::presets_resolve_byte_for_byte_as_before",
+        "rust-tests:richview-core tests/style_presets.rs::builtin_cascade_snapshots",
         "rust-tests:richview-core tests/style_presets.rs::a_page_colour_moves_only_when_text_or_series_need_it",
         "rust-tests:richview-core tests/style_presets.rs::retired_leaves_do_not_override_supported_steps_or_colours",
-        "rust-tests:richview-core tests/style_presets.rs::padding_reaches_a_framed_chart_and_lines_reach_the_metric_rules",
+        "rust-tests:richview-core tests/style_presets.rs::padding_keeps_charts_unframed_and_lines_reach_the_metric_rules",
         "rust-tests:richview-core tests/style_presets.rs::a_brand_colour_that_meets_its_floors_is_kept_to_the_last_bit",
         "rust-tests:richview-core tests/style_presets.rs::a_brand_colour_with_an_alpha_is_refused",
         "rust-tests:richview-core src/style.rs::a_dark_page_and_an_inline_extended_preset_print_light_and_keep_their_brand"
@@ -1386,9 +1394,9 @@
         "rust-tests:richview-core tests/style_backgrounds.rs::a_missing_huge_wide_or_foreign_picture_is_an_error_and_renders_without_it",
         "rust-tests:richview-core tests/style_backgrounds.rs::textures_are_screen_only_and_never_reach_paper",
         "rust-tests:richview-core tests/style_backgrounds.rs::a_picture_under_text_is_washed_over_the_whole_page_however_tall_it_renders",
-        "rust-tests:richview-core tests/style_backgrounds.rs::table_blocks_keep_a_solid_surface_over_a_page_background",
+        "rust-tests:richview-core tests/style_backgrounds.rs::table_blocks_leave_the_page_background_visible_and_keep_their_rules",
         "rust-tests:richview-core tests/style_backgrounds.rs::hostile_background_files_last_over_every_preset_emit_only_generated_layers",
-        "rust-tests:richview-core tests/style_backgrounds.rs::three_presets_ship_a_background_and_every_ink_keeps_its_floor_over_it",
+        "rust-tests:richview-core tests/style_backgrounds.rs::only_hand_drawn_ships_grain_and_every_ink_keeps_its_floor",
         "rust-tests:richview-core tests/style_backgrounds.rs::the_presets_backgrounds_keep_the_rules_the_presets_css_is_held_to",
         "rust-tests:richview-core tests/style_backgrounds.rs::a_presets_own_background_keeps_the_presets_colours_and_says_nothing"
       ]

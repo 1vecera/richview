@@ -1,6 +1,6 @@
 {
 	"name": "richview",
-	"version": "3.1.0",
+	"version": "3.2.0",
 	"private": true,
 	"description": "Rust Rich Markdown product with generated host facades, verification and editor packaging.",
 	"license": "MIT",
@@ -10,6 +10,7 @@
 	],
 	"scripts": {
 		"build": "cargo run --release --locked -p richview-build",
+		"capture:demo-stills": "node scripts/capture-demo-stills.ts",
 		"test": "cargo test --workspace --locked",
 		"lint": "cargo fmt --all --check",
 		"verify:browser": "node scripts/verify-browser.ts",

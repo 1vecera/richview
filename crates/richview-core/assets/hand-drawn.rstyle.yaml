@@ -13,6 +13,7 @@ colophon: show
 # darkest grain; paper prints the flat page. A report says `background: none` for a flat page.
 background:
   texture: grain
+  strength: xsmall
 tokens:
   scheme: light
   bg: "oklch(0.982 0.007 85)"

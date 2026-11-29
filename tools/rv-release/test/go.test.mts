@@ -57,3 +57,19 @@ test("a dry run's binding keeps stub placeholders and writes no binding file", (
 	assert.ok(!existsSync(h.journal.bindingFile("hosted", "deploy")));
 	writeFileSync(`${h.dir}/unused`, readFileSync(h.desc.journal + "/steps.tsv"));
 });
+
+test("the site's go binds the evidence of a kept baseline only when the journal holds it, and no other part's", () => {
+	const keys: [string, string][] = [["R", "r"], ["M", "m"], ["PACKET_SHA", "p"], ["DRY_SHA", "d"], ["BEFORE_WORKER", "w"], ["H", "h"], ["OLD_SHA256", "o"]];
+	const plain = harness({ journalKeys: keys });
+	assert.match(bindingFor("site", plain.desc, plain.journal.evidence()), /prior Worker w\]$/);
+	const kept = harness({ journalKeys: [...keys, ["BASELINE_KEPT_SHA", "k".repeat(64)]] });
+	assert.match(bindingFor("site", kept.desc, kept.journal.evidence()), new RegExp(`prior Worker w, kept baseline ${"k".repeat(64)}\\]$`));
+	assert.doesNotMatch(bindingFor("site", kept.desc, kept.journal.evidence(), { stage: "prepare" }), /kept baseline/);
+	assert.doesNotMatch(bindingFor("hosted", kept.desc, kept.journal.evidence()), /kept baseline/);
+	const reviewed = harness({ journalKeys: [...keys, ["REVIEW_SITE_WORKER", "r".repeat(64)]] });
+	assert.match(bindingFor("site", reviewed.desc, reviewed.journal.evidence()), new RegExp(`prior Worker w, reviewed Worker source change ${"r".repeat(64)}\\]$`));
+	kept.journal.save("BASELINE_KEPT_SHA", "z".repeat(64));
+	assert.match(verifiedGo(kept.journal, "site", kept.desc), /kept baseline z+\]$/);
+	kept.journal.save("BASELINE_KEPT_SHA", "y".repeat(64));
+	assert.throws(() => verifiedGo(kept.journal, "site", kept.desc), /evidence bound to the go for site has changed/);
+});

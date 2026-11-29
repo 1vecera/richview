@@ -342,6 +342,7 @@ pub fn stage(root: &Path, public: &Path, flags: BuildFlags) -> Result<()> {
             .replace(CHART_COUNT, &chart_count)
             .replace("{{native-install}}", &native_install(flags))
             .replace("{{windows-install}}", &windows_install(flags))
+            .replace("{{vsix-install}}", &vsix_install(flags))
             .replace(
                 "{{agent-prompt}}",
                 chrome::agent_prompt(flags.install_enabled),
@@ -490,6 +491,27 @@ fn windows_install(flags: BuildFlags) -> String {
         return "The native release is not available yet.".to_string();
     }
     "```powershell\nirm https://github.com/1vecera/richview/releases/latest/download/install.ps1 | iex\n```".to_string()
+}
+
+/// How to install the VS Code extension from a file: the release's three VSIX downloads once the release
+/// exists (the Windows one inside the Windows section, which the release's Windows switch keeps or drops,
+/// ARC-67), and until then how to install a package someone already has. The file names are the release's
+/// asset names (tools/rv-release/steps/assets.sh).
+fn vsix_install(flags: BuildFlags) -> String {
+    if !flags.install_enabled {
+        return "A downloadable VSIX is not available on this site yet. If you already have a package, replace the path below with its location:\n\n```sh\ncode --install-extension /absolute/path/to/richview-vscode.vsix\n```".to_string();
+    }
+    let link = |target: &str| {
+        let file = format!("richview-vscode-{target}.vsix");
+        format!("[{file}](https://github.com/1vecera/richview/releases/latest/download/{file})")
+    };
+    // The Windows paragraph stands alone between blank lines, so the switch keeps or drops it without touching the list or the text after it.
+    format!(
+        "The [latest release](https://github.com/1vecera/richview/releases/latest) has the extension as one VSIX for each platform, with a `.sha256` file beside it. Download the one for your computer:\n\n- macOS, Apple silicon: {}\n- Linux, x64: {}\n\n<!-- windows-preview:start -->\nThe Windows, x64 package is a preview: {}.\n\n<!-- windows-preview:end -->\nThe files are not signed: check the digest against the `.sha256` file, then install the file from the folder you saved it to, with the name of the one you downloaded:\n\n```sh\ncode --install-extension richview-vscode-darwin-arm64.vsix\n```",
+        link("darwin-arm64"),
+        link("linux-x64"),
+        link("win32-x64")
+    )
 }
 
 // Keep the downloadable block tour beside the other runnable examples: documentation
@@ -2192,9 +2214,9 @@ fn ensure_clean(name: &str, diagnostics: &[richview_core::document::Diagnostic])
 mod tests {
     #[test]
     fn docs_pages_stay_flat_while_reports_keep_their_presets_background() {
-        // Scientific ships graph paper (STY-74); its grid is drawn as two linear-gradient rules.
-        const GRID: &str = "linear-gradient(90deg,";
-        let source = "---\ntitle: A guide\nstyles: [scientific]\n---\n\nSome words.\n";
+        // Hand-drawn's paper grain is the only preset page background (DRAFT-34).
+        const PAGE_BACKGROUND: &str = "--rv-page-background:";
+        let source = "---\ntitle: A guide\nstyles: [hand-drawn]\n---\n\nSome words.\n";
         let guide = render_page(
             source,
             "backgrounds",
@@ -2203,7 +2225,7 @@ mod tests {
             BuildFlags::default(),
         )
         .unwrap();
-        assert!(!guide.contains(GRID), "a docs page is flat");
+        assert!(!guide.contains(PAGE_BACKGROUND), "a docs page is flat");
         let reference = render_page(
             source,
             "reference",
@@ -2212,7 +2234,10 @@ mod tests {
             BuildFlags::default(),
         )
         .unwrap();
-        assert!(!reference.contains(GRID), "the reference is flat");
+        assert!(
+            !reference.contains(PAGE_BACKGROUND),
+            "the reference is flat"
+        );
         let example = render_page_with_options(
             source,
             "an-example",
@@ -2223,14 +2248,14 @@ mod tests {
         )
         .unwrap();
         assert!(
-            example.contains(GRID),
+            example.contains(PAGE_BACKGROUND),
             "an example shows its preset's background"
         );
         // A gallery report renders on its own, outside the docs layout, in its preset.
         let report = richview_core::document::render(source, &documentation_options()).unwrap();
         assert!(
-            report.html.contains(GRID),
-            "a gallery report in Scientific keeps its grid"
+            report.html.contains(PAGE_BACKGROUND),
+            "a gallery report in Hand-drawn keeps its grain"
         );
     }
 
@@ -2261,6 +2286,52 @@ mod tests {
                 windows_preview,
                 "the Windows heading follows the switch"
             );
+        }
+    }
+
+    #[test]
+    fn the_extension_guide_offers_the_vsix_downloads_only_when_the_release_ships_them() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let guide = std::fs::read_to_string(root.join("docs/public/vscode.md")).unwrap();
+        assert!(guide.contains("{{vsix-install}}"));
+        let download =
+            |target: &str| format!("releases/latest/download/richview-vscode-{target}.vsix");
+        for (install_enabled, windows_preview) in
+            [(false, false), (false, true), (true, false), (true, true)]
+        {
+            // An enabled release builds only for the public repository.
+            let flags = super::BuildFlags {
+                install_enabled,
+                repository_public: install_enabled,
+                windows_preview,
+                ..Default::default()
+            };
+            let staged = guide.replace("{{vsix-install}}", &super::vsix_install(flags));
+            let text = super::public::source(&staged, flags).unwrap();
+            let context = format!("install {install_enabled}, windows {windows_preview}");
+            for target in ["darwin-arm64", "linux-x64"] {
+                assert_eq!(
+                    text.contains(&download(target)),
+                    install_enabled,
+                    "{target}: {context}"
+                );
+            }
+            assert_eq!(
+                text.contains(&download("win32-x64")),
+                install_enabled && windows_preview,
+                "the Windows extension follows the Windows switch: {context}"
+            );
+            assert_eq!(
+                text.contains("A downloadable VSIX is not available on this site yet."),
+                !install_enabled,
+                "{context}"
+            );
+            assert!(!text.contains("windows-preview"), "{context}");
+            // Whether the Windows paragraph stays or goes, the list is a list and the text after it a paragraph.
+            if install_enabled {
+                assert!(text.contains("\n- Linux, x64: ["), "{context}");
+                assert!(text.contains("\n\nThe files are not signed:"), "{context}");
+            }
         }
     }
 

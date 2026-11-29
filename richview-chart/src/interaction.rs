@@ -231,7 +231,7 @@ pub const ACTIONS: [(&str, &str); 4] = [
 pub fn action_icon(kind: &str) -> &'static str {
     match kind {
         "table" => "M2 3h12v10H2zM2 6.5h12M2 10h12M6.5 3v10",
-        "png" => "M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 13.5h11",
+        "png" | "download" => "M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 13.5h11",
         "csv" => "M4 2h5l3 3v9H4zM9 2v3h3M6 8.5h4M6 11h4",
         "expand" => "M9.5 2.5h4v4M13.5 2.5 9 7M6.5 13.5h-4v-4M2.5 13.5 7 9",
         "close" => "M3.5 3.5l9 9M12.5 3.5l-9 9",

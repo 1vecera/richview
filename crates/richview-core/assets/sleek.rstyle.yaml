@@ -2,22 +2,14 @@
 # Dark, cool-hued (260°) Material-grey surfaces + a single poppy-ultramarine accent.
 # Space Grotesk display + Geist sans body + Geist Mono labels.
 colophon: show
-# A glow from the accent in the top corner of the dark page (STY-74), at the designed medium.
-# Inks keep their floors over its brightest pixel; paper prints the light page.
-# `background: none` turns it off.
-background:
-  gradient: glow
-  strength: medium
 tokens:
   scheme: dark
   print-as: air
   bg: "oklch(0.16 0.015 260)"
   bg-elev: "oklch(0.205 0.018 260)"
-  bg-chart: "oklch(0.19 0.016 260)"
+  bg-chart: "oklch(0.16 0.015 260)"
   ink: "oklch(0.95 0.005 260)"
   ink-soft: "oklch(0.72 0.012 260)"
-  # 0.535, not 0.51: the faint ink is the one that limits the glow; at 0.535 it keeps 3:1 over
-  # the glow at medium (STY-73, STY-74).
   ink-faint: "oklch(0.535 0.014 260)"
   rule: "oklch(0.30 0.016 260)"
   rule-soft: "oklch(0.29 0.016 260)"
@@ -71,7 +63,7 @@ components:
   thumbnail:
     rule: none
   figure:
-    frame: shaded
+    frame: none
     title: above
     description: above
   # Stat line under one hairline rule; callouts under a 1px rule.

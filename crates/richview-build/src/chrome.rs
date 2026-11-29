@@ -11,7 +11,7 @@ pub const LINKS: [(&str, &str); 3] = [
     ("/docs/", "Docs"),
 ];
 /// The header links, in order (Daniel, 9 Nov): the docs and the gallery, then the repository as an icon.
-pub const HEADER_LINKS: [(&str, &str); 2] = [("/docs/", "Docs"), ("/docs/charts", "Gallery")];
+pub const HEADER_LINKS: [(&str, &str); 2] = [("/docs/install", "Docs"), ("/docs/", "Gallery")];
 /// The repository the header's icon link opens.
 const REPOSITORY: &str = "https://github.com/1vecera/richview";
 /// The hosted app's sign-in, the header's last and quietest link (Daniel, 15 Nov).

@@ -75,8 +75,9 @@ const modelOf = (page: import('playwright').Page, index: number) => page.evaluat
 /**
  * Whether each mounted chart is drawn on its frame's surface, the paper's in print and the
  * screen's otherwise (FEA-CH-67, STY-21). Per chart: the colour the model clears the canvas with,
- * and the canvas's corner pixels, against the frame's background. `corners` returns which corners
- * show the surface; given the screen's, those corners must show it again (a treemap or an icicle
+ * and the canvas's corner pixels, against the frame's background. A transparent frame uses the
+ * page colour for the model and leaves its corners transparent to show the grain. `corners` returns
+ * which corners show the surface; given the screen's, those corners must show it again (a treemap or an icicle
  * covers all four, and then the model speaks alone). `off` lists each chart that is not.
  */
 const surfaces = (page: import('playwright').Page, screen?: SurfaceCorners) => page.evaluate(screen => {
@@ -96,15 +97,17 @@ const surfaces = (page: import('playwright').Page, screen?: SurfaceCorners) => p
     const figure = document.getElementById(model.figure);
     const canvas = figure?.querySelector('.rv-chart__canvas');
     if (!(canvas as HTMLCanvasElement | HTMLImageElement | HTMLVideoElement)?.width || !(canvas as HTMLCanvasElement | HTMLImageElement | HTMLVideoElement).height || (canvas as HTMLElement).style.display === 'none') continue;
-    const surface = rgba(getComputedStyle(figure!.querySelector('.rv-chart__frame')!).backgroundColor);
+    const frame = getComputedStyle(figure!.querySelector('.rv-chart__frame')!);
+    const surface = rgba(frame.backgroundColor);
+    const modelSurface = surface[3] === 0 ? rgba(frame.getPropertyValue('--rv-bg').trim()) : surface;
     const cleared = model.geometry.background.map(v => Math.round(v * 255));
     const ctx = (canvas as HTMLCanvasElement).getContext('2d');
     const [w, h] = [(canvas as HTMLCanvasElement | HTMLImageElement | HTMLVideoElement).width, (canvas as HTMLCanvasElement | HTMLImageElement | HTMLVideoElement).height];
     const pixels = [[1, 1], [w - 2, 1], [1, h - 2], [w - 2, h - 2]].map(([x, y]) => [...ctx!.getImageData(x, y, 1, 1).data]);
     corners[model.figure] = pixels.flatMap((pixel, i) => (near(pixel, surface) ? [i] : []));
     const expected = screen?.[model.figure] ?? [];
-    if (!near(cleared, surface) || expected.some(i => !corners[model.figure].includes(i)))
-      off.push(`${model.figure}: frame ${surface}, model ${cleared}, corners ${pixels.map(p => p.join(',')).join(' | ')}`);
+    if (!near(cleared, modelSurface) || expected.some(i => !corners[model.figure].includes(i)))
+      off.push(`${model.figure}: frame ${surface}, expected model ${modelSurface}, model ${cleared}, corners ${pixels.map(p => p.join(',')).join(' | ')}`);
   }
   return { corners, off };
 }, screen);
@@ -575,6 +578,15 @@ async function legendCues(page: import('playwright').Page, width: number, url: s
     }
   });
   const figures = page.locator('figure[data-rv-chart]');
+  await check(`${label}: the canvas lets the page grain show through`, async () => {
+    const canvas = figures.first().locator('canvas.rv-chart__canvas');
+    const [surface, alpha] = await canvas.evaluate(element => {
+      const c = element as HTMLCanvasElement;
+      return [getComputedStyle(c.parentElement!).backgroundColor, c.getContext('2d')!.getImageData(1, 1, 1, 1).data[3]];
+    });
+    assert.equal(surface, 'rgba(0, 0, 0, 0)');
+    assert.equal(alpha, 0);
+  });
   for (let i = 0; i < await figures.count(); i++) {
     const entries = figures.nth(i).locator('button.rv-chart__legend-entry');
     const swatches = () => entries.evaluateAll(list => list.map(e => e.querySelector('.rv-chart__swatch--cue > svg.rv-chart__decal')?.outerHTML ?? null));

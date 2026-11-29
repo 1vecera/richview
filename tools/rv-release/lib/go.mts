@@ -25,7 +25,11 @@ const EVIDENCE: Record<string, string[]> = {
 	hosted: ["H", "OLD_SHA256"],
 	public: ["SEED", "NOTES_HASH", "ASSETS_HASH"],
 };
-const LABEL: Record<string, string> = { R: "receipt", M: "manifest", PACKET_SHA: "packet", DRY_SHA: "dry run", BEFORE_WORKER: "prior Worker", H: "archive", OLD_SHA256: "replacing archive", SEED: "seed", NOTES_HASH: "notes", ASSETS_HASH: "assets" };
+// Keys that join a part's binding only when the journal holds them: the site's baseline when Daniel kept the previous deploy after its live check failed
+// (the evidence file of lib/baseline.mts), and the recorded review that accepted a change of the Worker's source (lib/review.mts). A release with an ordinary
+// baseline and an unchanged Worker source has neither, so its binding is unchanged.
+const OPTIONAL: Record<string, string[]> = { site: ["BASELINE_KEPT_SHA", "REVIEW_SITE_WORKER"] };
+const LABEL: Record<string, string> = { BASELINE_KEPT_SHA: "kept baseline", REVIEW_SITE_WORKER: "reviewed Worker source change", R: "receipt", M: "manifest", PACKET_SHA: "packet", DRY_SHA: "dry run", BEFORE_WORKER: "prior Worker", H: "archive", OLD_SHA256: "replacing archive", SEED: "seed", NOTES_HASH: "notes", ASSETS_HASH: "assets" };
 
 /** The evidence keys a part's binding quotes. Before a part's outward work only the candidate's own evidence exists (stage "prepare"). */
 export const bindingKeys = (part: string, stage = "deploy") => (stage === "prepare" ? COMMON : [...COMMON, ...(EVIDENCE[part] ?? [])]);
@@ -42,6 +46,7 @@ export function bindingFor(part: string, desc: ReleaseDescriptor, evidence: Map<
 		if (value === undefined) throw new Error(`The go for ${part} binds ${key}, which the journal does not hold yet.`);
 		parts.push(`${LABEL[key]} ${value}`);
 	}
+	if (stage !== "prepare") for (const key of OPTIONAL[part] ?? []) if (evidence.has(key)) parts.push(`${LABEL[key]} ${evidence.get(key)}`);
 	return `[${desc.tag} ${part}${stage === "prepare" ? " (before its build)" : ""}: ${parts.join(", ")}]`;
 }
 

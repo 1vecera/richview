@@ -328,7 +328,7 @@ fn a_scrolly_over_a_chart_renders_the_chart_and_names_each_steps_control_choices
 }
 
 #[test]
-fn a_chart_is_laid_out_at_the_width_its_framed_figure_gives_the_plot() {
+fn a_chart_uses_the_full_phone_column_in_the_default_style() {
     use richview_core::document::{RenderOptions, ReportFolder};
     let render_with_chart_width = |width: f64| {
         let options = RenderOptions {
@@ -346,8 +346,7 @@ fn a_chart_is_laid_out_at_the_width_its_framed_figure_gives_the_plot() {
         )
         .unwrap()
     };
-    // The default style frames the figure, so the unforced phone layout is narrower than the
-    // 358 px column by the frame's inset: its ratio equals a forced layout at 318 px.
+    // A 390 px viewport leaves 358 px after the two page gutters.
     let natural = render_with_chart_width(0.0);
     let ratio = |html: &str| {
         html.split("--rv-ratio-phone:")
@@ -355,9 +354,11 @@ fn a_chart_is_laid_out_at_the_width_its_framed_figure_gives_the_plot() {
             .and_then(|r| r.split(['"', ';']).next())
             .map(str::to_owned)
     };
-    let forced = render_with_chart_width(318.0);
-    assert!(ratio(&forced.html).is_some(), "{:?}", forced.diagnostics);
-    assert_eq!(ratio(&natural.html), ratio(&forced.html));
+    let full = render_with_chart_width(358.0);
+    let narrow = render_with_chart_width(318.0);
+    let expected = ratio(&full.html).expect("the full-width chart has a phone ratio");
+    assert_eq!(ratio(&natural.html).as_deref(), Some(expected.as_str()));
+    assert_ne!(ratio(&narrow.html).as_deref(), Some(expected.as_str()));
 }
 
 #[test]

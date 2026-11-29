@@ -323,11 +323,16 @@ fn a_page_colour_moves_only_when_text_or_series_need_it() {
 }
 
 #[test]
-fn padding_reaches_a_framed_chart_and_lines_reach_the_metric_rules() {
+fn padding_keeps_charts_unframed_and_lines_reach_the_metric_rules() {
     let css = |preset: &str, source: &str| styled(&[preset, source]).0.css;
-    assert!(css("sleek", "padding: xlarge\n").contains(".rv-chart{padding:1.5rem 1.875rem}"));
-    assert!(css("brutalist", "padding: xsmall\n").contains(".rv-chart{padding:0.75rem 0.938rem}"));
-    assert!(css("air", "padding: large\n").contains(".rv-chart{padding-top:0.938rem}"));
+    for name in preset_names() {
+        let padded = css(name, "padding: xlarge\n");
+        assert!(!padded.contains(".rv-chart{padding"), "{name}");
+        assert!(
+            !padded.contains(".rv-chart:not(.rv-chart--expanded){padding"),
+            "{name}"
+        );
+    }
     assert!(
         css("sleek", "lines: xlarge\n")
             .contains(".rv-metric{border-top-width:2px;border-bottom-width:2px}")
@@ -639,9 +644,9 @@ fn without_background(css: &str) -> String {
     out
 }
 
-/// The builtin styles keep their pre-STY-73 output, apart from the shipped backgrounds.
+/// Snapshot the builtins' tokens and generated rules. The page texture has its own tests.
 #[test]
-fn presets_resolve_byte_for_byte_as_before() {
+fn builtin_cascade_snapshots() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/style-dev");
     let mut names: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()
@@ -662,8 +667,6 @@ fn presets_resolve_byte_for_byte_as_before() {
             .collect();
         let (style, _) = styled(&refs);
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
-        // Three presets now ship a background (STY-74): its generated block is the one addition;
-        // everything else, the custom properties included, is as before.
         if without_background(&style.css) != fixture["css"].as_str().unwrap() {
             failures.push(format!("{name}: css differs"));
         }
@@ -678,4 +681,29 @@ fn presets_resolve_byte_for_byte_as_before() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn presets_place_unframed_charts_on_the_page_colour() {
+    for name in richview_core::preset_names() {
+        for source in [
+            format!("preset: {name}"),
+            format!("preset: {name}\ncolors: {{background: '#0B1630'}}"),
+            format!("preset: {name}\ncolors: {{background: '#FFFFFF'}}"),
+        ] {
+            let (style, _) = styled(&[&source]);
+            assert_eq!(
+                style.document["components"]["figure"]["frame"], "none",
+                "{name}"
+            );
+            assert_ne!(
+                style.document["components"]["figure"]["description"], "below-boxed",
+                "{name}"
+            );
+            assert_eq!(
+                style.custom_properties["--rv-bg-chart"], style.custom_properties["--rv-bg"],
+                "{source}"
+            );
+        }
+    }
 }

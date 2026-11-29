@@ -1,6 +1,6 @@
 # Release command (DEL-83)
 
-One command releases one candidate. Daniel gives one go for the candidate (DEL-83, 26 Nov 2026), the command runs the parts he named in a fixed order with each part's rollback ready, every check that can run before a deploy runs first, and the parts stand alone: a failure stops and rolls back only its own part.
+One command releases one candidate. Daniel gives one go for the candidate (DEL-83, 26 Nov 2026), the command runs the parts he named in a fixed order with each part's rollback ready, every check that can run before a deploy runs first, and the parts stand alone: a failure stops and rolls back only its own part. With `--first-failure-stops` the run instead ends at the first part that fails or is refused: no later step of any part runs, and every unfinished part is skipped and names that failure.
 
 Safety, data truth and the `prod` gate stay binding. Nothing here weakens a check: the cost guard, the Windows ceiling, the sign-up pause and reopen, the data snapshot, the gate's receipt check and every check of release 31's kit are in the kit this command runs.
 
@@ -20,7 +20,23 @@ node tools/rv-release/release.mjs run --release <release.json> --stub --replay <
 
 `run` without `--go` prints the plan and exits 3. A second `run` resumes: parts that passed and steps already recorded are not run again.
 
-The release's own values (candidate, receipt, previous candidate, tag, Windows ceiling, notes, asset list, the previous release's evidence, the build host's home folder, pins) live in the release folder's `release.json` (schema 1, see `test/fixtures/release-31.json` and `lib/descriptor.mts`). The kit reads it with `jq`, the command with `loadDescriptor`; neither has a release's value written into it.
+The release's own values (candidate, receipt, previous candidate, tag, Windows ceiling, notes, asset list, the previous release's evidence, the build host's home folder, pins) live in the release folder's `release.json` (schema 1, see `test/fixtures/release-31.json` and `lib/descriptor.mts`). The kit reads it with `jq`, the command with `loadDescriptor`; neither has a release's value written into it. What a release publishes is the one list in `steps/assets.sh` (installers, an archive and a VS Code extension for each platform, a checksum file for each of those); the staging, check, release and download steps read it and count from it. The descriptor names the file the staging step writes that list to (`assets`) and how many assets the release being replaced published (`previousAssetCount`, which the two checks of the published release read and refuse to run without).
+
+## When a part replaces something else, and a baseline that was kept
+
+Two values of a release can differ from the plain case, and both live in `release.json`.
+
+- **What a part replaces.** A release may leave a part out, so app.richview.ai can run an earlier candidate than the website. The `hosted` section then carries its own `old`, `oldCandidate` and `previous` (`release`, `journal`, optional `updateSnapshot`); without them hosted replaces what the release does. `steps/bases.sh` (sourced by `lib.sh`) turns both into `OLD`, `OLD_JOURNAL` and the like for windows, prod, site and public, and `HOSTED_OLD`, `HOSTED_OLD_CANDIDATE`, `HOSTED_OLD_JOURNAL` and `HOSTED_UPDATE_SNAPSHOT` for the hosted steps (the archive, the preflight, the before-state, the mail switch, the update and the rollback). The plan names a part that replaces something else. `publicBeforeScans` names the release folder holding the scans of the public repository as it stands (default: the previous release), because the release that published it need not be the previous one.
+- **A site baseline Daniel kept.** The site's dry run authenticates the previous candidate's deployment from its journal: a passed live check. When that deploy failed one live route check and Daniel kept it, `worker.keptAfterFailedCheck` names his board answer (its `ask`, `option` and exact `label`). The baseline is then accepted only when all three hold, and the first two are checked before the dry run (check `site-baseline`): his latest answer to that ask in the board's ledger (`~/tmp/richview-rewrite/status/answers.jsonl`) is that option and label and is later than the failed check; the previous deploy's own record failed only its live route check, on the Worker the descriptor names, replacing the Worker it names, and the writer's recorded intent is that deploy's; and, in the dry run, the Worker's live deployment history shows the deployment with the writer's message, the Worker id and the deployment it replaced. What was seen is written once to `baseline-kept.json` in the journal, the journal key `BASELINE_KEPT_SHA` holds its digest, and the site's go is bound to it. A release that names no answer gets the ordinary check, and an answer alone creates no path. Nothing hand-writes an `ok-` marker.
+
+## A change of source that changed no behaviour
+
+The kit refuses a candidate that changed the website's Worker (`cloudflare/`, `wrangler.toml`) or the Windows walk driver (`walk.sh`, the first-boot template) from what the release replaces. A refactor such as the TypeScript migration changes those files and not what they do, and would refuse every release after it, so the check is not loosened; it accepts the change only through a **recorded review of exactly this pair of commits** (`lib/review.mts`). `node tools/rv-release/steps/review-baseline.mjs <site-worker|windows-walk> --old <commit> --final <commit> --out <release folder>`, run in a checkout with `npm ci` done, builds and compares and writes `reviews/<key>.json` with the compared files beside it:
+
+- `site-worker`: the Worker bundle that `wrangler deploy --dry-run` builds at each commit (no credentials, nothing uploaded, the pinned wrangler), compared byte for byte once esbuild's module path comment lines are removed; `wrangler.toml` except its `main` line; the D1 migrations folder.
+- `windows-walk`: the installer the stamping script emits and what it prints for the same inputs, how it refuses a bad commit, `walk.sh` once the stamping script's file name is made the same, and the first-boot template as a git blob.
+
+Nothing is written unless every compared pair is equal; otherwise it prints which behaviour moved. The record names both commits and the digest of the paths at each, the digest of git's raw record of the change, a behaviour-neutral verdict and the digest of every stored file. `unchanged_or_reviewed` (in `lib.sh`, used by `check-inputs`, `40-dry-run`, `41-deploy` and `11-windows`) passes an unchanged path as before and a changed one only when `release.mjs review-check` finds a record that matches the two commits and both digests now: another commit, another path or a later edit matches none and is refused again. The site's go is bound to the review's digest (`REVIEW_SITE_WORKER`). `pins.dockerRelease` names the release whose Lenovo folder holds the wrapper the pin was taken from, when the previous release built nothing there.
 
 ## The parts, in their fixed order
 
@@ -30,8 +46,8 @@ The release's own values (candidate, receipt, previous candidate, tag, Windows c
 | Merge private production (`prod`) | windows | prepare: the packet. deploy (go): private `origin/prod` moves to the candidate |
 | richview.ai (`site`) | prod | checks: the dry run and the local-edge check. deploy (go): the Worker deploy and its verification |
 | app.richview.ai (`hosted`) | prod, build | checks: the archive. deploy (go): preflight, sign-up pause, host update, mail switch. closing (go): reopen sign-up |
-| Public source and release (`public`) | windows, prod, build | prepare (go): the Windows public build. checks: stage and kit. deploy (go): public push, GitHub release, downloads, installer and Windows walks |
-| `build` (not selectable) | windows | the seed and the macOS and Linux archives, run when `hosted` or `public` is chosen |
+| Public source and release (`public`) | windows, prod, build | prepare (go): the Windows public build. checks: stage (which also packages the Windows extension from the Windows build's programs) and kit (which checks the three extensions). deploy (go): public push, GitHub release, downloads, installer and Windows walks |
+| `build` (not selectable) | windows | the seed, the macOS and Linux archives and the macOS and Linux VS Code extensions, run when `hosted` or `public` is chosen |
 
 Each part is selectable (`--parts`), so a go can exclude one, as Daniel did with the public release. A chosen part's needs must be chosen too or have passed in an earlier run. `parts.json` is the one definition of this.
 
@@ -53,6 +69,8 @@ The `checks` stage of each part runs before any deploy, for every chosen part, s
 ## What lives where
 
 Moved into git from `tmp/` (from release 31's kit): the whole step kit (`steps/`: `run`, `lib.sh`, the numbered steps, the recovery steps, the Windows, packet, deploy and Worker-history tools, `kit/`), made descriptor-driven. The orchestrator, parts model, go binding, local edge and tests are new. Not moved: the one-off recovery scripts of the release-31 night and `11-windows-resume.sh`.
+
+`steps/retain-full <full receipt id>` keeps the full's build manifest in the release folder named by `RV_RELEASE_DESCRIPTOR` (`retained-full/<id>/build-manifest.json`, byte-compared with the kept build); `steps/check-inputs.sh` lists what else a run reads from outside git.
 
 Still outside git, read from `tmp/team/launch` unless an environment variable names another place: the cutover kit (`RV_CUTOVER_KIT`), the hosted provider (`RV_HOSTED_PROVIDER`), the operations scripts (`RV_RELEASE_OPS`), `release-27/windows-tools/prepare-source.sh` (`RV_PREPARE_SOURCE`), the previous release's journal and retained evidence, the release folders with their builds, and the board's answer ledger. The provider-section approval of release 29 (`check-privacy.mjs`, `provider-check.sh`) stays a named long-lived approval.
 

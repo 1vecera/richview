@@ -19,15 +19,15 @@ for w in docs.wasm richview_runtime.wasm richview_site.wasm; do
   [[ $expected =~ ^[0-9a-f]{64}$ ]]
   actual=$(hashfile "$NEXT/wasm/$w"); test "$actual" = "$expected"
 done
-git diff "$OLD" "$FINAL" -- crates/richview-app > "$HERE/hosted-archive.diff"
-git diff --name-status "$OLD" "$FINAL" > "$HERE/all-paths.tsv"
+git diff "$HOSTED_OLD" "$FINAL" -- crates/richview-app > "$HERE/hosted-archive.diff"
+git diff --name-status "$HOSTED_OLD" "$FINAL" > "$HERE/all-paths.tsv"
 cat "$COMPAT"; printf 'Review the FINAL diff including persisted format, providers, tokens, cookies, archive, volume and downgrade. Enter the reviewed one-line compatibility finding naming BOTH full SHAs:\n'
-IFS= read -r text; [[ $text = *"$FINAL"* && $text = *"$OLD"* && ${#text} -ge 100 ]]
+IFS= read -r text; [[ $text = *"$FINAL"* && $text = *"$HOSTED_OLD"* && ${#text} -ge 100 ]]
 printf '%s\n' "$text" > "$HERE/compatibility.txt"; save COMPAT_SHA "$(hashfile "$HERE/compatibility.txt")"
 (cd "$P" && shasum -a 256 -c "$L/$(dget .pins.controllerHashes)")
-jq -e --arg b "$OLD" '.candidate==$b and .phase=="provisioned" and .mailTransport=="smtp"' "$STATE" >/dev/null
+jq -e --arg b "$HOSTED_OLD" '.candidate==$b and .phase=="provisioned" and .mailTransport=="smtp"' "$STATE" >/dev/null
 # H of the previous release's journal is the digest of the archive that runs now, the one a rollback restores.
-oldDigest=$(awk -F '\t' '$1=="H"{v=$2} END{print v}' "$OLD_JOURNAL/steps.tsv")
+oldDigest=$(awk -F '\t' '$1=="H"{v=$2} END{print v}' "$HOSTED_OLD_JOURNAL/steps.tsv")
 test "$oldDigest" = "$(jq -er .archiveSha256 "$STATE")"; save OLD_SHA256 "$oldDigest"
 save H "$H"
 save HOSTED_VOLUME "$(jq -er .volume "$STATE")"

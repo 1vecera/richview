@@ -1,0 +1,28 @@
+---
+title: Folded tables
+version: "1"
+styles: [sleek]
+---
+
+Three tables with folded rows.
+
+```table
+title: Fuel prices at eight stations
+max_rows: 5
+data: {inline: [{"day":"2024-03-01","station":"North depot","price":1.499,"share":0.452},{"day":"2024-03-02","station":"Ring road","price":1.519,"share":0.18},{"day":"2024-03-03","station":"Old town","price":1.5,"share":0.1},{"day":"2024-03-04","station":"Airport","price":1.689,"share":0.12},{"day":"2024-03-05","station":"Ring road east","price":1.509,"share":0.098},{"day":"2024-03-06","station":"Harbour","price":1.549,"share":0.05},{"day":"2024-03-07","station":"Station square","price":1.529,"share":0.04},{"day":"2024-03-08","station":"Hilltop","price":1.579,"share":0.03}]}
+columns: [{key: day, label: Day}, {key: station, label: Station}, {key: price, label: Price per litre, unit: €, decimals: 3}, {key: share, label: Share of sales, format: percent, decimals: 1}]
+```
+
+```table
+title: Orders by region
+max_rows: 4
+data: {inline: [{"region":"North","placed":1240,"returned":86,"net":41.2},{"region":"South","placed":980,"returned":54,"net":38.9},{"region":"East","placed":1115,"returned":71,"net":40.1},{"region":"West","placed":1360,"returned":102,"net":43.5},{"region":"Central","placed":870,"returned":47,"net":39.4},{"region":"Coast","placed":640,"returned":33,"net":36.8},{"region":"Highlands","placed":410,"returned":29,"net":35.2}]}
+columns: [{key: region, label: Region}, {key: placed, label: Orders placed in the quarter, format: number}, {key: returned, label: Orders returned within thirty days, format: number}, {key: net, label: Net revenue per order, unit: €, decimals: 1}]
+```
+
+```table
+title: Kitchen products
+max_rows: 4
+data: {inline: [{"product":"Kettle","units":5400,"price":31.5,"margin":0.38,"rating":4.4},{"product":"Toaster","units":3900,"price":27.9,"margin":0.34,"rating":4.1},{"product":"Blender","units":2800,"price":64,"margin":0.41,"rating":4.6},{"product":"Grill","units":1900,"price":89.5,"margin":0.36,"rating":4.3},{"product":"Mixer","units":1500,"price":120,"margin":0.44,"rating":4.7},{"product":"Scale","units":6200,"price":12.4,"margin":0.29,"rating":3.9},{"product":"Fryer","units":2300,"price":79,"margin":0.39,"rating":4.5}]}
+columns: [{key: product, label: Product}, {key: units, label: Units sold last quarter, format: number}, {key: price, label: Average selling price per unit, unit: €, decimals: 1}, {key: margin, label: Gross margin as share of price, format: percent, decimals: 0}, {key: rating, label: Customer rating out of five, decimals: 1}]
+```

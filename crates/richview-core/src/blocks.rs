@@ -1279,6 +1279,105 @@ fn column_weights(columns: &[Column], rows: &[&Value]) -> Vec<usize> {
         .collect()
 }
 
+/// A text's width in the two lengths a browser resolves in the table's own fonts, so no face is assumed: figures in `ch`
+/// (tabular, the width of "0" in the cell's face) and every other character in `em`.
+#[derive(Clone, Copy, Default)]
+struct Reach {
+    ch: f64,
+    em: f64,
+}
+
+impl Reach {
+    /// The width of `text` on one line. A character's em is what a letter of its kind takes in the faces the styles use (the
+    /// narrow `i l . , :`, the wide `m w M W %`), rounded down: the width is a floor that must never pass what the browser
+    /// needs, and a cell that is wider than it says only widens its column.
+    fn of(text: &str) -> Self {
+        let mut reach = Reach::default();
+        for c in text.chars() {
+            match c {
+                '0'..='9' => reach.ch += 1.0,
+                ' ' => reach.em += 0.22,
+                '.' | ',' | ':' | ';' | '\'' | '!' | '|' | 'i' | 'j' | 'l' | 'I' => {
+                    reach.em += 0.24
+                }
+                '-' | '\u{2013}' | '/' | '(' | ')' | '[' | ']' | 'f' | 'r' | 't' => reach.em += 0.3,
+                'm' | 'w' | 'M' | 'W' | '@' | '%' => reach.em += 0.7,
+                c if c.is_uppercase() => reach.em += 0.58,
+                _ => reach.em += 0.42,
+            }
+        }
+        reach
+    }
+
+    /// Both lengths in em, taking a "0" as `ZERO_EM` (the faces' range is 0.53 to 0.67), for comparing widths.
+    fn em(self) -> f64 {
+        self.em + self.ch * ZERO_EM
+    }
+
+    /// The width a column's minimum is given when the room is shared out: its letters count `TEXT_SHARE` times as much as in the
+    /// floor, its padding once. Rounded down is right for a floor, but a column of words given only that much wraps its words
+    /// when the table has room; figures, which are measured exactly, are never given too little, because their cells cannot wrap.
+    fn share(self) -> f64 {
+        (self.em - CELL_PADDING.em) * TEXT_SHARE + CELL_PADDING.em + self.ch * ZERO_EM
+    }
+
+    fn plus(self, other: Self) -> Self {
+        Self {
+            ch: self.ch + other.ch,
+            em: self.em + other.em,
+        }
+    }
+
+    fn widest(self, other: Self) -> Self {
+        if other.em() > self.em() { other } else { self }
+    }
+
+    /// The CSS length of the width.
+    fn css(self) -> String {
+        format!("calc({:.2}em + {:.2}ch)", self.em, self.ch)
+    }
+}
+
+/// A "0" in em, between the narrowest and widest faces a style sets text in.
+const ZERO_EM: f64 = 0.6;
+/// How much more of the room a letter is given than its width in the floor (the floor's 0.42 em is the narrowest, an average is nearer 0.5).
+const TEXT_SHARE: f64 = 1.2;
+/// The side padding of a cell, which every style sets at `.75em` a side.
+const CELL_PADDING: Reach = Reach { ch: 0.0, em: 1.5 };
+/// The arrow a sorted heading shows after its last word, and the space before it.
+const SORT_ARROW: Reach = Reach { ch: 0.0, em: 0.75 };
+/// The characters of a cell that count: a longer one wraps, so only its first words set the column's room.
+const CELL_CHARS: usize = 28;
+/// A column never needs less than this, so an empty or one-letter column keeps a usable width.
+const COLUMN_FLOOR: Reach = Reach { ch: 4.0, em: 0.0 };
+
+/// What each column needs at least on a phone: its widest cell, or its longest heading word where that is wider, so a
+/// heading wraps and a cell does not, and the padding beside the text. A sortable heading keeps room for the arrow its
+/// button adds.
+fn column_minimums(columns: &[Column], rows: &[&Value], sortable: bool) -> Vec<Reach> {
+    columns
+        .iter()
+        .map(|c| {
+            let widest = rows
+                .iter()
+                .map(|row| c.cell(&row[&c.key]).0)
+                .map(|shown| Reach::of(&shown.chars().take(CELL_CHARS).collect::<String>()))
+                .fold(COLUMN_FLOOR, Reach::widest);
+            let word = c
+                .label
+                .split_whitespace()
+                .map(Reach::of)
+                .fold(Reach::default(), Reach::widest)
+                .plus(if sortable {
+                    SORT_ARROW
+                } else {
+                    Reach::default()
+                });
+            widest.widest(word).plus(CELL_PADDING)
+        })
+        .collect()
+}
+
 /// The digits after the decimal point of a number as written, counting an exponent (`1e-7` has 7).
 fn decimals_of(text: &str) -> usize {
     let (mantissa, exponent) = text
@@ -1543,16 +1642,29 @@ fn table_html(
     // Parts of one table keep the same column widths, so the folded rows continue the columns.
     let weights = column_weights(&columns, &rows);
     let sum: usize = weights.iter().sum();
+    // On a phone (one rule in the report's CSS) the columns and the table's minimum width come from the minimums instead,
+    // so the table scrolls only when its widest cells and longest heading words cannot fit. Everywhere else the widths are as before.
+    let minimums = column_minimums(&columns, &rows, sortable);
+    let room = minimums
+        .iter()
+        .fold(Reach::default(), |sum, m| sum.plus(*m));
+    let shared: f64 = minimums.iter().map(|m| m.share()).sum();
     let cols = weights
         .iter()
-        .map(|w| {
+        .zip(&minimums)
+        .map(|(w, m)| {
             format!(
-                "<col style=\"width:{:.2}%\">",
-                *w as f64 * 100.0 / sum as f64
+                "<col style=\"width:{:.2}%;--rv-min:{:.2}%\">",
+                *w as f64 * 100.0 / sum as f64,
+                m.share() * 100.0 / shared
             )
         })
         .collect::<String>();
-    let min = format!(" style=\"min-width:{}ch\"", sum + 2 * columns.len());
+    let min = format!(
+        " style=\"min-width:{}ch;--rv-min-w:{}\"",
+        sum + 2 * columns.len(),
+        room.css()
+    );
     let rest = table_rows(&rows[limit..], &columns, &heat, false);
     let total = totals
         .map(|row| {

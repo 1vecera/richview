@@ -26,8 +26,8 @@ body.docs-preview .rv-chart__frame::before { transform: scale(2); }
  * the sheet is eggshell paper without grain; RichView's blue marks the current page, the links and
  * the one primary pill. Light only (STY-47), opaque (STY-48), headings not eyebrows (STY-49), three
  * radii (STY-66). The report engine ships its own inline CSS, so everything below the marker is
- * scoped under body.docs-page to win by specificity. Reports shown inside the docs, in frames or on
- * the page, keep their own styles: the docs frame them and never recolour them.
+ * scoped under body.docs-page to win by specificity. Inline examples share the page surface,
+ * and report previews in frames keep their own styles.
  */
 /* ------------------------------------------------------------------ tokens */
 
@@ -606,20 +606,24 @@ body.docs-page .rv-report__body figure {
 }
 body.docs-page .rv-report__body .rv-chart {
 	min-width: 0;
-	overflow: hidden;
+	/* A focus ring must not turn the figure into a scroll container under a tap. */
+	overflow: clip;
 }
-/* A chart the page shows is set on a sheet of its own, so it reads as the specimen the text is
-   about; the chart inside keeps the style it was made in. */
+/* Inline examples share the docs page surface (DRAFT-34). */
 body.docs-page .rv-report__body > .rv-chart,
 body.docs-page .rv-report__body > .rv-keep:has(> .rv-chart) {
 	margin: 2rem 0 2.25rem;
-	padding: 1.25rem 1.5rem 1.1rem;
-	border: 1px solid var(--rule);
-	border-radius: var(--r-panel);
-	background: var(--panel);
 }
-/* The engine gives a chart and its source note a box that generates none on screen; the sheet
-   needs the box. */
+body.docs-page .rv-report__body .rv-chart:not(.rv-chart--expanded) > .rv-chart__frame {
+	--rv-plot-background: transparent;
+}
+@media screen and (max-width: 599px) {
+	/* End ticks and axis titles need a little space before the reading column ends. */
+	body.docs-page .rv-report__body .rv-chart:not(.rv-chart--expanded) > .rv-chart__frame {
+		max-inline-size: calc(100% - .5rem);
+	}
+}
+/* Keep the figure and its source note together within the example's margins. */
 body.docs-page .rv-report__body > .rv-keep:has(> .rv-chart) {
 	display: flow-root;
 }
@@ -655,20 +659,15 @@ body.docs-page .rv-report__body code[id]:target {
 	border-color: var(--blue);
 }
 
-/* Tables: the engine's scroll frame is the frame. A table fills it, wraps its words, and keeps a code
-   whole (it may break after a dot). When a table is wider than the frame it scrolls inside it, and
-   a soft edge on the frame shows which side has more. */
+/* A wide table scrolls on the page surface. Its soft edges show which side has more. */
 body.docs-page .rv-report__body .rv-table-scroll {
 	max-width: 100%;
 	margin: 1.5rem 0 2rem;
-	border: 1px solid var(--rule);
-	border-radius: var(--r-panel);
 	background:
-		linear-gradient(to right, var(--panel), var(--panel)) left center / 1.25rem 100% no-repeat local,
-		linear-gradient(to left, var(--panel), var(--panel)) right center / 1.25rem 100% no-repeat local,
+		linear-gradient(var(--paper), var(--paper)) left center / 1.25rem 100% no-repeat local,
+		linear-gradient(var(--paper), var(--paper)) right center / 1.25rem 100% no-repeat local,
 		linear-gradient(to right, color-mix(in oklch, var(--ink) 13%, transparent), transparent) left center / 0.8rem 100% no-repeat scroll,
-		linear-gradient(to left, color-mix(in oklch, var(--ink) 13%, transparent), transparent) right center / 0.8rem 100% no-repeat scroll,
-		var(--panel);
+		linear-gradient(to left, color-mix(in oklch, var(--ink) 13%, transparent), transparent) right center / 0.8rem 100% no-repeat scroll;
 	scrollbar-width: thin;
 	scrollbar-color: var(--rule) transparent;
 }
@@ -1672,10 +1671,6 @@ body.docs-page .docs-feedback__form:not([hidden]) {
 	body.docs-page .rv-report__body h2 {
 		margin-top: 3rem;
 	}
-	body.docs-page .rv-report__body > .rv-chart,
-	body.docs-page .rv-report__body > .rv-keep:has(> .rv-chart) {
-		padding: 0.9rem 0.75rem 0.8rem;
-	}
 	body.docs-page .docs-button {
 		font-size: 0.9rem;
 		padding: 0.5rem 1rem;
@@ -1747,12 +1742,6 @@ body.docs-page .docs-feedback__form:not([hidden]) {
 	}
 	body.docs-page .rv-report__body pre {
 		white-space: pre-wrap;
-	}
-	body.docs-page .rv-report__body > .rv-chart,
-	body.docs-page .rv-report__body > .rv-keep:has(> .rv-chart) {
-		padding: 0;
-		border: 0;
-		background: none;
 	}
 	body.docs-page .rv-report__body > .rv-keep:has(> .rv-chart) {
 		display: contents;

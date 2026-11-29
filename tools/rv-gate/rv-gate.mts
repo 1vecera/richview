@@ -48,6 +48,7 @@ import { unrecordedCommits } from "./lib/fastpass.mts";
 import { batchCommits, batchFields, gateRefFor, releasePlan, reusable, reuseEnvironment, reuseKey, runPool } from "./lib/release.mts";
 import { readDev, sourceChanges } from "./lib/pre-prod.mts";
 import { fullStepGroups, runFullSteps } from "./lib/full.mts";
+import { fullOrderLines, planFullRun, type FullExecutionOrder } from "./lib/full-order.mts";
 import {withRunCancellation, alertUnresolvedWorkers} from "./lib/cancellation.mts";
 import { NO_WEIGHTS, commandOrder, readRecentWeights } from "./lib/weights.mts";
 import { specialChecks } from "./lib/step-functions.mts";
@@ -60,7 +61,7 @@ import {cohortApplicable, runCohortStep} from "./lib/cohort-run.mts";
 import {commandId, failureCounts} from "./lib/selection.mts";
 import type { SelectionItem } from "./lib/selection.mts";
 import {affectedContext} from "./lib/affected-context.mts";
-import {affectedReceipts, fullReceipts} from "./lib/affected-history.mts";
+import {affectedReceipts, fullReceipts, latestFullOnLine} from "./lib/affected-history.mts";
 import {policyFingerprint, lastGreenBase, outcomesForSelection} from "./lib/affected-coverage.mts";
 import {rotationFromHistory, rotationReceipts, writeValue} from "./lib/value.mts";
 import {withRerun, archiveAttempt, archiveBuildSnapshot} from "./lib/rerun.mts";
@@ -138,6 +139,8 @@ interface GateContext extends WorkerContext {
 	captureDiffs?: CaptureDiff[];
 	surfaceChanges?: unknown;
 	weights?: ReturnType<typeof readRecentWeights>;
+	fullRun?: boolean;
+	executionOrder?: FullExecutionOrder;
 	firstFailure?: string;
 }
 type GateCheck = (ctx: GateContext) => StepOutcome | Promise<StepOutcome>;
@@ -344,7 +347,13 @@ async function runStepsWithSourceEnvironment(ctx: GateContext, tier: Tier, { onl
 		return result;
 	};
 	if (parallel > 1) ctx.weights = ctx.mode === "full" || ctx.mode === "prod" ? readRecentWeights(join(evidenceDir(), "receipts")) : NO_WEIGHTS;
-	results.push(...await runFullSteps(steps, one, parallel, ctx.weights, {signal: ctx.signal}));
+	const plan = ctx.fullRun && ctx.head ? planFullRun(steps, latestFullOnLine(earlier =>
+		spawnSync("git", ["merge-base", "--is-ancestor", earlier, ctx.head!], {cwd: ctx.cwd, stdio: "ignore"}).status === 0), parallel, ctx.weights) : undefined;
+	if (plan) {
+		ctx.executionOrder = plan.order;
+		for (const message of fullOrderLines(plan.order)) console.log(message);
+	}
+	results.push(...await runFullSteps(steps, one, parallel, ctx.weights, {signal: ctx.signal, schedule: plan?.schedule}));
 	return results;
 }
 
@@ -364,8 +373,9 @@ async function runCommandList(step: GateStep, ctx: GateContext, env: NodeJS.Proc
 	const selected = ctx.affectedSelection?.filter(item => item.status === "run" && item.step === step.id);
 	const allCommands = step.run!.map((command, index) => ({ command, index }));
 	const commands = !selected || selected.some(item => item.id === step.id) ? allCommands : allCommands.filter(item => selected.some(entry => entry.index === item.index));
-	// A step's commands start longest first too; outcomes go back to the command order, which the receipt keeps.
-	const started = parallel > 1 ? commandOrder(step, commands, ctx.weights) : commands;
+	// Outcomes always go back to the registry's command order.
+	const planned = ctx.executionOrder?.commands[step.id];
+	const started = planned ? planned.map(({index}) => allCommands[index]) : parallel > 1 ? commandOrder(step, commands, ctx.weights) : commands;
 	const unrunInputs = [];
 	const partial = ctx.mode === "full" && ctx.phasePolicy?.phase === "prelaunch" && ctx.phasePolicy.prelaunchFull?.partialRetry;
 	const firstLogs = new Map<number, string>();
@@ -1082,7 +1092,7 @@ async function fullTierCancellable(ref: string, args: GateArgs, extra: FullOptio
 		const sourceTree = gitIn(cwd, "rev-parse", `${commit}^{tree}`);
 		const rangeChanges: GateChange[] = sourceChanges(cwd, { base, head: commit, receipt: id, at: undefined });
 		const fields = batchFields(rangeChanges.map(entry => ({ commit: entry.commit, fields: { items: entry.items ?? [], assumed: entry.assumed ?? [], retired: entry.deletedTests ?? [] } })));
-		ctx = { cwd, base, head: commit, mode: kind === "prod" ? "prod" : "full", runDir, tempDir: run.tempDir, pr: fields, rangeChanges, candidate: extra.candidate, signal, cancel };
+		ctx = { cwd, base, head: commit, mode: kind === "prod" ? "prod" : "full", runDir, tempDir: run.tempDir, pr: fields, rangeChanges, candidate: extra.candidate, signal, cancel, fullRun: kind === "full" };
 		let affectedPlan, affectedBase, affectedGreen, affectedHash, affectedPreProd;
 		if (affected) {
 			ctx.phasePolicy = readPhase();
@@ -1131,6 +1141,7 @@ async function fullTierCancellable(ref: string, args: GateArgs, extra: FullOptio
 			prod: base,
 			parallel,
 			steps: results,
+			...(ctx.executionOrder && {executionOrder: ctx.executionOrder}),
 			...browserEvidence,
 			registry: ctx.registry,
 			captures: ctx.captures,

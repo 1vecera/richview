@@ -342,7 +342,9 @@ fn the_builtins_differ_in_structure_not_only_in_colour_and_type() {
             .map(str::to_owned)
             .collect();
         rules.sort();
-        structure.insert(rules.join("\n"));
+        // Air and Sleek share a frame and place their legends on opposite sides of the plot.
+        let (style, _) = styled(&[name]);
+        structure.insert((rules.join("\n"), style.chart["legend"].to_string()));
     }
     assert_eq!(
         structure.len(),

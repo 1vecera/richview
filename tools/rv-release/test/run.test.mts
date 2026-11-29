@@ -58,7 +58,8 @@ test("a part left out by the go is excluded and never runs; the others still do"
 test("nothing is spent or deployed before a go covers the part", async () => {
 	const h = harness({ go: false });
 	const states = await run(h);
-	assert.deepEqual(h.calls, ["shared:prepare:00-bind-full full-20261125T152308Z-2c220f5929", "shared:prepare:01-select-parts windows,prod,site,hosted,public 2026-11-26"]);
+	// With no go in the journal the recovery sentences carry today's date (UTC), the date the first go would fix.
+	assert.deepEqual(h.calls, ["shared:prepare:00-bind-full full-20261125T152308Z-2c220f5929", `shared:prepare:01-select-parts windows,prod,site,hosted,public ${new Date().toISOString().slice(0, 10)}`]);
 	assert.equal(states.get("windows")!.status, "failed-unchanged");
 	assert.match(states.get("windows")!.reason, /No go covers the windows part/);
 	assert.equal(states.get("site")!.status, "skipped");
@@ -138,6 +139,34 @@ test("a failing build refuses the hosted and public parts and leaves richview.ai
 	const states = await run(h);
 	assert.equal(states.get("build")!.status, "failed-unchanged");
 	assert.deepEqual([states.get("hosted")!.status, states.get("public")!.status], ["skipped", "skipped"]);
+	assert.deepEqual([states.get("prod")!.status, states.get("site")!.status], ["passed", "passed"]);
+});
+
+test("with --first-failure-stops a failing Linux build stops the release: no check, prod merge or deploy follows it", async () => {
+	const h = harness({ failing: ["17-linux"] });
+	const states = await runRelease({ model: h.model, desc: h.desc, chosen: h.parts, journal: h.journal, runner: h.runner, ctx: h.ctx, log: h.log, stopOnFailure: true });
+	assert.equal(states.get("build")!.status, "failed-unchanged");
+	assert.equal(states.get("windows")!.status, "passed", "the Windows walk finished before the failure");
+	for (const id of ["prod", "site", "hosted", "public"]) {
+		assert.equal(states.get(id)!.status, "skipped", id);
+		assert.match(states.get(id)!.reason, /stopped after build \(failed \(nothing deployed\)\): the first failure stops the release/, id);
+	}
+	const after = h.calls.slice(h.calls.indexOf("build:prepare:17-linux") + 1);
+	assert.deepEqual(after, [], `steps ran after the failure: ${after.join(", ")}`);
+	assert.ok(!h.calls.some((c) => /:(checks|deploy|closing):/.test(c)));
+});
+
+test("with --first-failure-stops a refused site check stops the prod merge and every later part", async () => {
+	const h = harness({ builtin: { "site-edge": async () => ({ status: "fail", detail: "serve /docs/example/Rendered/publisher.html answered 307" }) } });
+	const states = await runRelease({ model: h.model, desc: h.desc, chosen: h.parts, journal: h.journal, runner: h.runner, ctx: h.ctx, log: h.log, stopOnFailure: true });
+	assert.equal(states.get("site")!.status, "refused");
+	for (const id of ["prod", "hosted", "public"]) assert.equal(states.get(id)!.status, "skipped", id);
+	assert.ok(!h.calls.some((c) => /:(deploy|closing):/.test(c)), `a deploy ran: ${h.calls.filter((c) => /:deploy:/.test(c)).join(", ")}`);
+});
+
+test("without --first-failure-stops the same failing build still leaves production and richview.ai running (DEL-83)", async () => {
+	const h = harness({ failing: ["17-linux"] });
+	const states = await run(h);
 	assert.deepEqual([states.get("prod")!.status, states.get("site")!.status], ["passed", "passed"]);
 });
 
