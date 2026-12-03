@@ -1,6 +1,6 @@
 //! Passes over a painted chart that hold for every type: text stays inside the figure and clear
-//! of its bottom edge, hatches get a pitch that suits the mark, and a value label drawn over a
-//! hatch sits on a surface-coloured box so it stays legible.
+//! of its bottom edge, hatches get a pitch that suits the mark, and a label drawn over a hatch
+//! sits on a surface-coloured box, turned with it, so it stays legible.
 
 use super::Painted;
 use crate::geometry::{Cmd, Fill, Item, Path, Rect, Rgba, Role};
@@ -123,14 +123,20 @@ fn scale_hatches(items: &mut [Item]) -> Vec<Contours> {
     shapes
 }
 
-/// Puts a surface-coloured box under every value label that lies over a hatched mark.
+/// Puts a surface-coloured box under every label that lies over a hatched mark. A turned label,
+/// such as a sunburst's name along its slice, gets the box turned with it about its anchor.
 fn halo_labels(items: &mut Vec<Item>, shapes: &[Contours], surface: Rgba, ink: Rgba) {
     let old = std::mem::take(items);
     for mut item in old {
         if let Item::Text(t) = &mut item
             && t.role == Role::Label
-            && t.rotate == 0.0
         {
+            let (sin, cos) = t.rotate.to_radians().sin_cos();
+            let (x, y) = (t.x, t.y);
+            let turn = |p: [f64; 2]| -> [f64; 2] {
+                let (dx, dy) = (p[0] - x, p[1] - y);
+                [x + dx * cos - dy * sin, y + dx * sin + dy * cos]
+            };
             let b = t.bounds;
             let probes = [
                 b.center(),
@@ -138,16 +144,44 @@ fn halo_labels(items: &mut Vec<Item>, shapes: &[Contours], surface: Rgba, ink: R
                 [b.right(), b.y],
                 [b.x, b.bottom()],
                 [b.right(), b.bottom()],
-            ];
+            ]
+            .map(turn);
             if shapes.iter().any(|s| probes.iter().any(|p| contains(s, *p))) {
-                items.push(Item::Rect {
-                    rect: b.inflate(HALO_REACH),
-                    fill: Fill::solid(surface.with_alpha(HALO_OPACITY)),
-                    stroke: None,
-                    radius: [0.0; 4],
-                    role: Role::Annotation,
-                    series: None,
-                    obs: None,
+                let fill = Fill::solid(surface.with_alpha(HALO_OPACITY));
+                let rect = b.inflate(HALO_REACH);
+                items.push(if t.rotate == 0.0 {
+                    Item::Rect {
+                        rect,
+                        fill,
+                        stroke: None,
+                        radius: [0.0; 4],
+                        role: Role::Annotation,
+                        series: None,
+                        obs: None,
+                    }
+                } else {
+                    let [a, b, c, d] = [
+                        [rect.x, rect.y],
+                        [rect.right(), rect.y],
+                        [rect.right(), rect.bottom()],
+                        [rect.x, rect.bottom()],
+                    ]
+                    .map(turn);
+                    Item::Area {
+                        path: Path {
+                            cmds: vec![
+                                Cmd::M { p: a },
+                                Cmd::L { p: b },
+                                Cmd::L { p: c },
+                                Cmd::L { p: d },
+                                Cmd::Z,
+                            ],
+                        },
+                        fill,
+                        role: Role::Annotation,
+                        series: None,
+                        obs: None,
+                    }
                 });
                 // The label now sits on the chart surface, so use that surface's ink rather
                 // than the light ink a painter may have selected for the dark mark beneath it.

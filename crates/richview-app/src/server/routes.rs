@@ -16,6 +16,9 @@ pub enum Rule {
     /// Needs `view` on the report in the path; a caller who cannot see it gets a 404.
     View,
     Edit,
+    /// Browser editor: a caller without a session is sent to sign in before checking the report;
+    /// a signed-in caller needs `edit`, and a caller without `view` sees a 404.
+    EditPage,
     Manage,
     Share,
     Delete,
@@ -29,6 +32,10 @@ pub enum Rule {
     SignIn,
     /// Any signed-in caller; the CSRF token for cookie sessions.
     Session,
+    /// A browser session for the account itself; writes also require CSRF.
+    BrowserSession,
+    /// A status-only bearer credential for its own deletion job.
+    DeletionStatus,
     /// The local preview of `richview serve` only.
     Preview,
 }
@@ -67,7 +74,7 @@ fn sign_in_limit() -> axum::extract::DefaultBodyLimit {
     axum::extract::DefaultBodyLimit::max(SIGN_IN_BODY_BYTES as usize)
 }
 
-fn table() -> Vec<Entry> {
+fn base_table() -> Vec<Entry> {
     use Rule::*;
     vec![
         entry(
@@ -259,6 +266,31 @@ fn table() -> Vec<Entry> {
         ),
         // The pages and the forms they post (FEA-SF-18).
         entry("GET", "/", Public, get(ui::index)),
+        entry("GET", "/start", SignIn, get(ui::start_link)),
+        entry(
+            "POST",
+            "/start",
+            SignIn,
+            post(ui::open_link).layer(sign_in_limit()),
+        ),
+        entry(
+            "POST",
+            "/start/join",
+            SignIn,
+            post(ui::join_local).layer(sign_in_limit()),
+        ),
+        entry(
+            "POST",
+            "/start/setup",
+            SignIn,
+            post(ui::setup_admin).layer(sign_in_limit()),
+        ),
+        entry(
+            "POST",
+            "/start/password",
+            SignIn,
+            post(ui::choose_password).layer(sign_in_limit()),
+        ),
         entry("GET", "/governance", Admin, get(ui::governance)),
         entry(
             "POST",
@@ -277,15 +309,15 @@ fn table() -> Vec<Entry> {
         ),
         entry(
             "POST",
-            "/ui/governance/users/{id}/password",
+            "/ui/governance/users/{id}/sign-in-link",
             Admin,
-            post(ui::set_password),
+            post(ui::sign_in_link),
         ),
         entry(
             "POST",
-            "/ui/governance/users/{id}/tokens",
+            "/ui/governance/invitations/withdraw",
             Admin,
-            post(ui::create_token),
+            post(ui::withdraw_invitation),
         ),
         entry(
             "POST",
@@ -305,6 +337,44 @@ fn table() -> Vec<Entry> {
     ]
 }
 
+fn table() -> Vec<Entry> {
+    let mut entries = base_table();
+    entries.extend([
+        entry(
+            "GET",
+            "/oidc/sign-in",
+            Rule::SignIn,
+            get(super::oidc::start),
+        ),
+        entry(
+            "GET",
+            "/oidc/finish",
+            Rule::SignIn,
+            get(super::oidc::finish),
+        ),
+        entry(
+            "GET",
+            "/oidc/callback",
+            Rule::SignIn,
+            get(super::oidc::callback),
+        ),
+        entry(
+            "POST",
+            "/oidc/connect",
+            Rule::Session,
+            post(super::oidc::connect).layer(sign_in_limit()),
+        ),
+        entry(
+            "POST",
+            "/oidc/disconnect",
+            Rule::Session,
+            post(super::oidc::disconnect).layer(sign_in_limit()),
+        ),
+    ]);
+    entries.extend(cowork_pages(false));
+    entries
+}
+
 /// Every route with its rule, for the role matrix and the contract check.
 pub fn specs() -> Vec<Spec> {
     table().into_iter().map(|e| e.spec).collect()
@@ -312,11 +382,12 @@ pub fn specs() -> Vec<Spec> {
 
 fn hosted_table() -> Vec<Entry> {
     use Rule::*;
-    let mut entries: Vec<_> = table()
+    let mut entries: Vec<_> = base_table()
         .into_iter()
         .filter_map(|e| {
             let spec = e.spec;
-            if spec.path == "/governance"
+            if (spec.path == "/start" || spec.path.starts_with("/start/"))
+                || spec.path == "/governance"
                 || spec.path.starts_with("/api/governance/")
                 || spec.path.starts_with("/ui/governance/")
                 || spec.path == "/ui/share/{slug}"
@@ -441,6 +512,112 @@ fn hosted_table() -> Vec<Entry> {
         })
         .collect();
     entries.extend([
+        entry(
+            "GET",
+            "/api/account/deletion",
+            BrowserSession,
+            get(super::deletion::preflight),
+        ),
+        entry(
+            "GET",
+            "/api/account/deletion/status",
+            DeletionStatus,
+            get(super::deletion::job_status),
+        ),
+        entry(
+            "GET",
+            "/api/account/deletion/status/{job}",
+            DeletionStatus,
+            get(super::deletion::named_job_status),
+        ),
+        entry(
+            "POST",
+            "/api/account/deletion",
+            BrowserSession,
+            post(super::deletion::delete_account).layer(sign_in_limit()),
+        ),
+        entry(
+            "POST",
+            "/api/account/deletion/verify",
+            BrowserSession,
+            post(super::deletion::verify_password).layer(sign_in_limit()),
+        ),
+        entry(
+            "POST",
+            "/api/account/deletion/verify/{provider}",
+            BrowserSession,
+            post(ui::social_verify_deletion).layer(sign_in_limit()),
+        ),
+        entry(
+            "POST",
+            "/ui/account/deletion/verify-email",
+            BrowserSession,
+            post(super::deletion::verify_email).layer(sign_in_limit()),
+        ),
+        entry(
+            "GET",
+            "/api/account/data-deletion",
+            BrowserSession,
+            get(super::deletion::data_preflight),
+        ),
+        entry(
+            "POST",
+            "/api/account/data-deletion",
+            BrowserSession,
+            post(super::deletion::delete_data).layer(sign_in_limit()),
+        ),
+        // The Account page's two deletions, as pages and forms that need no script. Each form
+        // goes through the same CSRF and origin guard as the routes above and calls their handlers.
+        entry(
+            "GET",
+            "/account/delete-data",
+            Session,
+            get(ui::delete_data_page),
+        ),
+        entry(
+            "GET",
+            "/account/delete-account",
+            Session,
+            get(ui::delete_account_page),
+        ),
+        entry(
+            "POST",
+            "/ui/account/deletion/verify",
+            Session,
+            post(ui::verify_password_form).layer(sign_in_limit()),
+        ),
+        entry(
+            "POST",
+            "/ui/account/deletion/verify/{provider}",
+            Session,
+            post(ui::social_verify_deletion_form).layer(sign_in_limit()),
+        ),
+        entry(
+            "POST",
+            "/ui/account/data-deletion",
+            Session,
+            post(ui::confirm_data_deletion).layer(sign_in_limit()),
+        ),
+        entry(
+            "POST",
+            "/ui/account/deletion",
+            Session,
+            post(ui::confirm_account_deletion).layer(sign_in_limit()),
+        ),
+        // A closed account has no session: its status key is checked from a form body, never
+        // from an address.
+        entry(
+            "GET",
+            "/account/deletion-status",
+            Public,
+            get(ui::status_page),
+        ),
+        entry(
+            "POST",
+            "/account/deletion-status",
+            Public,
+            post(ui::check_status).layer(sign_in_limit()),
+        ),
         entry("GET", "/sign-up", Public, get(hosted_auth::signup_page)),
         entry("GET", "/forgot", Public, get(ui::forgot_page)),
         entry("GET", "/link/{token}", Public, get(ui::link_page)),
@@ -462,6 +639,127 @@ fn hosted_table() -> Vec<Entry> {
             SignIn,
             post(hosted_auth::complete).layer(sign_in_limit()),
         ),
+        // Sign-in with a provider. Anyone may start a plain sign-in or sign-up, which changes no
+        // account; a connection starts from a signed-in page and an invitation from its own page,
+        // each by a form post. The provider's answer and the two steps after it need the cookie
+        // the start set.
+        entry("GET", "/sign-in/{provider}", Public, get(ui::social_start)),
+        entry(
+            "POST",
+            "/sign-in/{provider}/connect",
+            Session,
+            post(ui::social_connect).layer(sign_in_limit()),
+        ),
+        entry(
+            "POST",
+            "/sign-in/{provider}/invite",
+            Public,
+            post(ui::social_invite).layer(sign_in_limit()),
+        ),
+        entry(
+            "GET",
+            "/sign-in/{provider}/callback",
+            Public,
+            get(ui::social_callback),
+        ),
+        entry(
+            "GET",
+            "/sign-in/{provider}/finish",
+            Session,
+            get(ui::social_finish),
+        ),
+        entry(
+            "POST",
+            "/sign-in/{provider}/confirm",
+            Public,
+            post(ui::social_confirm).layer(sign_in_limit()),
+        ),
+        entry(
+            "POST",
+            "/ui/connections/{provider}/disconnect",
+            Session,
+            post(ui::social_disconnect).layer(sign_in_limit()),
+        ),
+        entry(
+            "POST",
+            "/ui/share/{org}/{slug}",
+            Share,
+            post(ui::share).layer(sign_in_limit()),
+        ),
+        // Organizations, members and invitations: any signed-in person may ask; the handler
+        // answers from their membership and role in the organization named.
+        entry("GET", "/members", Session, get(ui::members_page)),
+        entry(
+            "POST",
+            "/ui/organization",
+            Session,
+            post(ui::switch_organization).layer(sign_in_limit()),
+        ),
+        entry(
+            "POST",
+            "/ui/orgs",
+            Session,
+            post(ui::create_organization).layer(sign_in_limit()),
+        ),
+        entry(
+            "POST",
+            "/ui/orgs/{org}/name",
+            Session,
+            post(ui::rename_organization).layer(sign_in_limit()),
+        ),
+        entry(
+            "POST",
+            "/ui/orgs/{org}/invitations",
+            Session,
+            post(ui::invite_member).layer(sign_in_limit()),
+        ),
+        entry(
+            "POST",
+            "/ui/orgs/{org}/invitations/{id}/resend",
+            Session,
+            post(ui::resend_invitation).layer(sign_in_limit()),
+        ),
+        entry(
+            "POST",
+            "/ui/orgs/{org}/invitations/{id}/cancel",
+            Session,
+            post(ui::cancel_invitation).layer(sign_in_limit()),
+        ),
+        entry(
+            "POST",
+            "/ui/orgs/{org}/members/{person}/role",
+            Session,
+            post(ui::set_member_role).layer(sign_in_limit()),
+        ),
+        entry(
+            "POST",
+            "/ui/orgs/{org}/members/{person}/remove",
+            Session,
+            post(ui::remove_member).layer(sign_in_limit()),
+        ),
+        entry(
+            "POST",
+            "/ui/invitations/{id}/accept",
+            Session,
+            post(ui::accept_invitation).layer(sign_in_limit()),
+        ),
+    ]);
+    entries.extend(cowork_pages(true));
+    entries
+}
+
+/// A single server may already have a flat report whose slug is `new`.
+pub(super) fn new_report_path(hosted: bool) -> &'static str {
+    if hosted {
+        "/reports/new"
+    } else {
+        "/new-report"
+    }
+}
+
+fn cowork_pages(hosted: bool) -> Vec<Entry> {
+    use Rule::*;
+    let mut entries = vec![
         entry("GET", "/tokens", Session, get(ui::personal_tokens)),
         // The command line's browser sign-in: two routes anyone may call, bounded by address;
         // the page and its form for a signed-in person; and a token revoking itself.
@@ -524,46 +822,12 @@ fn hosted_table() -> Vec<Entry> {
             post(ui::decide_cli_sign_in).layer(sign_in_limit()),
         ),
         entry("GET", "/account", Session, get(ui::account_page)),
-        // Sign-in with a provider. Anyone may start a plain sign-in or sign-up, which changes no
-        // account; a connection starts from a signed-in page and an invitation from its own page,
-        // each by a form post. The provider's answer and the two steps after it need the cookie
-        // the start set.
-        entry("GET", "/sign-in/{provider}", Public, get(ui::social_start)),
+        // The person's switch for the online editor, an experiment that is off until turned on.
         entry(
             "POST",
-            "/sign-in/{provider}/connect",
+            "/ui/account/editing",
             Session,
-            post(ui::social_connect).layer(sign_in_limit()),
-        ),
-        entry(
-            "POST",
-            "/sign-in/{provider}/invite",
-            Public,
-            post(ui::social_invite).layer(sign_in_limit()),
-        ),
-        entry(
-            "GET",
-            "/sign-in/{provider}/callback",
-            Public,
-            get(ui::social_callback),
-        ),
-        entry(
-            "GET",
-            "/sign-in/{provider}/finish",
-            Session,
-            get(ui::social_finish),
-        ),
-        entry(
-            "POST",
-            "/sign-in/{provider}/confirm",
-            Public,
-            post(ui::social_confirm).layer(sign_in_limit()),
-        ),
-        entry(
-            "POST",
-            "/ui/connections/{provider}/disconnect",
-            Session,
-            post(ui::social_disconnect).layer(sign_in_limit()),
+            post(ui::set_editing).layer(sign_in_limit()),
         ),
         entry(
             "POST",
@@ -577,106 +841,77 @@ fn hosted_table() -> Vec<Entry> {
             Session,
             post(ui::revoke_personal_token).layer(sign_in_limit()),
         ),
-        entry(
-            "POST",
-            "/ui/share/{org}/{slug}",
-            Share,
-            post(ui::share_hosted).layer(sign_in_limit()),
-        ),
-        // Organizations, members and invitations: any signed-in person may ask; the handler
-        // answers from their membership and role in the organization named.
-        entry("GET", "/members", Session, get(ui::members_page)),
-        entry(
-            "POST",
-            "/ui/organization",
-            Session,
-            post(ui::switch_organization).layer(sign_in_limit()),
-        ),
-        entry(
-            "POST",
-            "/ui/orgs",
-            Session,
-            post(ui::create_organization).layer(sign_in_limit()),
-        ),
-        entry(
-            "POST",
-            "/ui/orgs/{org}/name",
-            Session,
-            post(ui::rename_organization).layer(sign_in_limit()),
-        ),
-        entry(
-            "POST",
-            "/ui/orgs/{org}/invitations",
-            Session,
-            post(ui::invite_member).layer(sign_in_limit()),
-        ),
-        entry(
-            "POST",
-            "/ui/orgs/{org}/invitations/{id}/resend",
-            Session,
-            post(ui::resend_invitation).layer(sign_in_limit()),
-        ),
-        entry(
-            "POST",
-            "/ui/orgs/{org}/invitations/{id}/cancel",
-            Session,
-            post(ui::cancel_invitation).layer(sign_in_limit()),
-        ),
-        entry(
-            "POST",
-            "/ui/orgs/{org}/members/{person}/role",
-            Session,
-            post(ui::set_member_role).layer(sign_in_limit()),
-        ),
-        entry(
-            "POST",
-            "/ui/orgs/{org}/members/{person}/remove",
-            Session,
-            post(ui::remove_member).layer(sign_in_limit()),
-        ),
-        entry(
-            "POST",
-            "/ui/invitations/{id}/accept",
-            Session,
-            post(ui::accept_invitation).layer(sign_in_limit()),
-        ),
         // One report's page and the people named on it.
-        entry("GET", "/reports/{org}/{slug}", View, get(ui::report_page)),
+        entry(
+            "GET",
+            if hosted {
+                "/reports/{org}/{slug}"
+            } else {
+                "/reports/{slug}"
+            },
+            View,
+            get(ui::report_page),
+        ),
         entry(
             "POST",
-            "/ui/reports/{org}/{slug}/people",
+            if hosted {
+                "/ui/reports/{org}/{slug}/people"
+            } else {
+                "/ui/reports/{slug}/people"
+            },
             Share,
             post(ui::share_person).layer(sign_in_limit()),
         ),
         entry(
             "POST",
-            "/ui/reports/{org}/{slug}/people/remove",
+            if hosted {
+                "/ui/reports/{org}/{slug}/people/remove"
+            } else {
+                "/ui/reports/{slug}/people/remove"
+            },
             Share,
             post(ui::unshare_person).layer(sign_in_limit()),
         ),
         // The online editor: a stored report's source beside its rendering, and a new report
         // on a starter. The `edit` right is checked in the handler, which sends someone who can
         // only read the report to its page.
-        entry("GET", "/reports/new", Session, get(ui::editor_new_page)),
         entry(
             "GET",
-            "/reports/{org}/{slug}/edit",
-            Edit,
+            new_report_path(hosted),
+            Session,
+            get(ui::editor_new_page),
+        ),
+        entry(
+            "GET",
+            if hosted {
+                "/reports/{org}/{slug}/edit"
+            } else {
+                "/reports/{slug}/edit"
+            },
+            EditPage,
             get(ui::editor_page),
         ),
         entry(
             "GET",
-            "/reports/{org}/{slug}/delete",
+            if hosted {
+                "/reports/{org}/{slug}/delete"
+            } else {
+                "/reports/{slug}/delete"
+            },
             Delete,
             get(ui::delete_confirmation_page),
         ),
         entry(
             "POST",
-            "/ui/reports/{org}/{slug}/delete",
+            if hosted {
+                "/ui/reports/{org}/{slug}/delete"
+            } else {
+                "/ui/reports/{slug}/delete"
+            },
             Delete,
             post(ui::delete_report).layer(sign_in_limit()),
         ),
-    ]);
+    ];
     entries.push(entry(
         "GET",
         "/richview_docs.js",

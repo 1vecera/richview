@@ -213,9 +213,11 @@ body[data-richview-page="playground"] {
 #diagnostics:empty {
 	display: none;
 }
+/* The frame is as tall as the report in it, which says so (the runtime's preview_fit): the whole chart
+   shows, down to its axis, and the page scrolls, not the frame. Until the report speaks it is the least. */
 .pg__preview iframe {
 	display: block;
-	flex: 1;
+	flex: 1 0 auto;
 	width: 100%;
 	min-height: max(30rem, 64vh);
 	border: 0;

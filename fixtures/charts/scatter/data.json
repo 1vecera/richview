@@ -1,0 +1,6 @@
+[
+  {"route": "West", "km": 20, "cost": 100},
+  {"route": "East", "km": 50, "cost": 190},
+  {"route": "North", "km": 80, "cost": 350},
+  {"route": "South", "km": 100, "cost": 430}
+]

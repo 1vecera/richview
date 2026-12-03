@@ -8,19 +8,20 @@ Use a bullet chart to compare an actual value with its target for several catego
 
 ```chart
 type: bullet
-title: South is the only region above its sales target
-subtitle: Sales per region; the line marks each region's target
+title: Ashby and Stone Creek sit far below their seasonal targets
+subtitle: Reservoir storage in June; the line marks each reservoir's target
 data:
   inline:
-    - {region: North, sales: 72, goal: 85}
-    - {region: South, sales: 91, goal: 80}
-    - {region: East, sales: 55, goal: 70}
-    - {region: West, sales: 64, goal: 60}
-encoding: {x: region, y: sales, target: goal}
+    - { reservoir: Northfork, full: 84, goal: 75 }
+    - { reservoir: Highmoor, full: 64, goal: 60 }
+    - { reservoir: Cedar Lake, full: 58, goal: 70 }
+    - { reservoir: Stone Creek, full: 41, goal: 65 }
+    - { reservoir: Ashby, full: 30, goal: 55 }
+encoding: { x: reservoir, y: full, target: goal }
 axes:
-  y: {label: Sales}
+  y: { label: Storage, unit: "%" }
 style:
-  ranges: [60, 80, 100]
+  ranges: [50, 75, 100]
 ```
 
 ## Source
@@ -28,19 +29,20 @@ style:
 ````rmd
 ```chart
 type: bullet
-title: South is the only region above its sales target
-subtitle: Sales per region; the line marks each region's target
+title: Ashby and Stone Creek sit far below their seasonal targets
+subtitle: Reservoir storage in June; the line marks each reservoir's target
 data:
   inline:
-    - {region: North, sales: 72, goal: 85}
-    - {region: South, sales: 91, goal: 80}
-    - {region: East, sales: 55, goal: 70}
-    - {region: West, sales: 64, goal: 60}
-encoding: {x: region, y: sales, target: goal}
+    - { reservoir: Northfork, full: 84, goal: 75 }
+    - { reservoir: Highmoor, full: 64, goal: 60 }
+    - { reservoir: Cedar Lake, full: 58, goal: 70 }
+    - { reservoir: Stone Creek, full: 41, goal: 65 }
+    - { reservoir: Ashby, full: 30, goal: 55 }
+encoding: { x: reservoir, y: full, target: goal }
 axes:
-  y: {label: Sales}
+  y: { label: Storage, unit: "%" }
 style:
-  ranges: [60, 80, 100]
+  ranges: [50, 75, 100]
 ```
 ````
 

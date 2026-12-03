@@ -27,6 +27,7 @@ latex2mathml = "0.2.3"
 sha2 = "0.10"
 base64 = "0.22"
 richview-chart = { path = "../../richview-chart" }
+richview-chart-spec = { path = "../richview-chart-spec", features = ["report-fixes"] }
 
 [dev-dependencies]
 regex = "1"

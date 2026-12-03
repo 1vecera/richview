@@ -272,6 +272,7 @@ fn revocation_said(server: &str, revoked: Revoked) -> String {
         Revoked::Unknown => {
             "The server did not know this sign-in, so there is nothing left to end.".to_owned()
         }
+        Revoked::ServiceToken => "The server's service token stays active until its administrator changes it in server settings.".to_owned(),
         Revoked::NotOffered => format!(
             "This server has no way to end a sign-in from the command line, so it may still be active: end it on {page}'s CLI tokens page."
         ),
@@ -883,9 +884,9 @@ pub(crate) enum Revoked {
     Yes,
     /// The server no longer knew it.
     Unknown,
-    /// The server has no way for a command line to revoke its token: a self-hosted server, whose
-    /// people's tokens an administrator revokes and whose own token only its settings change, or
-    /// a server older than the browser sign-in.
+    /// A configured service token can only be rotated in server settings.
+    ServiceToken,
+    /// This server predates command-line revocation.
     NotOffered,
     /// The server could not be asked.
     NotAsked,
@@ -922,6 +923,11 @@ pub(crate) async fn revoke(server: &str, kept: &credentials::Kept) -> Revoked {
     )
     .await;
     match answer {
+        Ok((reqwest::StatusCode::OK, body))
+            if body["revoked"] == false && body["reason"] == "service-token" =>
+        {
+            Revoked::ServiceToken
+        }
         Ok((reqwest::StatusCode::OK, body)) => revoked_by(&body, Revoked::NotAsked),
         Ok((reqwest::StatusCode::UNAUTHORIZED, _)) => Revoked::Unknown,
         Ok((reqwest::StatusCode::NOT_FOUND, _)) => Revoked::NotOffered,

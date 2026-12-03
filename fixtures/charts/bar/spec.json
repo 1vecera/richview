@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "type": "bar",
+  "title": "April leads ticket sales",
+  "encoding": {"x": "month", "y": "sales"},
+  "highlight": {"by": "month", "include": ["Apr"]},
+  "annotations": [{"kind": "line", "at": {"y": 100}, "text": "Target"}],
+  "theme": {"preset": "air", "corners": "large"}
+}

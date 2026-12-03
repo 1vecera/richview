@@ -390,7 +390,18 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &[(Option<String>, Vec<usize>)]) -> 
     };
     let columns = super::facet_columns(facets.len(), area);
     let pw = (area - 24.0 * (columns as f64 - 1.0)) / columns as f64;
-    let disk_box = pw / ratio;
+    // Names beside the slices keep the disk as wide as they allow, which in a wide column is less than
+    // the square the column would give it: the panel is then only as tall as the disk and its names
+    // need, not a square with a band of nothing over and under the disk. A ratio the author set stays.
+    let needed = plans
+        .iter()
+        .filter_map(|(_, plan)| plan.as_ref().map(|p| 2.0 * p.reach))
+        .fold(0.0, f64::max);
+    let disk_box = if block.style.ratio.is_none() && needed > 0.0 {
+        needed.min(pw / ratio)
+    } else {
+        pw / ratio
+    };
     let frames = super::grid_frames(facets.len(), area, 0.0, disk_box + title_room);
     for (fi, (((name, _), frame), ((totals, _), (total, plan)))) in facets
         .iter()
@@ -681,6 +692,9 @@ struct Plan {
     labels: Vec<Label>,
     /// The disk's radius, solved together with the room the names take.
     radius: f64,
+    /// How far above and below the disk's centre the disk and its names reach, with the room each
+    /// edge keeps: half the height the panel needs.
+    reach: f64,
 }
 
 /// The names a panel wants beside its slices: every visible positive slice, in source order. A
@@ -810,6 +824,10 @@ fn plan_labels(panels: &[Vec<Wanted>], [w, h]: [f64; 2]) -> Option<Vec<Plan>> {
                         .enumerate()
                         .all(|(i, a)| set[i + 1..].iter().all(|b| !a.overlaps(b, -LABEL_APART)))
             };
+            let reach = reference.iter().fold(radius + DISK_MARGIN, |most, b| {
+                most.max(LABEL_EDGE - b.y)
+                    .max(b.bottom() + super::finish::BOTTOM_CLEARANCE)
+            });
             (clear(&reference) && clear(&drawn)).then(|| Plan {
                 labels: wanted
                     .iter()
@@ -820,6 +838,7 @@ fn plan_labels(panels: &[Vec<Wanted>], [w, h]: [f64; 2]) -> Option<Vec<Plan>> {
                     })
                     .collect(),
                 radius,
+                reach,
             })
         })
         .collect()

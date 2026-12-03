@@ -32,8 +32,17 @@ const CHART_SUBTITLE: f32 = 16.0;
 /// The first chart of a render, in the reader's initial state, ready to lay out at `width`.
 pub(crate) struct First {
     pub(crate) block: ChartBlock,
-    pub(crate) rows: Vec<Value>,
+    pub(crate) rows: FirstRows,
     pub(crate) theme: ChartTheme,
+}
+
+pub(crate) enum FirstRows {
+    Objects(Vec<Value>),
+    Columns {
+        payload: Box<richview_chart::payload::Payload>,
+        data: richview_chart::columns::Columns,
+        kept: Option<Vec<usize>>,
+    },
 }
 
 /// The first chart a reader sees, its controls in their initial state. Every face is the bundled
@@ -52,6 +61,48 @@ pub(crate) fn first(charts: &[Value], width: f64) -> Option<First> {
     theme.ui_font = PLEX.family.into();
     theme.figures_font = None;
     theme.motion = false;
+    if let Some(data) = payload.decode_columns().ok()? {
+        let view = payload.column_view(&data, false, None)?;
+        let controls = Controls::parse_columns(&payload.block, &view);
+        let resolved = if controls.is_empty() {
+            None
+        } else {
+            Some(controls.chart_columns(&payload.block, &view, &controls.initial())?)
+        };
+        let block = resolved.as_ref().map_or(block, |r| r.block.clone());
+        if block.kind != richview_chart::block::ChartType::Line {
+            return None;
+        }
+        let mut kept = resolved.map(|r| r.kept);
+        if let Some(field) = &block.encoding.facet {
+            let view = payload.column_view(&data, false, kept.as_deref())?;
+            let mut seen = std::collections::BTreeSet::new();
+            let names: Vec<String> = (0..view.len())
+                .filter_map(|i| richview_chart::rows::text_value(&view.cell(i, field)))
+                .filter(|name| seen.insert(name.clone()))
+                .collect();
+            let columns = if width >= 600.0 { 2 } else { 1 };
+            if names.len() > columns {
+                let selected = (0..view.len())
+                    .filter(|&i| {
+                        richview_chart::rows::text_value(&view.cell(i, field))
+                            .is_some_and(|name| names[..columns].contains(&name))
+                    })
+                    .map(|i| kept.as_ref().map_or(i, |rows| rows[i]))
+                    .collect();
+                kept = Some(selected);
+            }
+        }
+        return Some(First {
+            block,
+            rows: FirstRows::Columns {
+                payload: Box::new(payload),
+                data,
+                kept,
+            },
+            theme,
+        });
+    }
     let objects = payload.objects();
     let controls = Controls::parse(&payload.block, &objects);
     let state = controls.initial();
@@ -69,7 +120,11 @@ pub(crate) fn first(charts: &[Value], width: f64) -> Option<First> {
             });
         }
     }
-    Some(First { block, rows, theme })
+    Some(First {
+        block,
+        rows: FirstRows::Objects(rows),
+        theme,
+    })
 }
 
 /// The report's colours: its own where they convert to sRGB, else the builtin style's.
@@ -167,13 +222,29 @@ fn chart_part(
     if height < SMALLEST_CHART {
         return None;
     }
-    let svg = richview_chart::vector::share_svg(
-        &first.block,
-        &first.rows,
-        &first.theme,
-        f64::from(w),
-        f64::from(height),
-    );
+    let svg = match &first.rows {
+        FirstRows::Objects(rows) => richview_chart::vector::share_svg(
+            &first.block,
+            rows,
+            &first.theme,
+            f64::from(w),
+            f64::from(height),
+        ),
+        FirstRows::Columns {
+            payload,
+            data,
+            kept,
+        } => {
+            let view = payload.column_view(data, false, kept.as_deref())?;
+            richview_chart::vector::share_svg_columns(
+                &first.block,
+                &view,
+                &first.theme,
+                f64::from(w),
+                f64::from(height),
+            )
+        }
+    };
     out.push_str(&format!(
         "<image x=\"{x}\" y=\"{top}\" width=\"{w}\" height=\"{height}\" preserveAspectRatio=\"xMidYMin meet\" xlink:href=\"data:image/svg+xml;base64,{}\"/>",
         base64(svg.as_bytes())

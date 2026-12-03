@@ -9,8 +9,8 @@
 import assert from 'node:assert/strict';
 import { harness, installWasmClock, watchErrors } from './browser-harness.ts';
 import { reports } from './report-runtime.ts';
-import { bubbleReport, paletteReports, reducedCsv, reducedReport, ringStyles, verifyOmitted, verifyPalette, verifySizedMarker } from './chart-ring-checks.ts';
-import type { ChartModel, Observation, Point } from './report-model.ts';
+import { bubbleReport, outlineColours, paletteReports, reducedCsv, reducedReport, ringStyles, verifyOmitted, verifyPalette, verifySizedMarker } from './chart-ring-checks.ts';
+import type { ChartModel, Item, Observation, Point } from './report-model.ts';
 
 type FeedbackClock = { vt: number; queue: FrameRequestCallback[]; raf: typeof requestAnimationFrame; now: () => number };
 type Paint = { id: number; first: number; count: number; clip: [number, number, number, number] | null };
@@ -25,6 +25,7 @@ declare global {
     __markBefore: ImageDataArray;
     __fallbackBefore: ImageDataArray;
     __streamBefore: ImageDataArray;
+    __outlineBefore: ImageDataArray;
     __feedbackPaint: Paint[];
     __before: ImageDataArray;
     __clock?: FeedbackClock;
@@ -58,7 +59,10 @@ const inputs = await reports(h.dir, {
 const errors: string[] = [];
 const failures: string[] = [];
 const evidence: Record<string, unknown> = {};
+// RICHVIEW_FEEDBACK_ONLY=gallery,sankey runs only the checks whose label has one of these words, to iterate on one; unset, every check runs.
+const only = process.env.RICHVIEW_FEEDBACK_ONLY?.split(',').filter(Boolean);
 const check = async (label: string, fn: () => unknown) => {
+  if (only?.length && !only.some(word => label.includes(word))) return;
   try {
     evidence[label] = await fn();
   } catch (error) {
@@ -1170,6 +1174,95 @@ function observeFeedbackPaint() {
   };
 }
 
+/** The chart canvas as it is now, kept in the page to be compared with the next state. */
+const snapshotCanvas = (page: import('playwright').Page) => page.evaluate(() => {
+  const canvas = document.querySelector<HTMLCanvasElement>('figure[data-rv-chart] canvas.rv-chart__canvas')!;
+  window.__outlineBefore = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+});
+/** How far past a mark's own box its outline can reach, in CSS pixels: the paper line of a line's dot lies 5.75 px past it. */
+const OUTLINE_MARGIN = 10;
+type Box = { x: number; y: number; w: number; h: number };
+/**
+ * The box of the focused observation's own marks, in CSS pixels of the chart, with the outline's margin: the area, the point and the dots
+ * of its observation, its wedge, and every mark the layout drew for it. A repaint elsewhere on the canvas (a dimmed chart, a moved readout)
+ * is not its outline, so only this box is read for ink. Undefined when the observation owns nothing drawn.
+ */
+const markBox = (panel: { items: Item[]; observations: Observation[] }, index: number): Box | undefined => {
+  const o = panel.observations[index];
+  const points: Point[] = [];
+  const reach = (box: Box) => points.push([box.x, box.y], [box.x + box.w, box.y + box.h]);
+  if (o.area) reach(o.area);
+  if (o.wedge) points.push([o.wedge.center[0] - o.wedge.radius, o.wedge.center[1] - o.wedge.radius], [o.wedge.center[0] + o.wedge.radius, o.wedge.center[1] + o.wedge.radius]);
+  points.push(o.at, ...(o.dots ?? []).map(dot => dot.at));
+  for (const item of panel.items) {
+    if (item.kind === 'text' || item.role !== 'mark' || item.obs !== index) continue;
+    if (item.kind === 'rect') reach(item.rect);
+    else if (item.kind === 'point') points.push([item.center[0] - item.radius, item.center[1] - item.radius], [item.center[0] + item.radius, item.center[1] + item.radius]);
+    else for (const command of item.path.cmds) if (command.c !== 'z') points.push(command.p);
+  }
+  if (!points.length) return undefined;
+  const xs = points.map(point => point[0]), ys = points.map(point => point[1]);
+  const [x0, y0] = [Math.min(...xs) - OUTLINE_MARGIN, Math.min(...ys) - OUTLINE_MARGIN];
+  return { x: x0, y: y0, w: Math.max(...xs) + OUTLINE_MARGIN - x0, h: Math.max(...ys) + OUTLINE_MARGIN - y0 };
+};
+/**
+ * What a focused mark's outline shows against what it lies on, inside `box` (the mark's own box and its margin; the whole canvas when
+ * there is none): the pixels that changed since the snapshot and are the outline's ink (its ink line over its paper line, FEA-CH-53 as
+ * DRAFT-37 amends it), and, of the first 400, the share with a neighbour 2 to 3 device pixels away that the ink reaches 3:1 against (the
+ * paper line, the paper beyond it or the mark's own fill). `repainted` counts every changed pixel of the canvas.
+ */
+const measureOutline = (page: import('playwright').Page, colours: { line: number[]; surface: number[] }, box?: Box) => page.evaluate(({ line, surface, box }) => {
+  const canvas = document.querySelector<HTMLCanvasElement>('figure[data-rv-chart] canvas.rv-chart__canvas')!;
+  const { width, height } = canvas, scale = canvas.width / window.__richview!.charts()[0].geometry.width;
+  const [x0, y0, x1, y1] = box
+    ? [Math.max(0, Math.floor(box.x * scale)), Math.max(0, Math.floor(box.y * scale)), Math.min(width, Math.ceil((box.x + box.w) * scale)), Math.min(height, Math.ceil((box.y + box.h) * scale))]
+    : [0, 0, width, height];
+  const after = canvas.getContext('2d')!.getImageData(0, 0, width, height).data, before = window.__outlineBefore;
+  const channel = (v: number) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const luminance = (c: number[]) => 0.2126 * channel(c[0]) + 0.7152 * channel(c[1]) + 0.0722 * channel(c[2]);
+  const contrast = (a: number[], b: number[]) => { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  // A clear pixel shows the page: the chart's surface.
+  const at = (data: ImageDataArray, i: number) => data[i + 3] < 255 ? [0, 1, 2].map(k => Math.round((data[i + k] * data[i + 3] + surface[k] * (255 - data[i + 3])) / 255)) : [data[i], data[i + 1], data[i + 2]];
+  const changed = (i: number) => Math.abs(before[i] - after[i]) + Math.abs(before[i + 1] - after[i + 1]) + Math.abs(before[i + 2] - after[i + 2]) + Math.abs(before[i + 3] - after[i + 3]) > 15;
+  const ink = (i: number) => { const c = at(after, i); return Math.max(Math.abs(c[0] - line[0]), Math.abs(c[1] - line[1]), Math.abs(c[2] - line[2])) <= 8; };
+  // Neighbours 2 and 3 pixels away at 1.5x, the same distance in CSS pixels at any other density.
+  const steps = [2, 3].map(d => Math.max(d, Math.round(d * devicePixelRatio / 1.5)));
+  let inkPixels = 0, sampled = 0, readable = 0, repainted = 0;
+  const directions = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]];
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const i = (y * width + x) * 4;
+    if (!changed(i)) continue;
+    repainted++;
+    if (x < x0 || x >= x1 || y < y0 || y >= y1 || !ink(i)) continue;
+    inkPixels++;
+    if (sampled >= 400 || inkPixels % 3) continue;
+    sampled++;
+    const here = at(after, i);
+    if (directions.some(([dx, dy]) => steps.some(d => {
+      const nx = x + dx * d, ny = y + dy * d;
+      return nx >= 0 && ny >= 0 && nx < width && ny < height && contrast(here, at(after, (ny * width + nx) * 4)) >= 3;
+    }))) readable++;
+  }
+  return { inkPixels, sampled, readable, repainted };
+}, { ...colours, box });
+/** The pixels of the outline's exact ink colour in a region of the canvas, in CSS pixels: what an outline already on the mark shows. */
+const inkIn = (page: import('playwright').Page, colours: { line: number[]; surface: number[] }, region: { x: number; y: number; w: number; h: number }, width: number) =>
+  page.evaluate(({ line, surface, region, width }) => {
+    const canvas = document.querySelector<HTMLCanvasElement>('figure[data-rv-chart] canvas.rv-chart__canvas')!;
+    const scale = canvas.width / width;
+    const x0 = Math.max(0, Math.floor(region.x * scale)), y0 = Math.max(0, Math.floor(region.y * scale));
+    const x1 = Math.min(canvas.width, Math.ceil((region.x + region.w) * scale)), y1 = Math.min(canvas.height, Math.ceil((region.y + region.h) * scale));
+    const data = canvas.getContext('2d')!.getImageData(x0, y0, x1 - x0, y1 - y0).data;
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const c = data[i + 3] < 255 ? [0, 1, 2].map(k => Math.round((data[i + k] * data[i + 3] + surface[k] * (255 - data[i + 3])) / 255)) : [data[i], data[i + 1], data[i + 2]];
+      if (Math.max(Math.abs(c[0] - line[0]), Math.abs(c[1] - line[1]), Math.abs(c[2] - line[2])) <= 8) count++;
+    }
+    return count;
+  }, { ...colours, region, width });
+/** Whether `shown` is an outline that is there and reads. */
+const outlined = (shown: { inkPixels: number; sampled: number; readable: number; repainted: number }) => shown.inkPixels >= 6 && shown.readable >= 0.9 * shown.sampled;
+
 await check('gallery: mark feedback follows the mark’s clip', async () => {
   const gallery = await fetch(h.base + '/docs/charts').then(response => response.text());
   const kinds = [...new Set([...gallery.matchAll(/<h3 id="[^"]+"><a href="\/docs\/charts\/([^"]+)"/g)].map(match => match[1]))];
@@ -1181,6 +1274,30 @@ await check('gallery: mark feedback follows the mark’s clip', async () => {
   await context.addInitScript(observeFeedbackPaint);
   const cases: { kind: string; style: string; key: string; input: string; clipped: number; scatterDraws: number; whole: number }[] = [];
   const failures: object[] = [];
+  // The same case in a page at 3x, to read a ring too thin to resolve at 1.5x.
+  let fineContext: import('playwright').BrowserContext | undefined;
+  const measureFine = async (kind: string, style: string, key: string, box?: Box) => {
+    fineContext ??= await h.browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, reducedMotion: 'reduce' });
+    const page = await fineContext.newPage();
+    // The docs previews name 1.5 as the most their charts draw at (they are shown scaled down); this page lifts it to the most the runtime allows.
+    await page.route('**/docs/previews/**', async route => {
+      const response = await route.fetch();
+      await route.fulfill({ response, body: (await response.text()).replace('name="richview-max-dpr" content="1.5"', 'name="richview-max-dpr" content="3"') });
+    });
+    try {
+      await page.goto(`${h.base}/docs/previews/${kind}/${style}.html`);
+      const frame = page.locator('figure[data-rv-chart] .rv-chart__frame').first();
+      await frame.scrollIntoViewIfNeeded();
+      await page.waitForFunction(() => window.__richview?.charts()[0]?.geometry?.panels?.length);
+      await settled(page);
+      const colours = await outlineColours(page);
+      await snapshotCanvas(page);
+      await frame.press(key);
+      await settled(page);
+      return await measureOutline(page, colours, box);
+    } finally { await page.close(); }
+  };
+  const outlines: ({ kind: string; style: string; key: string; unplaced: boolean; fine: boolean; wornAtRest: boolean; atRest: number } & Awaited<ReturnType<typeof measureOutline>>)[] = [];
   const take = (page: import('playwright').Page) => page.evaluate(() => {
     const model = window.__richview!.charts()[0];
     const canvas = document.querySelector<HTMLCanvasElement>('figure[data-rv-chart] canvas.rv-chart__canvas');
@@ -1220,7 +1337,7 @@ await check('gallery: mark feedback follows the mark’s clip', async () => {
     });
     const panel = model.geometry.panels[model.target!.panel];
     const owns = (type: string) => panel.items.some(item => item.role === 'mark' && item.obs === model.target!.observation && item.kind === type);
-    // A scatter matrix's diagonal and correlation cells own no point: they keep the keyboard's outline.
+    // A scatter matrix's diagonal and correlation cells own no point: they take the outline of their cell.
     const shared = ['line', 'area', 'band', 'density', 'ecdf', 'streamgraph', 'bar', 'packed-bubble', 'scatter', 'strip', 'qq', 'scatter3d'].includes(kind) || (kind === 'splom' && owns('point')) || (kind === 'flow' && (owns('area') || owns('rect')));
     const lineBased = ['line', 'area', 'band', 'density', 'ecdf', 'streamgraph'].includes(kind);
     const expectsRing = shared && (lineBased || kind === 'flow' || onPlot || (kind === 'bar' && owns('rect')) || (kind === 'packed-bubble' && owns('point')));
@@ -1230,7 +1347,8 @@ await check('gallery: mark feedback follows the mark’s clip', async () => {
     const ringDraws = lineBased ? whole : kind === 'scatter' ? scatterDraws : strict.length;
     if (expectsRing && ringDraws < 2) failures.push({ kind, style, key, input, ringDraws, missingRing: true });
     const hasLineDots = targeting.toLowerCase().replaceAll('_', '').replaceAll('-', '') === 'nearestx';
-    if (escapes.length || ((input === 'pointer' || shared) && whole && !hasLineDots) || (input === 'keyboard' && !shared && !whole)) {
+    // The pointer, a finger and the keyboard draw one outline (FEA-CH-53 as DRAFT-37 amends it), so none of them paints a whole, unclipped ring: only a line's hover dot stays whole at an axis.
+    if (escapes.length || (whole && !hasLineDots)) {
       failures.push({kind, style, key, input, bounds, escapes, targeting, whole});
     }
     cases.push({kind, style, key, input, clipped: clipped.length, scatterDraws, whole});
@@ -1249,12 +1367,56 @@ await check('gallery: mark feedback follows the mark’s clip', async () => {
         await page.waitForFunction(() => window.__richview?.charts()[0]?.geometry?.panels?.length);
         await settled(page);
         await take(page);
+        const colours = await outlineColours(page);
         for (const key of ['Home', 'End']) {
+          await snapshotCanvas(page);
           await frame.press(key);
           await settled(page);
           const selected = await take(page);
           assert.ok(selected.model.target, `${path} ${key}: no selected observation`);
           inspect(kind, style, key, 'keyboard', selected);
+          // The focused mark is outlined, whatever the type or the style: the outline's ink shows on the canvas and reads against what it lies on.
+          // The one exception is a focus that owns no drawn mark: a word that found no room stays in the keyboard order (the chart's note says
+          // so), has no box to outline, and its readout carries the focus. It must paint no outline, not a ring in the plot's corner.
+          const focused = selected.model.geometry.panels[selected.model.target.panel].observations[selected.model.target.observation];
+          const unplaced = kind === 'wordcloud' && !focused.area;
+          // Only the focused mark's own box is read: a repaint elsewhere (a dimmed chart, a moved readout) is not its outline.
+          const markArea = unplaced ? undefined : markBox(selected.model.geometry.panels[selected.model.target.panel], selected.model.target.observation);
+          let shown = await measureOutline(page, colours, markArea);
+          // A thin ring round a small mark is anti-aliased at 1.5x: few of its pixels reach the ink's exact colour. A case that does not
+          // show an outline here is read again at 3x, where the 1.5 px line is 4.5 pixels wide. The test is the same; nothing paints it.
+          let fine = false;
+          if (!unplaced && !outlined(shown) && shown.repainted > 0) {
+            fine = true;
+            shown = await measureFine(kind, style, key, markArea);
+          }
+          // An author's highlight wears the same outline at rest, and keyboard focus on that mark draws it again on itself: nothing changes on
+          // screen, and the outline must be there. Its marks are the ones the layout traced an outline along (a paper line and an ink line).
+          const focusedPanel = selected.model.geometry.panels[selected.model.target.panel];
+          const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+          const traced = (item: Item, mark: Item) => item.role === 'annotation' && item.kind === mark.kind && (
+            (item.kind === 'rect' && mark.kind === 'rect' && same(item.rect, mark.rect))
+            || (item.kind === 'point' && mark.kind === 'point' && same(item.center, mark.center))
+            || (item.kind === 'line' && mark.kind === 'line' && same(item.path, mark.path)));
+          const wornAtRest = focusedPanel.items.some(mark => mark.role === 'mark' && mark.kind !== 'text' && mark.obs === selected.model.target!.observation
+            && focusedPanel.items.some(item => item.kind !== 'text' && traced(item, mark)));
+          let atRest = 0;
+          if (!unplaced && wornAtRest && shown.repainted === 0) {
+            const area = focused.area ?? { x: focused.at[0] - 16, y: focused.at[1] - 16, w: 32, h: 32 };
+            atRest = await inkIn(page, colours, { x: area.x - 8, y: area.y - 8, w: area.w + 16, h: area.h + 16 }, selected.model.geometry.width);
+            // The mark looks as it did at rest, so the readout is the focus cue a keyboard reader gets: it must show, headed with the mark's name.
+            const readout = await page.evaluate(() => {
+              const node = document.querySelector<HTMLElement>('figure[data-rv-chart] .rv-chart__readout')!;
+              return { hidden: node.hidden, text: node.textContent ?? '' };
+            });
+            if (readout.hidden || !focused.readout.heading || !readout.text.includes(focused.readout.heading)) {
+              failures.push({ kind, style, key, input: 'keyboard', readoutMissing: true, heading: focused.readout.heading, hidden: readout.hidden, text: readout.text.slice(0, 80) });
+            }
+          }
+          outlines.push({ kind, style, key, unplaced, fine, wornAtRest, atRest, ...shown });
+          if (unplaced) {
+            if (shown.inkPixels > 0 || !focused.readout.heading) failures.push({ kind, style, key, input: 'keyboard', strayOutline: shown.inkPixels, readout: focused.readout.heading });
+          } else if (!outlined(shown) && atRest < 24) failures.push({ kind, style, key, input: 'keyboard', missingOutline: true, fine, wornAtRest, atRest, ...shown });
           const {panel, observation} = selected.model.target;
           const layout = selected.model.geometry;
           const { plot, observations } = layout.panels[panel];
@@ -1286,14 +1448,15 @@ await check('gallery: mark feedback follows the mark’s clip', async () => {
       }
     }
   } finally {
+    await fineContext?.close();
     await context.close();
   }
-  h.save('plot-borders.json', { cases, failures });
+  h.save('plot-borders.json', { cases, outlines, failures });
   for (const input of ['keyboard', 'pointer']) {
     assert.ok(cases.some(row => row.kind === 'scatter' && row.input === input && row.scatterDraws),
       `${input} exercised the scatter glyph's bounded scissor`);
   }
-  assert.equal(failures.length, 0, `feedback paint escaped its plot or lost its keyboard ring: ${JSON.stringify(failures.slice(0, 3))}`);
+  assert.equal(failures.length, 0, `feedback paint escaped its plot or lost its ring: ${JSON.stringify(failures.slice(0, 3))}`);
   assert.equal(new Set(cases.filter(row => row.input === 'pointer').map(row => row.kind)).size, new Set(kinds.concat('flow', 'pivot')).size,
     'each chart kind received at least one real hover');
   return { kinds: [...new Set(cases.map(row => row.kind))], styles, samples: cases.length };

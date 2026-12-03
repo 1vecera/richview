@@ -22,7 +22,7 @@ use crate::access::{
 };
 use axum::{
     Form, Json,
-    extract::{Query, State, rejection::JsonRejection},
+    extract::{Query, RawQuery, State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
@@ -227,9 +227,6 @@ fn request_at_loopback_address(headers: &HeaderMap) -> bool {
 /// `GET /api/cli/oauth/metadata`: how this server signs a command line in, so that one that
 /// finds none of it asks for a pasted token. Anyone may ask; it says nothing about anyone.
 pub async fn cli_oauth_metadata(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    if !state.access.is_hosted() {
-        return auth::not_found();
-    }
     // A server that is told no address of its own is reached at whatever the command line was
     // given, and that is where its browser goes: where the consent page would refuse a loopback
     // sign-in there, none is offered. A server with an address of its own is asked about that
@@ -419,6 +416,10 @@ pub async fn revoke_cli_token(State(state): State<AppState>, headers: HeaderMap)
         );
     };
     let caller = auth::caller(&state, &headers);
+    if matches!(caller.principal, crate::access::Principal::Service) {
+        return Json(json!({"ok": true, "revoked": false, "reason": "service-token"}))
+            .into_response();
+    }
     match state.access.revoke_presented_token(token) {
         Ok((person, token_id)) => {
             audit(
@@ -636,8 +637,19 @@ fn cli_loopback_refused(_state: &AppState) -> Response {
 pub async fn cli_authorize_page(
     State(state): State<AppState>,
     headers: HeaderMap,
+    RawQuery(raw_query): RawQuery,
     Query(query): Query<CliAuthorizeQuery>,
 ) -> Response {
+    // An unadorned page needs a sign-in, while a supplied but invalid link is refused
+    // without sending the browser or disclosing anything about a report.
+    if raw_query.as_deref().is_none_or(str::is_empty)
+        && matches!(
+            auth::caller(&state, &headers).principal,
+            Principal::Anonymous
+        )
+    {
+        return super::sign_in_first();
+    }
     let request = (query.code_challenge_method == "S256")
         .then(|| {
             CliAuthRequest::new(

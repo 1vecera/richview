@@ -1,0 +1,3333 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The column whose distinct values become series.",
+              "type": "string"
+            },
+            "detail": {
+              "description": "Extra columns shown in readouts, Table views and downloads.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "line"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The column whose distinct values become series.",
+              "type": "string"
+            },
+            "detail": {
+              "description": "Extra columns shown in readouts, Table views and downloads.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "bar"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The column whose distinct values become series.",
+              "type": "string"
+            },
+            "detail": {
+              "description": "Extra columns shown in readouts, Table views and downloads.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "label": {
+              "description": "The column whose values label scatter points.",
+              "type": "string"
+            },
+            "size": {
+              "description": "The column that sizes bubbles on a scatter chart, or gives the length and colour of the arrows of a vector chart.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "scatter"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The column whose distinct values become series.",
+              "type": "string"
+            },
+            "detail": {
+              "description": "Extra columns shown in readouts, Table views and downloads.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "area"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "detail": {
+              "description": "Extra columns shown in readouts, Table views and downloads.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "pie"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The column whose distinct values become series.",
+              "type": "string"
+            },
+            "detail": {
+              "description": "Extra columns shown in readouts, Table views and downloads.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "color"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "heatmap"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The column whose distinct values become series.",
+              "type": "string"
+            },
+            "detail": {
+              "description": "Extra columns shown in readouts, Table views and downloads.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "histogram"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The column whose distinct values become series.",
+              "type": "string"
+            },
+            "detail": {
+              "description": "Extra columns shown in readouts, Table views and downloads.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "boxplot"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The column whose distinct values become series.",
+              "type": "string"
+            },
+            "detail": {
+              "description": "Extra columns shown in readouts, Table views and downloads.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "lower": {
+              "description": "The column with each interval's lower bound; interval charts only.",
+              "type": "string"
+            },
+            "upper": {
+              "description": "The column with each interval's upper bound; interval charts only.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x",
+            "lower",
+            "upper"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "interval"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The column whose distinct values become series.",
+              "type": "string"
+            },
+            "detail": {
+              "description": "Extra columns shown in readouts, Table views and downloads.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "measure": {
+              "description": "The column that marks each waterfall row as `delta` (a step), `start` or `total`.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "waterfall"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The column whose distinct values become series.",
+              "type": "string"
+            },
+            "detail": {
+              "description": "Extra columns shown in readouts, Table views and downloads.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "label": {
+              "description": "The column whose values label scatter points.",
+              "type": "string"
+            },
+            "parent": {
+              "description": "The column that names each row's parent tile in a treemap.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "label",
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "treemap"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "detail": {
+              "description": "Extra columns shown in readouts, Table views and downloads.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "funnel"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The column whose distinct values become series.",
+              "type": "string"
+            },
+            "detail": {
+              "description": "Extra columns shown in readouts, Table views and downloads.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "lower": {
+              "description": "The column with each interval's lower bound; interval charts only.",
+              "type": "string"
+            },
+            "upper": {
+              "description": "The column with each interval's upper bound; interval charts only.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x",
+            "lower",
+            "upper"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "dumbbell"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The column whose distinct values become series.",
+              "type": "string"
+            },
+            "detail": {
+              "description": "Extra columns shown in readouts, Table views and downloads.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "lower": {
+              "description": "The column with each interval's lower bound; interval charts only.",
+              "type": "string"
+            },
+            "upper": {
+              "description": "The column with each interval's upper bound; interval charts only.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x",
+            "lower",
+            "upper"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "band"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "detail": {
+              "description": "Extra columns shown in readouts, Table views and downloads.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "target": {
+              "description": "Bullet: the column that gives each target. Sankey, chord, network and flow: the column with the node each link ends at.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "bullet"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "close": {
+              "description": "Candlestick and OHLC: the closing value.",
+              "type": "string"
+            },
+            "detail": {
+              "description": "Extra columns shown in readouts, Table views and downloads.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "high": {
+              "description": "Candlestick and OHLC: the highest value.",
+              "type": "string"
+            },
+            "low": {
+              "description": "Candlestick and OHLC: the lowest value.",
+              "type": "string"
+            },
+            "open": {
+              "description": "Candlestick and OHLC: the opening value.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x",
+            "open",
+            "high",
+            "low",
+            "close"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "candlestick"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The column whose distinct values become series.",
+              "type": "string"
+            },
+            "detail": {
+              "description": "Extra columns shown in readouts, Table views and downloads.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "label": {
+              "description": "The column whose values label scatter points.",
+              "type": "string"
+            },
+            "parent": {
+              "description": "The column that names each row's parent tile in a treemap.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "label",
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "icicle"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "detail": {
+              "description": "Extra columns shown in readouts, Table views and downloads.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "region": {
+              "description": "Map only: the column naming each region.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "region",
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "map"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "close": {
+              "description": "Candlestick and OHLC: the closing value.",
+              "type": "string"
+            },
+            "detail": {
+              "description": "Extra columns shown in readouts, Table views and downloads.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "high": {
+              "description": "Candlestick and OHLC: the highest value.",
+              "type": "string"
+            },
+            "low": {
+              "description": "Candlestick and OHLC: the lowest value.",
+              "type": "string"
+            },
+            "open": {
+              "description": "Candlestick and OHLC: the opening value.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x",
+            "open",
+            "high",
+            "low",
+            "close"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "ohlc"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The column whose distinct values become series.",
+              "type": "string"
+            },
+            "detail": {
+              "description": "Extra columns shown in readouts, Table views and downloads.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "radar"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The column whose distinct values become series.",
+              "type": "string"
+            },
+            "detail": {
+              "description": "Extra columns shown in readouts, Table views and downloads.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "label": {
+              "description": "The column whose values label scatter points.",
+              "type": "string"
+            },
+            "parent": {
+              "description": "The column that names each row's parent tile in a treemap.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "label",
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "sunburst"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "detail": {
+              "description": "Extra columns shown in readouts, Table views and downloads.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "pareto"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "detail": {
+              "description": "Extra columns shown in readouts, Table views and downloads.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "label": {
+              "description": "The column whose values label scatter points.",
+              "type": "string"
+            },
+            "parent": {
+              "description": "The column that names each row's parent tile in a treemap.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "label"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "tree"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "detail": {
+              "description": "Extra columns shown in readouts, Table views and downloads.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "line": {
+              "description": "Combo only: the column drawn as a line on the second axis.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "line"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "combo"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The column whose distinct values become series.",
+              "type": "string"
+            },
+            "detail": {
+              "description": "Extra columns shown in readouts, Table views and downloads.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "rose"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The column whose distinct values become series.",
+              "type": "string"
+            },
+            "detail": {
+              "description": "Extra columns shown in readouts, Table views and downloads.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "waffle"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "gauge"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "calendar"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The column whose distinct values become series.",
+              "type": "string"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "streamgraph"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The column whose distinct values become series.",
+              "type": "string"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "ribbon"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "source": {
+              "description": "Sankey, chord, network and flow: the column with the node each link starts at.",
+              "type": "string"
+            },
+            "target": {
+              "description": "Bullet: the column that gives each target. Sankey, chord, network and flow: the column with the node each link ends at.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "source",
+            "target",
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "sankey"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "dimensions": {
+              "description": "Alluvial: the columns of categories, in order from left to right. Parallel coordinates and scatterplot matrix: the numeric columns drawn as axes. At least two.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "dimensions"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "alluvial"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "source": {
+              "description": "Sankey, chord, network and flow: the column with the node each link starts at.",
+              "type": "string"
+            },
+            "target": {
+              "description": "Bullet: the column that gives each target. Sankey, chord, network and flow: the column with the node each link ends at.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "source",
+            "target",
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "chord"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "source": {
+              "description": "Sankey, chord, network and flow: the column with the node each link starts at.",
+              "type": "string"
+            },
+            "target": {
+              "description": "Bullet: the column that gives each target. Sankey, chord, network and flow: the column with the node each link ends at.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "source",
+            "target"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "network"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The column whose distinct values become series.",
+              "type": "string"
+            },
+            "detail": {
+              "description": "Extra columns shown in readouts, Table views and downloads.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "lollipop"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The column whose distinct values become series.",
+              "type": "string"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "violin"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The column whose distinct values become series.",
+              "type": "string"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "dotplot"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "bin2d"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "hexbin"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The column whose distinct values become series.",
+              "type": "string"
+            },
+            "detail": {
+              "description": "Extra columns shown in readouts, Table views and downloads.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "density"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The column whose distinct values become series.",
+              "type": "string"
+            },
+            "detail": {
+              "description": "Extra columns shown in readouts, Table views and downloads.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "ecdf"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The column whose distinct values become series.",
+              "type": "string"
+            },
+            "detail": {
+              "description": "Extra columns shown in readouts, Table views and downloads.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "qq"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The column whose distinct values become series.",
+              "type": "string"
+            },
+            "detail": {
+              "description": "Extra columns shown in readouts, Table views and downloads.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "strip"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The column whose distinct values become series.",
+              "type": "string"
+            },
+            "dimensions": {
+              "description": "Alluvial: the columns of categories, in order from left to right. Parallel coordinates and scatterplot matrix: the numeric columns drawn as axes. At least two.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "label": {
+              "description": "The column whose values label scatter points.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "dimensions"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "splom"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The column whose distinct values become series.",
+              "type": "string"
+            },
+            "dimensions": {
+              "description": "Alluvial: the columns of categories, in order from left to right. Parallel coordinates and scatterplot matrix: the numeric columns drawn as axes. At least two.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "label": {
+              "description": "The column whose values label scatter points.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "dimensions"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "parallel"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The column whose distinct values become series.",
+              "type": "string"
+            },
+            "end": {
+              "description": "Gantt only: the column holding each task's end, as a date or a number of the same kind as the start.",
+              "type": "string"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "label": {
+              "description": "The column whose values label scatter points.",
+              "type": "string"
+            },
+            "start": {
+              "description": "Gantt only: the column holding each task's start, as a date or a number.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "label",
+            "start",
+            "end"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "gantt"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            },
+            "z": {
+              "description": "Contour, surface and 3-D scatter: the numeric column drawn as iso-lines or as the third coordinate.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "contour"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The column whose distinct values become series.",
+              "type": "string"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "label": {
+              "description": "The column whose values label scatter points.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "label",
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "packed-bubble"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "label": {
+              "description": "The column whose values label scatter points.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "label",
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "wordcloud"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "sets": {
+              "description": "Venn only: the column naming the sets of each row, joined by `&` or a comma, such as `A&B`.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "sets",
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "venn"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "angle": {
+              "description": "Vector only: the column holding each arrow's direction in degrees, counter-clockwise from east.",
+              "type": "string"
+            },
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "size": {
+              "description": "The column that sizes bubbles on a scatter chart, or gives the length and colour of the arrows of a vector chart.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "angle"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "vector"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "facet": {
+              "description": "The column whose distinct values split the chart into panels.",
+              "type": "string"
+            },
+            "label": {
+              "description": "The column whose values label scatter points.",
+              "type": "string"
+            },
+            "lane": {
+              "description": "Flow only: the column naming the lane, drawn as a band, that each step sits in.",
+              "type": "string"
+            },
+            "source": {
+              "description": "Sankey, chord, network and flow: the column with the node each link starts at.",
+              "type": "string"
+            },
+            "target": {
+              "description": "Bullet: the column that gives each target. Sankey, chord, network and flow: the column with the node each link ends at.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "label"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "flow"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "columns": {
+              "description": "Pivot only: the column whose values head the columns of the matrix.",
+              "type": "string"
+            },
+            "rows": {
+              "description": "Pivot only: the column whose values head the rows of the matrix.",
+              "type": "string"
+            },
+            "values": {
+              "description": "Pivot only: the numeric column summed into each cell.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "rows",
+            "columns",
+            "values"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "pivot"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            },
+            "z": {
+              "description": "Contour, surface and 3-D scatter: the numeric column drawn as iso-lines or as the third coordinate.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "surface"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The column whose distinct values become series.",
+              "type": "string"
+            },
+            "label": {
+              "description": "The column whose values label scatter points.",
+              "type": "string"
+            },
+            "size": {
+              "description": "The column that sizes bubbles on a scatter chart, or gives the length and colour of the arrows of a vector chart.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            },
+            "z": {
+              "description": "Contour, surface and 3-D scatter: the numeric column drawn as iso-lines or as the third coordinate.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x",
+            "y",
+            "z"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "scatter3d"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    },
+    {
+      "properties": {
+        "encoding": {
+          "additionalProperties": false,
+          "properties": {
+            "color": {
+              "description": "The column whose distinct values become series.",
+              "type": "string"
+            },
+            "x": {
+              "description": "The column on the x axis or the categories.",
+              "type": "string"
+            },
+            "y": {
+              "description": "The column that gives the values.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        "type": {
+          "const": "bar3d"
+        }
+      },
+      "required": [
+        "type"
+      ]
+    }
+  ],
+  "properties": {
+    "annotations": {
+      "description": "Marks added on top of the data.",
+      "items": {
+        "properties": {
+          "at": {
+            "description": "The coordinate of a point, line or text annotation; required for those kinds.",
+            "type": "object"
+          },
+          "from": {
+            "description": "The start coordinate of a range or band; required for those kinds.",
+            "type": "object"
+          },
+          "kind": {
+            "description": "What the annotation draws.",
+            "enum": [
+              "point",
+              "range",
+              "line",
+              "band",
+              "text"
+            ],
+            "type": "string"
+          },
+          "rotate": {
+            "description": "The rotation of a text annotation.",
+            "type": "number"
+          },
+          "text": {
+            "description": "The annotation's text; required for point and text annotations.",
+            "type": "string"
+          },
+          "to": {
+            "description": "The end coordinate of a range or band; required for those kinds.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "auto_annotations": {
+      "description": "Prints the values and point names a chart adds by itself, such as bar and line values, heatmap cell values, pie shares and a scatter's point names; `false` prints none of them and leaves the authored `annotations`, the `highlight` names and the series and category names.",
+      "type": "boolean"
+    },
+    "axes": {
+      "description": "Axis options.",
+      "properties": {
+        "color": {
+          "description": "Options of the colour scale or key.",
+          "properties": {
+            "digits": {
+              "description": "Significant digits of colour values on this axis, from 2 to 6.",
+              "maximum": 6,
+              "minimum": 2,
+              "type": "integer"
+            },
+            "format": {
+              "description": "The number format of colour values.",
+              "enum": [
+                "number",
+                "number_compact",
+                "percent",
+                "year"
+              ],
+              "type": "string"
+            },
+            "label": {
+              "description": "The colour key title.",
+              "type": "string"
+            },
+            "unit": {
+              "description": "A unit printed with colour values, by the unit rule.",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "x": {
+          "description": "Options of the x axis.",
+          "properties": {
+            "digits": {
+              "description": "Significant digits of x values on this axis, from 2 to 6.",
+              "maximum": 6,
+              "minimum": 2,
+              "type": "integer"
+            },
+            "format": {
+              "description": "The number format of x values.",
+              "enum": [
+                "number",
+                "number_compact",
+                "percent",
+                "year"
+              ],
+              "type": "string"
+            },
+            "label": {
+              "description": "The x axis title.",
+              "type": "string"
+            },
+            "locale": {
+              "description": "The locale of x values and calendar labels; the report's lang otherwise.",
+              "enum": [
+                "en-US",
+                "en-GB",
+                "cs-CZ",
+                "de-DE",
+                "ja-JP"
+              ],
+              "type": "string"
+            },
+            "unit": {
+              "description": "A unit printed with x values, by the unit rule.",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "y": {
+          "description": "Options of the value axis.",
+          "properties": {
+            "digits": {
+              "description": "Significant digits of values on this axis, from 2 to 6.",
+              "maximum": 6,
+              "minimum": 2,
+              "type": "integer"
+            },
+            "format": {
+              "description": "The number format of values.",
+              "enum": [
+                "number",
+                "number_compact",
+                "percent",
+                "year"
+              ],
+              "type": "string"
+            },
+            "label": {
+              "description": "The value axis title.",
+              "type": "string"
+            },
+            "max": {
+              "description": "The highest value the axis shows.",
+              "type": "number"
+            },
+            "min": {
+              "description": "The lowest value the axis shows; below axes.y.max.",
+              "type": "number"
+            },
+            "unit": {
+              "description": "A unit printed with values, by the unit rule.",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "y2": {
+          "description": "Combo charts: options of the second value axis, at the right.",
+          "properties": {
+            "digits": {
+              "description": "Significant digits of values on the second axis.",
+              "type": "integer"
+            },
+            "format": {
+              "description": "The number format of the second axis.",
+              "enum": [
+                "number",
+                "number_compact",
+                "percent",
+                "year"
+              ],
+              "type": "string"
+            },
+            "label": {
+              "description": "The second axis title.",
+              "type": "string"
+            },
+            "max": {
+              "description": "The highest value the second axis shows.",
+              "type": "number"
+            },
+            "min": {
+              "description": "The lowest value the second axis shows.",
+              "type": "number"
+            },
+            "unit": {
+              "description": "A unit printed with the second axis's values.",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "binning": {
+      "description": "Histogram bin options; other chart types refuse it.",
+      "properties": {
+        "count": {
+          "description": "The number of equal-width bins, 1 to 256.",
+          "type": "integer"
+        },
+        "edges": {
+          "description": "Explicit bin edges, 2 to 257 increasing values; not combined with count or extent.",
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "extent": {
+          "description": "The lower and upper bound of the bins, two increasing values.",
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "measure": {
+          "description": "What bin heights show.",
+          "enum": [
+            "count",
+            "proportion",
+            "density"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "controls": {
+      "description": "Reader controls drawn above the chart, in author order.",
+      "items": {
+        "properties": {
+          "all": {
+            "description": "The label of a filter's choice that shows every row.",
+            "type": "string"
+          },
+          "as": {
+            "description": "How the choices are drawn.",
+            "enum": [
+              "buttons",
+              "dropdown"
+            ],
+            "type": "string"
+          },
+          "field": {
+            "description": "The data column a playback or filter control steps through.",
+            "type": "string"
+          },
+          "id": {
+            "description": "The control's name, unique in the chart.",
+            "type": "string"
+          },
+          "initial": {
+            "description": "The choice shown first.",
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "kind": {
+            "description": "What the control changes.",
+            "enum": [
+              "playback",
+              "filter",
+              "metric",
+              "variant"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "description": "The control's caption.",
+            "type": "string"
+          },
+          "loop": {
+            "description": "Accepted for older reports. Playback always stops on the last frame.",
+            "type": "boolean"
+          },
+          "options": {
+            "description": "The choices: values, or mappings with value, label and the field, axis or chart each applies."
+          },
+          "speed": {
+            "description": "Milliseconds per frame of a playback control.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "data": {
+      "description": "The chart's data; exactly one local source is allowed.",
+      "properties": {
+        "cache": {
+          "description": "A reference to a cached connector result.",
+          "properties": {
+            "key": {
+              "description": "The key of the cached result.",
+              "type": "string"
+            },
+            "ttl": {
+              "description": "How long the result stays fresh.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "key"
+          ],
+          "type": "object"
+        },
+        "csv": {
+          "description": "A CSV file inside the report folder.",
+          "type": "string"
+        },
+        "inline": {
+          "description": "Rows written in the block, each a mapping of column to value.",
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "json": {
+          "description": "A JSON file of row mappings inside the report folder.",
+          "type": "string"
+        },
+        "metricflow": {
+          "description": "A MetricFlow query run through a named connector.",
+          "properties": {
+            "cache": {
+              "description": "How long the query's result is reused.",
+              "properties": {
+                "freshness": {
+                  "description": "A freshness rule for the result.",
+                  "type": "string"
+                },
+                "key": {
+                  "description": "The key of the cached result.",
+                  "type": "string"
+                },
+                "refresh": {
+                  "description": "Whether every run refreshes the result.",
+                  "type": "boolean"
+                },
+                "ttl": {
+                  "description": "How long the result stays fresh, such as 15m.",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "connector": {
+              "description": "The name of the connector that runs the query.",
+              "type": "string"
+            },
+            "group_by": {
+              "description": "The dimensions to group by.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "limit": {
+              "description": "The most rows returned.",
+              "type": "integer"
+            },
+            "metrics": {
+              "description": "The metric names to query; at least one.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "order_by": {
+              "description": "The order of the rows.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "where": {
+              "description": "Filters on the query.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "connector",
+            "metrics"
+          ],
+          "type": "object"
+        },
+        "parquet": {
+          "description": "A Parquet file inside the report folder; the native host reads only the columns the report uses.",
+          "type": "string"
+        },
+        "sql": {
+          "description": "A SQL query run through a named connector on a host that has a registry.",
+          "properties": {
+            "cache": {
+              "description": "How long the query's result is reused.",
+              "properties": {
+                "freshness": {
+                  "description": "A freshness rule for the result.",
+                  "type": "string"
+                },
+                "key": {
+                  "description": "The key of the cached result.",
+                  "type": "string"
+                },
+                "refresh": {
+                  "description": "Whether every run refreshes the result.",
+                  "type": "boolean"
+                },
+                "ttl": {
+                  "description": "How long the result stays fresh, such as 1h.",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "connector": {
+              "description": "The name of the connector that runs the query.",
+              "type": "string"
+            },
+            "inline": {
+              "description": "The SQL text itself; set this or query, not both.",
+              "type": "string"
+            },
+            "params": {
+              "description": "Named values passed to the query.",
+              "type": "object"
+            },
+            "query": {
+              "description": "A report-relative file holding the SQL; set this or inline, not both.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "connector"
+          ],
+          "type": "object"
+        },
+        "url": {
+          "description": "An https data source; current native and browser hosts do not load this field.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "digits": {
+      "description": "Significant digits of the chart's printed numbers, not decimal places. Omit to use the default.",
+      "maximum": 6,
+      "minimum": 2,
+      "type": "integer"
+    },
+    "direction": {
+      "description": "Flow only: whether the flow runs down the page or across it; across turns down where it does not fit.",
+      "enum": [
+        "down",
+        "right"
+      ],
+      "type": "string"
+    },
+    "edges": {
+      "description": "Flow only: one line each, `from -> to`, dashed `from ..> to`, with `: label` to name it; ends are ids or titles.",
+      "items": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "object"
+          }
+        ],
+        "properties": {
+          "edge": {
+            "description": "The edge as `from -> to: label`, when it also takes a tone.",
+            "type": "string"
+          },
+          "tone": {
+            "description": "`alert` marks the path the reader should follow, such as a failure.",
+            "enum": [
+              "alert",
+              "muted"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "edge"
+        ]
+      },
+      "type": "array"
+    },
+    "encoding": {
+      "description": "Maps data columns to chart channels.",
+      "properties": {
+        "angle": {
+          "description": "Vector only: the column holding each arrow's direction in degrees, counter-clockwise from east.",
+          "type": "string"
+        },
+        "close": {
+          "description": "Candlestick and OHLC: the closing value.",
+          "type": "string"
+        },
+        "color": {
+          "description": "The column whose distinct values become series.",
+          "type": "string"
+        },
+        "columns": {
+          "description": "Pivot only: the column whose values head the columns of the matrix.",
+          "type": "string"
+        },
+        "detail": {
+          "description": "Extra columns shown in readouts, Table views and downloads.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "dimensions": {
+          "description": "Alluvial: the columns of categories, in order from left to right. Parallel coordinates and scatterplot matrix: the numeric columns drawn as axes. At least two.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "end": {
+          "description": "Gantt only: the column holding each task's end, as a date or a number of the same kind as the start.",
+          "type": "string"
+        },
+        "facet": {
+          "description": "The column whose distinct values split the chart into panels.",
+          "type": "string"
+        },
+        "high": {
+          "description": "Candlestick and OHLC: the highest value.",
+          "type": "string"
+        },
+        "label": {
+          "description": "The column whose values label scatter points.",
+          "type": "string"
+        },
+        "lane": {
+          "description": "Flow only: the column naming the lane, drawn as a band, that each step sits in.",
+          "type": "string"
+        },
+        "line": {
+          "description": "Combo only: the column drawn as a line on the second axis.",
+          "type": "string"
+        },
+        "low": {
+          "description": "Candlestick and OHLC: the lowest value.",
+          "type": "string"
+        },
+        "lower": {
+          "description": "The column with each interval's lower bound; interval charts only.",
+          "type": "string"
+        },
+        "measure": {
+          "description": "The column that marks each waterfall row as `delta` (a step), `start` or `total`.",
+          "type": "string"
+        },
+        "open": {
+          "description": "Candlestick and OHLC: the opening value.",
+          "type": "string"
+        },
+        "parent": {
+          "description": "The column that names each row's parent tile in a treemap.",
+          "type": "string"
+        },
+        "region": {
+          "description": "Map only: the column naming each region.",
+          "type": "string"
+        },
+        "rows": {
+          "description": "Pivot only: the column whose values head the rows of the matrix.",
+          "type": "string"
+        },
+        "sets": {
+          "description": "Venn only: the column naming the sets of each row, joined by `&` or a comma, such as `A&B`.",
+          "type": "string"
+        },
+        "size": {
+          "description": "The column that sizes bubbles on a scatter chart, or gives the length and colour of the arrows of a vector chart.",
+          "type": "string"
+        },
+        "source": {
+          "description": "Sankey, chord, network and flow: the column with the node each link starts at.",
+          "type": "string"
+        },
+        "start": {
+          "description": "Gantt only: the column holding each task's start, as a date or a number.",
+          "type": "string"
+        },
+        "target": {
+          "description": "Bullet: the column that gives each target. Sankey, chord, network and flow: the column with the node each link ends at.",
+          "type": "string"
+        },
+        "upper": {
+          "description": "The column with each interval's upper bound; interval charts only.",
+          "type": "string"
+        },
+        "values": {
+          "description": "Pivot only: the numeric column summed into each cell.",
+          "type": "string"
+        },
+        "x": {
+          "description": "The column on the x axis or the categories.",
+          "type": "string"
+        },
+        "y": {
+          "description": "The column that gives the values.",
+          "type": "string"
+        },
+        "z": {
+          "description": "Contour, surface and 3-D scatter: the numeric column drawn as iso-lines or as the third coordinate.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "groups": {
+      "description": "Flow only: cards that belong together, drawn in one box with its label in the border.",
+      "items": {
+        "properties": {
+          "label": {
+            "description": "What the group is, set into its top border.",
+            "type": "string"
+          },
+          "nodes": {
+            "description": "The ids or titles of the group's cards; a card sits in one group.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tone": {
+            "description": "The tone of every card in the group.",
+            "enum": [
+              "alert",
+              "muted"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "nodes"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "highlight": {
+      "description": "Makes some series, categories or points the subject of a chart: they keep their colours, names and values, and with `mute` the rest draw in the style's quiet ink without the names and values the chart adds by itself.",
+      "properties": {
+        "by": {
+          "description": "The column whose values `include` matches.",
+          "type": "string"
+        },
+        "include": {
+          "description": "The values to label; at least one.",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "type": "array"
+        },
+        "mute": {
+          "description": "Whether the marks `include` does not match recede into the quiet ink: on a line or area chart the series without a matching row, on a bar or lollipop chart the bars whose row does not match, on a scatter the points. `false` keeps every mark's colour and only names the highlighted.",
+          "type": "boolean"
+        },
+        "priority": {
+          "description": "Values that win a label slot first.",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "by",
+        "include"
+      ],
+      "type": "object"
+    },
+    "nodes": {
+      "description": "Flow only: the cards, in reading order; with nodes the chart takes no `data` or `encoding`.",
+      "items": {
+        "properties": {
+          "id": {
+            "description": "The name edges and groups use for the card; the title in lower case with hyphens when omitted.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What the card stands for, which sets its outline: a rounded card, a diamond, a pill for a start or an end, a cylinder for stored data, a sheet with a folded corner for a thing made.",
+            "enum": [
+              "step",
+              "decision",
+              "start",
+              "end",
+              "store",
+              "object"
+            ],
+            "type": "string"
+          },
+          "lines": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ],
+            "description": "The two or three facts under the title, one per line."
+          },
+          "title": {
+            "description": "The card's title: a verb and an object for a step, a short question for a decision.",
+            "type": "string"
+          },
+          "tone": {
+            "description": "`alert` for what needs the reader's eye, such as a failure; `muted` for what sits outside the subject.",
+            "enum": [
+              "alert",
+              "muted"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "readout_digits": {
+      "description": "Significant digits of the hover readout, not decimal places; never fewer than `digits`. Omit to use the chart precision.",
+      "maximum": 6,
+      "minimum": 2,
+      "type": "integer"
+    },
+    "stack": {
+      "description": "Stacks the series of a bar or area chart; needs `encoding.color`.",
+      "type": "boolean"
+    },
+    "style": {
+      "description": "Chart styling.",
+      "properties": {
+        "azimuth": {
+          "description": "Surface, 3-D scatter and 3-D bar: the degrees the view turns round the vertical axis; the default is 35.",
+          "type": "number"
+        },
+        "bands": {
+          "description": "Gauge charts: a list of `{to, label, color}`, each band running from the end of the one before.",
+          "items": {
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "bandwidth": {
+          "description": "The kernel bandwidth of a density chart, in the units of x; Silverman's rule when absent.",
+          "type": "number"
+        },
+        "cells": {
+          "description": "Waffle charts: 25, 50 or 100 cells; other numbers draw 100 with a warning.",
+          "type": "number"
+        },
+        "curvature": {
+          "description": "How strongly curves bend, from 0 to 1.",
+          "type": "number"
+        },
+        "curve": {
+          "description": "How line and area marks connect points; the default is `monotone`.",
+          "enum": [
+            "linear",
+            "monotone",
+            "step",
+            "step_before",
+            "step_after"
+          ],
+          "type": "string"
+        },
+        "elevation": {
+          "description": "Surface, 3-D scatter and 3-D bar: the degrees the view looks down from, from 5 to 85; the default is 28.",
+          "type": "number"
+        },
+        "facet_scale": {
+          "description": "Whether facet panels share one value scale (`shared`, the default) or each draws its own (`free`).",
+          "enum": [
+            "shared",
+            "free"
+          ],
+          "type": "string"
+        },
+        "gaps": {
+          "description": "Combo charts: whether a missing line value breaks the line (the default) or is bridged.",
+          "enum": [
+            "break",
+            "bridge"
+          ],
+          "type": "string"
+        },
+        "inner": {
+          "description": "Pie charts: the share of the radius left open for a ring, from 0 to 0.9.",
+          "type": "number"
+        },
+        "max": {
+          "description": "Gauge charts: the value at the end of the arc.",
+          "type": "number"
+        },
+        "min": {
+          "description": "Gauge charts: the value at the start of the arc; `axes.y.min` also sets it.",
+          "type": "number"
+        },
+        "orientation": {
+          "description": "Whether bars and boxes stand or lie.",
+          "enum": [
+            "auto",
+            "vertical",
+            "horizontal"
+          ],
+          "type": "string"
+        },
+        "palette": {
+          "description": "The colour palette of the marks.",
+          "enum": [
+            "air",
+            "brutalist",
+            "hand-drawn",
+            "scientific",
+            "sleek"
+          ],
+          "type": "string"
+        },
+        "points": {
+          "description": "Explicit `all` draws every observation without a ceiling; `m4` keeps per-pixel extrema and `band` dense means/ranges for line and area. When omitted, measured ceilings trigger disclosed representatives. Scatter accepts explicit `all` only.",
+          "enum": [
+            "all",
+            "m4",
+            "band"
+          ],
+          "type": "string"
+        },
+        "ranges": {
+          "description": "Bullet charts: up to three ascending thresholds that shade the bands between them.",
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "ratio": {
+          "description": "The width to height ratio of the chart.",
+          "type": [
+            "number",
+            "string"
+          ]
+        },
+        "shade": {
+          "description": "Pivot only: tint each cell along the style's ramp by its value.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "subtitle": {
+      "description": "A line under the title.",
+      "type": "string"
+    },
+    "theme": {
+      "oneOf": [
+        {
+          "enum": [
+            "sleek",
+            "air",
+            "scientific",
+            "brutalist",
+            "hand-drawn",
+            "midnight",
+            "ledger",
+            "meadow",
+            "signal",
+            "chalk"
+          ]
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "colors": {
+              "additionalProperties": false,
+              "properties": {
+                "background": {
+                  "type": "string"
+                },
+                "brand": {
+                  "type": "string"
+                },
+                "secondary": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "corners": {
+              "enum": [
+                "xsmall",
+                "small",
+                "medium",
+                "large",
+                "xlarge"
+              ]
+            },
+            "gridlines": {
+              "enum": [
+                "xsmall",
+                "small",
+                "medium",
+                "large",
+                "xlarge"
+              ]
+            },
+            "lines": {
+              "enum": [
+                "xsmall",
+                "small",
+                "medium",
+                "large",
+                "xlarge"
+              ]
+            },
+            "motion": {
+              "enum": [
+                "xsmall",
+                "small",
+                "medium",
+                "large",
+                "xlarge"
+              ]
+            },
+            "preset": {
+              "enum": [
+                "sleek",
+                "air",
+                "scientific",
+                "brutalist",
+                "hand-drawn",
+                "midnight",
+                "ledger",
+                "meadow",
+                "signal",
+                "chalk"
+              ]
+            },
+            "text-size": {
+              "enum": [
+                "xsmall",
+                "small",
+                "medium",
+                "large",
+                "xlarge"
+              ]
+            },
+            "tint": {
+              "enum": [
+                "xsmall",
+                "small",
+                "medium",
+                "large",
+                "xlarge"
+              ]
+            }
+          },
+          "type": "object"
+        }
+      ]
+    },
+    "title": {
+      "description": "The title that states the claim; it is the caption heading and the chart's accessible name.",
+      "type": "string"
+    },
+    "type": {
+      "description": "The chart type.",
+      "enum": [
+        "line",
+        "bar",
+        "scatter",
+        "area",
+        "pie",
+        "heatmap",
+        "histogram",
+        "boxplot",
+        "interval",
+        "waterfall",
+        "treemap",
+        "funnel",
+        "dumbbell",
+        "band",
+        "bullet",
+        "candlestick",
+        "icicle",
+        "map",
+        "ohlc",
+        "radar",
+        "sunburst",
+        "pareto",
+        "tree",
+        "combo",
+        "rose",
+        "waffle",
+        "gauge",
+        "calendar",
+        "streamgraph",
+        "ribbon",
+        "sankey",
+        "alluvial",
+        "chord",
+        "network",
+        "lollipop",
+        "violin",
+        "dotplot",
+        "bin2d",
+        "hexbin",
+        "density",
+        "ecdf",
+        "qq",
+        "strip",
+        "splom",
+        "parallel",
+        "gantt",
+        "contour",
+        "packed-bubble",
+        "wordcloud",
+        "venn",
+        "vector",
+        "flow",
+        "pivot",
+        "surface",
+        "scatter3d",
+        "bar3d"
+      ],
+      "type": "string"
+    },
+    "v": {
+      "const": 1
+    },
+    "wide": {
+      "description": "Draws the chart at the full report width.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "type",
+    "encoding"
+  ],
+  "title": "RichView chart",
+  "type": "object"
+}

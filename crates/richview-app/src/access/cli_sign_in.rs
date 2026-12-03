@@ -277,9 +277,6 @@ impl Access {
         refreshing: bool,
         at: u64,
     ) -> Result<CliSignInStarted, AccessError> {
-        if !self.is_hosted() {
-            return Err(AccessError::NotFound);
-        }
         let mut sign_ins = self.cli_sign_ins()?;
         sign_ins.expire(at);
         if sign_ins.waiting.len() >= MAX_WAITING

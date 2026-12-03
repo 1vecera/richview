@@ -5,7 +5,7 @@ use axum::{
 use richview_app::access::{Access, Visibility};
 use richview_app::{
     mcp, resolver,
-    server::{AppState, build_app},
+    server::{AppState, build_app, build_report_app},
     storage::{FsStorage, StoredReport},
 };
 use serde_json::{Value, json};
@@ -690,15 +690,63 @@ async fn the_report_host_serves_reports_only() {
         request(&app, "GET", "/health", json!({}), None).await.0,
         StatusCode::OK
     );
+    for path in ["/playground", "/app", "/showcase", "/docs/"] {
+        assert_eq!(
+            request(&app, "GET", path, json!({}), None).await.0,
+            StatusCode::NOT_FOUND,
+            "{path}"
+        );
+    }
+    // The server's own editor loads the report runtime from the app's origin, so that address
+    // answers there: with the file, or as unavailable in a build that does not embed it.
+    assert_ne!(
+        request(&app, "GET", "/richview_runtime.js", json!({}), None)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    // `richview server` always runs two listeners, which is where the editor meets reports: the
+    // app's listener hands a report address over and serves no report file, and the report
+    // listener has none of the app.
+    let split = Fixture::new();
+    let state = AppState {
+        storage: split.storage.clone(),
+        access: Access::open(split.storage.dir(), Visibility::Public, None).unwrap(),
+        preview: None,
+        public_origin: Some("http://127.0.0.1:4710".into()),
+        report_origin: Some("http://127.0.0.1:4711".into()),
+    };
+    let editor = build_app(state.clone());
+    assert_ne!(
+        request(&editor, "GET", "/richview_runtime.js", json!({}), None)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        request(&editor, "GET", "/r/quarter", json!({}), None)
+            .await
+            .0,
+        StatusCode::SEE_OTHER
+    );
+    for path in ["/_rv/0123456789abcdef.js", "/r/quarter/data/sales.csv/x"] {
+        assert_ne!(
+            request(&editor, "GET", path, json!({}), None).await.0,
+            StatusCode::OK,
+            "{path}"
+        );
+    }
+    let reports = build_report_app(state);
     for path in [
         "/playground",
         "/app",
         "/showcase",
         "/richview_runtime.js",
         "/docs/",
+        "/governance",
     ] {
         assert_eq!(
-            request(&app, "GET", path, json!({}), None).await.0,
+            request(&reports, "GET", path, json!({}), None).await.0,
             StatusCode::NOT_FOUND,
             "{path}"
         );

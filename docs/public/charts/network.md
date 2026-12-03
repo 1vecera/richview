@@ -8,28 +8,23 @@ Use a network diagram to show how a set of things are linked, such as people who
 
 ```chart
 type: network
-title: Dee and Gus link the most people in the team
-subtitle: Messages sent between colleagues, synthetic
+title: Garlic and olive oil hold the menu together
+subtitle: A line joins each dish to the main ingredients it uses
 data:
   inline:
-    - {from: Ada, to: Ben, msgs: 12}
-    - {from: Ada, to: Cai, msgs: 8}
-    - {from: Ada, to: Dee, msgs: 15}
-    - {from: Ben, to: Cai, msgs: 5}
-    - {from: Ben, to: Eli, msgs: 9}
-    - {from: Cai, to: Dee, msgs: 6}
-    - {from: Dee, to: Fay, msgs: 11}
-    - {from: Eli, to: Fay, msgs: 4}
-    - {from: Fay, to: Gus, msgs: 7}
-    - {from: Gus, to: Hana, msgs: 10}
-    - {from: Hana, to: Ivo, msgs: 3}
-    - {from: Ivo, to: Jo, msgs: 6}
-    - {from: Gus, to: Ivo, msgs: 2}
-    - {from: Dee, to: Gus, msgs: 5}
-    - {from: Kim, to: Lee, msgs: 9}
-encoding: {source: from, target: to, y: msgs}
-axes:
-  y: {label: Messages}
+    - { ingredient: Garlic, dish: Soup }
+    - { ingredient: Garlic, dish: Stew }
+    - { ingredient: Garlic, dish: Curry }
+    - { ingredient: Garlic, dish: Pasta }
+    - { ingredient: Olive oil, dish: Pasta }
+    - { ingredient: Olive oil, dish: Salad }
+    - { ingredient: Olive oil, dish: Bread }
+    - { ingredient: Olive oil, dish: Fish }
+    - { ingredient: Lemon, dish: Fish }
+    - { ingredient: Lemon, dish: Salad }
+    - { ingredient: Garlic, dish: Roast }
+    - { ingredient: Olive oil, dish: Roast }
+encoding: { source: ingredient, target: dish }
 ```
 
 ## Source
@@ -37,28 +32,23 @@ axes:
 ````rmd
 ```chart
 type: network
-title: Dee and Gus link the most people in the team
-subtitle: Messages sent between colleagues, synthetic
+title: Garlic and olive oil hold the menu together
+subtitle: A line joins each dish to the main ingredients it uses
 data:
   inline:
-    - {from: Ada, to: Ben, msgs: 12}
-    - {from: Ada, to: Cai, msgs: 8}
-    - {from: Ada, to: Dee, msgs: 15}
-    - {from: Ben, to: Cai, msgs: 5}
-    - {from: Ben, to: Eli, msgs: 9}
-    - {from: Cai, to: Dee, msgs: 6}
-    - {from: Dee, to: Fay, msgs: 11}
-    - {from: Eli, to: Fay, msgs: 4}
-    - {from: Fay, to: Gus, msgs: 7}
-    - {from: Gus, to: Hana, msgs: 10}
-    - {from: Hana, to: Ivo, msgs: 3}
-    - {from: Ivo, to: Jo, msgs: 6}
-    - {from: Gus, to: Ivo, msgs: 2}
-    - {from: Dee, to: Gus, msgs: 5}
-    - {from: Kim, to: Lee, msgs: 9}
-encoding: {source: from, target: to, y: msgs}
-axes:
-  y: {label: Messages}
+    - { ingredient: Garlic, dish: Soup }
+    - { ingredient: Garlic, dish: Stew }
+    - { ingredient: Garlic, dish: Curry }
+    - { ingredient: Garlic, dish: Pasta }
+    - { ingredient: Olive oil, dish: Pasta }
+    - { ingredient: Olive oil, dish: Salad }
+    - { ingredient: Olive oil, dish: Bread }
+    - { ingredient: Olive oil, dish: Fish }
+    - { ingredient: Lemon, dish: Fish }
+    - { ingredient: Lemon, dish: Salad }
+    - { ingredient: Garlic, dish: Roast }
+    - { ingredient: Olive oil, dish: Roast }
+encoding: { source: ingredient, target: dish }
 ```
 ````
 
@@ -74,7 +64,7 @@ axes:
 
 ## Interactions
 
-- Hover or focus a node to read its number of links and the total on them. A dark ring marks the node under the pointer.
+- Hover or focus a node to read its number of links and the total on them. A dark outline marks the node under the pointer.
 - Hover or focus the middle of a line to read its value, or the two nodes it joins.
 - Click a legend entry to remove a connected part, and back.
 - Open the Table view, Download PNG or CSV, or Expand the chart.

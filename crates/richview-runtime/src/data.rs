@@ -23,7 +23,7 @@ fn csv_value(v: &Value) -> String {
 
 /// The CSV file: UTF-8, a header row, one line per resolved row (FEA-CH-48).
 pub fn csv(chart: &Chart) -> String {
-    let shown = chart.payload.shown_rows();
+    let shown = chart.shown_rows();
     let mut out = String::new();
     out.push_str(
         &chart
@@ -49,7 +49,7 @@ pub fn csv(chart: &Chart) -> String {
 
 /// The format a column's numbers use in the Table: the channel's readout format, years plain.
 fn column_format(chart: &Chart, column: &str, locale: Locale) -> Format {
-    let shown = chart.payload.shown_rows();
+    let shown = chart.shown_rows();
     let b = &chart.block;
     let e = &b.encoding;
     let axis: Option<&Axis> = if e.x.as_deref() == Some(column) {
@@ -103,7 +103,7 @@ pub struct Table {
 }
 
 pub fn table(chart: &Chart) -> Table {
-    let shown = chart.payload.shown_rows();
+    let shown = chart.shown_rows();
     let locale = Locale::from_tag(if chart.payload.lang.is_empty() {
         "en"
     } else {

@@ -55,6 +55,29 @@ fn labels(g: &Geometry) -> Vec<&richview_chart::geometry::Text> {
         .collect()
 }
 
+/// The lines written inside the circle at `centre`, from the top down.
+fn lines_in(g: &Geometry, centre: [f64; 2], radius: f64) -> Vec<&richview_chart::geometry::Text> {
+    let mut lines: Vec<_> = labels(g)
+        .into_iter()
+        .filter(|t| {
+            let middle = t.bounds.center();
+            (middle[0] - centre[0]).hypot(middle[1] - centre[1]) < radius
+        })
+        .collect();
+    lines.sort_by(|a, b| a.y.total_cmp(&b.y));
+    lines
+}
+
+/// The names written inside the circles, a name on two lines joined by a space.
+fn names(g: &Geometry) -> Vec<String> {
+    circles(g)
+        .iter()
+        .map(|(centre, radius, _)| lines_in(g, *centre, *radius))
+        .filter(|lines| !lines.is_empty())
+        .map(|lines| lines.iter().map(|t| t.text.as_str()).collect::<Vec<_>>().join(" "))
+        .collect()
+}
+
 #[test]
 fn the_golden_chart_meets_the_shared_contract() {
     let (spec, rows) = fixture();
@@ -105,8 +128,15 @@ fn a_name_is_written_inside_its_circle_or_reported() {
             });
             assert!(inside, "{width}: '{}' is not inside a circle", t.text);
         }
+        let written = names(&g);
+        for name in &written {
+            assert!(
+                rows.iter().any(|r| r["item"] == name.as_str()),
+                "{width}: '{name}' is a part's whole name"
+            );
+        }
         assert_eq!(
-            drawn.len() + g.dropped.iter().filter(|d| d.kind.as_deref() == Some("bubble")).count(),
+            written.len() + g.dropped.iter().filter(|d| d.kind.as_deref() == Some("bubble")).count(),
             rows.len(),
             "{width}: every name is drawn or reported"
         );
@@ -117,7 +147,50 @@ fn a_name_is_written_inside_its_circle_or_reported() {
     let wide = draw_at(&spec, &rows, 1440.0);
     assert!(labels(&wide).iter().any(|t| t.text == "Cloud hosting"));
     let narrow = draw_at(&spec, &rows, 320.0);
-    assert!(labels(&narrow).len() < labels(&wide).len());
+    assert!(names(&narrow).len() < names(&wide).len());
+}
+
+/// A name too long for one line inside its circle stands on two when both fit, as a category
+/// name does on its axis (FEA-CH-26): a phone left the example's largest part unnamed.
+#[test]
+fn a_name_too_long_for_one_line_takes_two_inside_its_circle() {
+    let (spec, rows) = fixture();
+    for width in [320.0, 390.0] {
+        let g = draw_at(&spec, &rows, width);
+        let all = circles(&g);
+        let (centre, radius, _) = *all.iter().max_by(|a, b| a.1.total_cmp(&b.1)).unwrap();
+        let lines = lines_in(&g, centre, radius);
+        let texts: Vec<&str> = lines.iter().map(|t| t.text.as_str()).collect();
+        assert_eq!(
+            texts,
+            ["Cloud", "hosting"],
+            "{width}: the largest part's name on two lines"
+        );
+        assert!(
+            !g.dropped.iter().any(|d| d.text == "Cloud hosting"),
+            "{width}: a drawn name is not reported"
+        );
+        for t in &lines {
+            // The corner of the line's box farthest from the circle's middle is inside the circle.
+            let b = t.bounds;
+            let across = (b.x - centre[0]).abs().max((b.right() - centre[0]).abs());
+            let along = (b.y - centre[1]).abs().max((b.bottom() - centre[1]).abs());
+            assert!(
+                across.hypot(along) <= radius,
+                "{width}: '{}' leaves its circle of {radius} px",
+                t.text
+            );
+            let off = (b.center()[0] - centre[0]).abs();
+            assert!(off < 0.01, "{width}: '{}' is {off} px off the middle", t.text);
+        }
+        assert!(
+            lines[0].bounds.bottom() <= lines[1].bounds.y + 0.01,
+            "{width}: the lines do not overlap"
+        );
+    }
+    // With room on one line the name stays whole.
+    let wide = draw_at(&spec, &rows, 1440.0);
+    assert!(labels(&wide).iter().any(|t| t.text == "Cloud hosting"));
 }
 
 #[test]

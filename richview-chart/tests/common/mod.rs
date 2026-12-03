@@ -311,3 +311,32 @@ pub fn gallery(name: &str, spec: &Value, rows: &[Value]) {
         .expect("write");
     }
 }
+
+/// Two texts of one panel that stand side by side on a line closer than about an em, so they
+/// read as one name ("SaladFish"); `None` when every pair keeps that room.
+pub fn joined_names(g: &Geometry) -> Option<(String, String)> {
+    for panel in &g.panels {
+        let texts: Vec<&richview_chart::geometry::Text> = panel
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                Item::Text(t) if t.rotate == 0.0 && !t.text.trim().is_empty() => Some(t),
+                _ => None,
+            })
+            .collect();
+        for (k, a) in texts.iter().enumerate() {
+            for b in &texts[k + 1..] {
+                let (ra, rb) = (a.bounds, b.bounds);
+                let shared = ra.bottom().min(rb.bottom()) - ra.y.max(rb.y);
+                if shared < 0.5 * ra.h.min(rb.h) {
+                    continue;
+                }
+                let gap = (rb.x - ra.right()).max(ra.x - rb.right());
+                if gap < 0.7 * ra.h.min(rb.h) {
+                    return Some((a.text.clone(), b.text.clone()));
+                }
+            }
+        }
+    }
+    None
+}

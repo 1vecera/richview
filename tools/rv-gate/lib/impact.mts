@@ -218,16 +218,24 @@ export function unitTargets(crates: ReadonlySet<string>, graph: readonly Workspa
 }
 
 /**
- * Literals that name an untraced file in a test's source: the file's path, and its folder when
- * the folder is specific (two segments or more). Integration tests read assets, fixtures and docs
- * at run time by path, which `include_str!` tracing cannot see (palettes.rs reads assets/showcase).
+ * Literals that name a changed file in a test's source: the file's path, its folder when the
+ * folder is specific (two segments or more), and each specific folder above that as a whole
+ * quoted literal (`"assets/showcase"`, or with a trailing slash). Integration tests read assets,
+ * fixtures and docs at run time by path and walk folders recursively, which `include_str!` tracing
+ * cannot see, also when another crate compiles the same file in: palettes.rs walks assets/docs,
+ * whose docs.css richview-app includes (fdb2865d7 passed fast and failed the next full).
  */
-export function readerLiterals(untraced: readonly string[]) {
+export function readerLiterals(changed: readonly string[]) {
 	const literals = new Set<string>();
-	for (const file of untraced) {
+	for (const file of changed) {
 		literals.add(file);
-		const dir = posix.dirname(file);
+		let dir = posix.dirname(file);
 		if (dir.split("/").length >= 2) literals.add(dir);
+		// A substring match on an ancestor would select every test naming any path below it.
+		for (dir = posix.dirname(dir); dir.split("/").length >= 2; dir = posix.dirname(dir)) {
+			literals.add(`"${dir}"`);
+			literals.add(`"${dir}/"`);
+		}
 	}
 	return [...literals];
 }

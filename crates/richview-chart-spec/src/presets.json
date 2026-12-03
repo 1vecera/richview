@@ -1,0 +1,1392 @@
+{
+  "air": {
+    "screen": {
+      "chart": {
+        "bar-radius": 3,
+        "legend": "bottom",
+        "negative-ramp": [
+          "oklch(0.965 0.015 52)",
+          "oklch(0.72 0.12 52)",
+          "oklch(0.46 0.112 54)"
+        ],
+        "palette": "air",
+        "ramp": [
+          "oklch(0.965 0.015 262)",
+          "oklch(0.72 0.12 262)",
+          "oklch(0.46 0.21 264)"
+        ]
+      },
+      "components": {
+        "callout": {
+          "border-width": "1px"
+        },
+        "figure": {
+          "description": "above",
+          "frame": "none",
+          "title": "above"
+        },
+        "metric": {
+          "style": "rule"
+        },
+        "slides": {
+          "stage": "gallery"
+        },
+        "thumbnail": {
+          "rule": "none"
+        },
+        "title": {
+          "letter-spacing": "-0.035em"
+        }
+      },
+      "motion": {
+        "block-entrance": "fade-up",
+        "character": "gentle",
+        "distance": 10,
+        "duration": 640,
+        "easing": "soft",
+        "stagger": 50
+      },
+      "tokens": {
+        "accent": "oklch(0.48 0.22 264)",
+        "accent-soft": "oklch(0.48 0.22 264 / 0.12)",
+        "bg": "oklch(1 0 0)",
+        "bg-chart": "oklch(1 0 0)",
+        "bg-elev": "oklch(0.9769 0.0109 274.9)",
+        "block-gap": "5rem",
+        "block-gap-phone": "3rem",
+        "brand": "oklch(0.48 0.22 264)",
+        "chart-ink": "oklch(0 0 0)",
+        "density": 1.25,
+        "down": "oklch(0.55 0.19 27)",
+        "font-display": "Space Grotesk, Inter, sans-serif",
+        "font-mono": "Geist Mono, JetBrains Mono, ui-monospace, monospace",
+        "font-text": "Geist, Inter, system-ui, sans-serif",
+        "font-ui": "Geist, Inter, system-ui, sans-serif",
+        "hold": "oklch(0.55 0.12 70)",
+        "ink": "oklch(0 0 0)",
+        "ink-faint": "oklch(0.5456 0.0327 268.08)",
+        "ink-soft": "oklch(0.3313 0.0195 260.65)",
+        "line-base": "1.65",
+        "link": "oklch(0.48 0.22 264)",
+        "measure": "42rem",
+        "radius-m": "12px",
+        "radius-s": "12px",
+        "rule": "oklch(0.8635 0.0277 267.5)",
+        "rule-soft": "oklch(0.9399 0.0141 268.49)",
+        "scheme": "light",
+        "shadow-float": "0 2px 8px oklch(0 0 0 / 0.12)",
+        "size-base": "18px",
+        "size-base-phone": "17px",
+        "size-display": "50px",
+        "size-display-phone": "38px",
+        "size-h1": "40px",
+        "size-h1-phone": "33px",
+        "size-h2": "32px",
+        "size-h2-phone": "28px",
+        "size-h3": "22px",
+        "size-h3-phone": "21px",
+        "size-small": "15px",
+        "size-small-phone": "14px",
+        "up": "oklch(0.52 0.13 150)"
+      }
+    }
+  },
+  "brutalist": {
+    "screen": {
+      "chart": {
+        "bar-radius": 0,
+        "legend": "bottom",
+        "negative-ramp": [
+          "oklch(0.94 0.012 45)",
+          "oklch(0.67 0.08 46)",
+          "oklch(0.37 0.098 48)"
+        ],
+        "palette": "brutalist",
+        "ramp": [
+          "oklch(0.94 0.012 255)",
+          "oklch(0.67 0.08 256)",
+          "oklch(0.37 0.115 258)"
+        ]
+      },
+      "components": {
+        "callout": {
+          "border-width": "2px"
+        },
+        "deck": {
+          "style": "italic"
+        },
+        "figure": {
+          "description": "above",
+          "frame": "none",
+          "title": "above"
+        },
+        "header": {
+          "border-bottom": "4px",
+          "border-top": "4px"
+        },
+        "heading": {
+          "letter-spacing": "0.02em",
+          "transform": "uppercase",
+          "weight": "800"
+        },
+        "metric": {
+          "style": "knockout"
+        },
+        "slides": {
+          "stage": "poster"
+        },
+        "table-head": {
+          "weight": "normal"
+        },
+        "thumbnail": {
+          "rule": "ink-bars"
+        },
+        "title": {
+          "letter-spacing": "0.02em",
+          "transform": "uppercase",
+          "weight": "800"
+        }
+      },
+      "motion": {
+        "block-entrance": "none",
+        "character": "crisp",
+        "distance": 0,
+        "duration": 160,
+        "easing": "snap",
+        "stagger": 0
+      },
+      "tokens": {
+        "accent": "oklch(0.4128 0.1233 255.65)",
+        "accent-soft": "oklch(0.4128 0.1233 255.65 / 0.122)",
+        "bg": "oklch(0.985 0.004 70)",
+        "bg-chart": "oklch(0.985 0.004 70)",
+        "bg-elev": "oklch(0.97 0.005 70)",
+        "block-gap": "4rem",
+        "block-gap-phone": "2.5rem",
+        "brand": "oklch(0.4128 0.1233 255.65)",
+        "chart-ink": "oklch(0 0 0)",
+        "density": 1,
+        "down": "oklch(0.50 0.16 25)",
+        "font-display": "Big Shoulders, Arial Narrow, sans-serif",
+        "font-mono": "Space Mono, ui-monospace, monospace",
+        "font-text": "Newsreader, Georgia, Palatino Linotype, serif",
+        "font-ui": "Space Mono, ui-monospace, monospace",
+        "hold": "oklch(0.55 0.13 70)",
+        "ink": "oklch(0.16 0.005 70)",
+        "ink-faint": "oklch(0.62 0.008 70)",
+        "ink-soft": "oklch(0.40 0.006 70)",
+        "line-base": "1.65",
+        "link": "oklch(0.4128 0.1233 255.65)",
+        "measure": "42rem",
+        "radius-m": "0px",
+        "radius-s": "0px",
+        "rule": "oklch(0.16 0.005 70)",
+        "rule-soft": "oklch(0.88 0.004 70)",
+        "scheme": "light",
+        "shadow-float": "none",
+        "size-base": "17px",
+        "size-base-phone": "17px",
+        "size-display": "52px",
+        "size-display-phone": "34px",
+        "size-h1": "34px",
+        "size-h1-phone": "30px",
+        "size-h2": "28px",
+        "size-h2-phone": "26px",
+        "size-h3": "21px",
+        "size-h3-phone": "21px",
+        "size-small": "14px",
+        "size-small-phone": "14px",
+        "up": "oklch(0.45 0.12 150)"
+      }
+    }
+  },
+  "chalk": {
+    "print": {
+      "chart": {
+        "bar-radius": 0,
+        "decals": true,
+        "font-family": "Patrick Hand Figures, Patrick Hand, cursive",
+        "glow": "flat",
+        "legend": "bottom",
+        "negative-ramp": [
+          "oklch(0.935 0.01 85)",
+          "oklch(0.5775 0.007 85)",
+          "oklch(0.22 0.004 85)"
+        ],
+        "palette": "hand-drawn",
+        "ramp": [
+          "oklch(0.935 0.01 85)",
+          "oklch(0.5775 0.007 85)",
+          "oklch(0.22 0.004 85)"
+        ],
+        "sign-cue": "hatch"
+      },
+      "components": {
+        "callout": {
+          "style": "bracket"
+        },
+        "deck": {
+          "style": "normal"
+        },
+        "figure": {
+          "description": "below",
+          "frame": "none",
+          "title": "below"
+        },
+        "heading": {
+          "letter-spacing": "0.02em",
+          "transform": "uppercase"
+        },
+        "metric": {
+          "style": "underline"
+        },
+        "rules": {
+          "style": "pencil"
+        },
+        "slides": {
+          "stage": "sketchbook"
+        },
+        "source-label": {
+          "font": "display",
+          "letter-spacing": "0.04em",
+          "transform": "uppercase"
+        },
+        "table-head": {
+          "font": "display"
+        },
+        "thumbnail": {
+          "rule": "pencil"
+        },
+        "title": {
+          "letter-spacing": "0.02em",
+          "transform": "uppercase"
+        }
+      },
+      "motion": {
+        "block-entrance": "fade-up",
+        "character": "playful",
+        "distance": 16,
+        "duration": 720,
+        "easing": "spring",
+        "stagger": 70
+      },
+      "settings": {
+        "background": {},
+        "colors": {
+          "background": "oklch(0.2947 0.0209 170.88)",
+          "brand": "oklch(0.8717 0.1418 94.31)",
+          "secondary": "oklch(0.8332 0.0826 229.95)"
+        },
+        "steps": {
+          "gridlines": 1
+        }
+      },
+      "tokens": {
+        "accent": "oklch(0.52 0.174 31)",
+        "accent-soft": "oklch(0.22 0.004 85 / 0.07)",
+        "bg": "oklch(0.982 0.007 85)",
+        "bg-chart": "oklch(0.982 0.007 85)",
+        "bg-elev": "oklch(0.955 0.01 85)",
+        "block-gap": "4rem",
+        "block-gap-phone": "2.5rem",
+        "brand": "oklch(0.45 0.10 250)",
+        "chart-ink": "oklch(0.22 0.004 85)",
+        "density": 1,
+        "down": "oklch(0.22 0.004 85)",
+        "font-display": "Patrick Hand, Newsreader, Georgia, serif",
+        "font-mono": "RichView Mono, ui-monospace, monospace",
+        "font-text": "Newsreader, Georgia, serif",
+        "font-ui": "RichView Mono, ui-monospace, monospace",
+        "hold": "oklch(0.4 0.007 85)",
+        "ink": "oklch(0.22 0.004 85)",
+        "ink-faint": "oklch(0.53 0.008 85)",
+        "ink-soft": "oklch(0.4 0.007 85)",
+        "line-base": "1.6",
+        "link": "oklch(0.22 0.004 85)",
+        "measure": "42rem",
+        "print-measure": "41rem",
+        "radius-m": "0px",
+        "radius-s": "0px",
+        "rule": "oklch(0.874 0.013 85)",
+        "rule-soft": "oklch(0.92 0.012 85)",
+        "scheme": "light",
+        "shadow-float": "none",
+        "size-base": "18px",
+        "size-base-phone": "17px",
+        "size-display": "50px",
+        "size-display-phone": "38px",
+        "size-h1": "40px",
+        "size-h1-phone": "33px",
+        "size-h2": "32px",
+        "size-h2-phone": "28px",
+        "size-h3": "22px",
+        "size-h3-phone": "21px",
+        "size-small": "14px",
+        "size-small-phone": "14px",
+        "up": "oklch(0.22 0.004 85)"
+      }
+    },
+    "screen": {
+      "chart": {
+        "bar-radius": 0,
+        "decals": true,
+        "font-family": "Patrick Hand Figures, Patrick Hand, cursive",
+        "glow": "flat",
+        "legend": "bottom",
+        "negative-ramp": [
+          "oklch(0.935 0.01 85)",
+          "oklch(0.5775 0.007 85)",
+          "oklch(0.22 0.004 85)"
+        ],
+        "palette": "hand-drawn",
+        "ramp": [
+          "oklch(0.935 0.01 85)",
+          "oklch(0.5775 0.007 85)",
+          "oklch(0.22 0.004 85)"
+        ],
+        "sign-cue": "hatch"
+      },
+      "components": {
+        "callout": {
+          "style": "bracket"
+        },
+        "deck": {
+          "style": "normal"
+        },
+        "figure": {
+          "description": "below",
+          "frame": "none",
+          "title": "below"
+        },
+        "heading": {
+          "letter-spacing": "0.02em",
+          "transform": "uppercase"
+        },
+        "metric": {
+          "style": "underline"
+        },
+        "rules": {
+          "style": "pencil"
+        },
+        "slides": {
+          "stage": "sketchbook"
+        },
+        "source-label": {
+          "font": "display",
+          "letter-spacing": "0.04em",
+          "transform": "uppercase"
+        },
+        "table-head": {
+          "font": "display"
+        },
+        "thumbnail": {
+          "rule": "pencil"
+        },
+        "title": {
+          "letter-spacing": "0.02em",
+          "transform": "uppercase"
+        }
+      },
+      "motion": {
+        "block-entrance": "fade-up",
+        "character": "playful",
+        "distance": 16,
+        "duration": 720,
+        "easing": "spring",
+        "stagger": 70
+      },
+      "settings": {
+        "background": {},
+        "colors": {
+          "background": "oklch(0.2947 0.0209 170.88)",
+          "brand": "oklch(0.8717 0.1418 94.31)",
+          "secondary": "oklch(0.8332 0.0826 229.95)"
+        },
+        "steps": {
+          "gridlines": 1
+        }
+      },
+      "tokens": {
+        "accent": "oklch(0.52 0.174 31)",
+        "accent-soft": "oklch(0.22 0.004 85 / 0.07)",
+        "bg": "oklch(0.982 0.007 85)",
+        "bg-chart": "oklch(0.982 0.007 85)",
+        "bg-elev": "oklch(0.955 0.01 85)",
+        "block-gap": "4rem",
+        "block-gap-phone": "2.5rem",
+        "brand": "oklch(0.45 0.10 250)",
+        "chart-ink": "oklch(0.22 0.004 85)",
+        "density": 1,
+        "down": "oklch(0.22 0.004 85)",
+        "font-display": "Patrick Hand, Newsreader, Georgia, serif",
+        "font-mono": "RichView Mono, ui-monospace, monospace",
+        "font-text": "Newsreader, Georgia, serif",
+        "font-ui": "RichView Mono, ui-monospace, monospace",
+        "hold": "oklch(0.4 0.007 85)",
+        "ink": "oklch(0.22 0.004 85)",
+        "ink-faint": "oklch(0.53 0.008 85)",
+        "ink-soft": "oklch(0.4 0.007 85)",
+        "line-base": "1.6",
+        "link": "oklch(0.22 0.004 85)",
+        "measure": "42rem",
+        "print-measure": "41rem",
+        "radius-m": "0px",
+        "radius-s": "0px",
+        "rule": "oklch(0.874 0.013 85)",
+        "rule-soft": "oklch(0.92 0.012 85)",
+        "scheme": "light",
+        "shadow-float": "none",
+        "size-base": "18px",
+        "size-base-phone": "17px",
+        "size-display": "50px",
+        "size-display-phone": "38px",
+        "size-h1": "40px",
+        "size-h1-phone": "33px",
+        "size-h2": "32px",
+        "size-h2-phone": "28px",
+        "size-h3": "22px",
+        "size-h3-phone": "21px",
+        "size-small": "14px",
+        "size-small-phone": "14px",
+        "up": "oklch(0.22 0.004 85)"
+      }
+    }
+  },
+  "hand-drawn": {
+    "screen": {
+      "chart": {
+        "bar-radius": 0,
+        "decals": true,
+        "font-family": "Patrick Hand Figures, Patrick Hand, cursive",
+        "glow": "flat",
+        "legend": "bottom",
+        "negative-ramp": [
+          "oklch(0.935 0.01 85)",
+          "oklch(0.5775 0.007 85)",
+          "oklch(0.22 0.004 85)"
+        ],
+        "palette": "hand-drawn",
+        "ramp": [
+          "oklch(0.935 0.01 85)",
+          "oklch(0.5775 0.007 85)",
+          "oklch(0.22 0.004 85)"
+        ],
+        "sign-cue": "hatch"
+      },
+      "components": {
+        "callout": {
+          "style": "bracket"
+        },
+        "deck": {
+          "style": "normal"
+        },
+        "figure": {
+          "description": "below",
+          "frame": "none",
+          "title": "below"
+        },
+        "heading": {
+          "letter-spacing": "0.02em",
+          "transform": "uppercase"
+        },
+        "metric": {
+          "style": "underline"
+        },
+        "rules": {
+          "style": "pencil"
+        },
+        "slides": {
+          "stage": "sketchbook"
+        },
+        "source-label": {
+          "font": "display",
+          "letter-spacing": "0.04em",
+          "transform": "uppercase"
+        },
+        "table-head": {
+          "font": "display"
+        },
+        "thumbnail": {
+          "rule": "pencil"
+        },
+        "title": {
+          "letter-spacing": "0.02em",
+          "transform": "uppercase"
+        }
+      },
+      "motion": {
+        "block-entrance": "fade-up",
+        "character": "playful",
+        "distance": 16,
+        "duration": 720,
+        "easing": "spring",
+        "stagger": 70
+      },
+      "settings": {
+        "background": {
+          "strength": 0,
+          "texture": "grain"
+        }
+      },
+      "tokens": {
+        "accent": "oklch(0.52 0.174 31)",
+        "accent-soft": "oklch(0.22 0.004 85 / 0.07)",
+        "bg": "oklch(0.982 0.007 85)",
+        "bg-chart": "oklch(0.982 0.007 85)",
+        "bg-elev": "oklch(0.955 0.01 85)",
+        "block-gap": "4rem",
+        "block-gap-phone": "2.5rem",
+        "brand": "oklch(0.45 0.10 250)",
+        "chart-ink": "oklch(0.22 0.004 85)",
+        "density": 1,
+        "down": "oklch(0.22 0.004 85)",
+        "font-display": "Patrick Hand, Newsreader, Georgia, serif",
+        "font-mono": "RichView Mono, ui-monospace, monospace",
+        "font-text": "Newsreader, Georgia, serif",
+        "font-ui": "RichView Mono, ui-monospace, monospace",
+        "hold": "oklch(0.4 0.007 85)",
+        "ink": "oklch(0.22 0.004 85)",
+        "ink-faint": "oklch(0.53 0.008 85)",
+        "ink-soft": "oklch(0.4 0.007 85)",
+        "line-base": "1.6",
+        "link": "oklch(0.22 0.004 85)",
+        "measure": "42rem",
+        "print-measure": "41rem",
+        "radius-m": "0px",
+        "radius-s": "0px",
+        "rule": "oklch(0.874 0.013 85)",
+        "rule-soft": "oklch(0.92 0.012 85)",
+        "scheme": "light",
+        "shadow-float": "none",
+        "size-base": "18px",
+        "size-base-phone": "17px",
+        "size-display": "50px",
+        "size-display-phone": "38px",
+        "size-h1": "40px",
+        "size-h1-phone": "33px",
+        "size-h2": "32px",
+        "size-h2-phone": "28px",
+        "size-h3": "22px",
+        "size-h3-phone": "21px",
+        "size-small": "14px",
+        "size-small-phone": "14px",
+        "up": "oklch(0.22 0.004 85)"
+      }
+    }
+  },
+  "ledger": {
+    "screen": {
+      "chart": {
+        "bar-radius": 3,
+        "legend": "top",
+        "negative-ramp": [
+          "oklch(0.95 0.015 25)",
+          "oklch(0.70 0.13 30)",
+          "oklch(0.44 0.095 30)"
+        ],
+        "palette": "scientific",
+        "ramp": [
+          "oklch(0.95 0.015 235)",
+          "oklch(0.73 0.07 237)",
+          "oklch(0.44 0.095 240)"
+        ]
+      },
+      "components": {
+        "callout": {
+          "border-width": "2px"
+        },
+        "deck": {
+          "style": "italic"
+        },
+        "figure": {
+          "description": "below",
+          "frame": "none",
+          "title": "above"
+        },
+        "metric": {
+          "style": "bracket"
+        },
+        "slides": {
+          "stage": "paper"
+        },
+        "thumbnail": {
+          "rule": "hairline"
+        }
+      },
+      "motion": {
+        "block-entrance": "fade",
+        "character": "restrained",
+        "distance": 0,
+        "duration": 240,
+        "easing": "standard",
+        "stagger": 16
+      },
+      "settings": {
+        "colors": {
+          "background": "oklch(0.9648 0.0127 86.83)",
+          "brand": "oklch(0.4271 0.1364 17.61)",
+          "secondary": "oklch(0.5077 0.0749 239.95)"
+        },
+        "steps": {
+          "corners": 0,
+          "gridlines": 3,
+          "padding": 1,
+          "spacing": 1,
+          "text-size": 1
+        }
+      },
+      "tokens": {
+        "accent": "oklch(0.5196 0.1248 247.06)",
+        "accent-soft": "oklch(0.5196 0.1248 247.06 / 0.094)",
+        "bg": "oklch(0.99 0.004 70)",
+        "bg-chart": "oklch(0.99 0.004 70)",
+        "bg-elev": "oklch(0.975 0.005 70)",
+        "block-gap": "4rem",
+        "block-gap-phone": "2.5rem",
+        "brand": "oklch(0.5196 0.1248 247.06)",
+        "chart-ink": "oklch(0 0 0)",
+        "density": 1,
+        "down": "oklch(0.50 0.16 25)",
+        "font-display": "\"RichView Serif\", Georgia, serif",
+        "font-mono": "RichView Code, ui-monospace, monospace",
+        "font-text": "\"RichView Serif\", Georgia, serif",
+        "font-ui": "\"RichView Sans\", system-ui, sans-serif",
+        "hold": "oklch(0.55 0.13 70)",
+        "ink": "oklch(0.18 0.006 70)",
+        "ink-faint": "oklch(0.62 0.008 70)",
+        "ink-soft": "oklch(0.42 0.008 70)",
+        "line-base": "1.65",
+        "link": "oklch(0.5196 0.1248 247.06)",
+        "measure": "42rem",
+        "print-measure": "78ch",
+        "radius-m": "2px",
+        "radius-s": "2px",
+        "rule": "oklch(0.88 0.006 70)",
+        "rule-soft": "oklch(0.93 0.005 70)",
+        "scheme": "light",
+        "shadow-float": "0 2px 8px oklch(0 0 0 / 0.12)",
+        "size-base": "16.5px",
+        "size-base-phone": "16.5px",
+        "size-display": "44px",
+        "size-display-phone": "36px",
+        "size-h1": "36px",
+        "size-h1-phone": "32px",
+        "size-h2": "28px",
+        "size-h2-phone": "28px",
+        "size-h3": "20px",
+        "size-h3-phone": "20px",
+        "size-small": "13.75px",
+        "size-small-phone": "13.75px",
+        "up": "oklch(0.45 0.12 150)"
+      }
+    }
+  },
+  "meadow": {
+    "screen": {
+      "chart": {
+        "bar-radius": 3,
+        "legend": "bottom",
+        "negative-ramp": [
+          "oklch(0.965 0.015 52)",
+          "oklch(0.72 0.12 52)",
+          "oklch(0.46 0.112 54)"
+        ],
+        "palette": "air",
+        "ramp": [
+          "oklch(0.965 0.015 262)",
+          "oklch(0.72 0.12 262)",
+          "oklch(0.46 0.21 264)"
+        ]
+      },
+      "components": {
+        "callout": {
+          "border-width": "1px"
+        },
+        "figure": {
+          "description": "above",
+          "frame": "none",
+          "title": "above"
+        },
+        "metric": {
+          "style": "rule"
+        },
+        "slides": {
+          "stage": "gallery"
+        },
+        "thumbnail": {
+          "rule": "none"
+        },
+        "title": {
+          "letter-spacing": "-0.035em"
+        }
+      },
+      "motion": {
+        "block-entrance": "fade-up",
+        "character": "gentle",
+        "distance": 10,
+        "duration": 640,
+        "easing": "soft",
+        "stagger": 50
+      },
+      "settings": {
+        "colors": {
+          "brand": "oklch(0.5185 0.1100 157.66)",
+          "secondary": "oklch(0.7060 0.1505 71.87)"
+        },
+        "steps": {
+          "corners": 3,
+          "motion": 3,
+          "padding": 3,
+          "spacing": 3,
+          "tint": 3
+        }
+      },
+      "tokens": {
+        "accent": "oklch(0.48 0.22 264)",
+        "accent-soft": "oklch(0.48 0.22 264 / 0.12)",
+        "bg": "oklch(1 0 0)",
+        "bg-chart": "oklch(1 0 0)",
+        "bg-elev": "oklch(0.9769 0.0109 274.9)",
+        "block-gap": "5rem",
+        "block-gap-phone": "3rem",
+        "brand": "oklch(0.48 0.22 264)",
+        "chart-ink": "oklch(0 0 0)",
+        "density": 1.25,
+        "down": "oklch(0.55 0.19 27)",
+        "font-display": "Space Grotesk, Inter, sans-serif",
+        "font-mono": "Geist Mono, JetBrains Mono, ui-monospace, monospace",
+        "font-text": "Geist, Inter, system-ui, sans-serif",
+        "font-ui": "Geist, Inter, system-ui, sans-serif",
+        "hold": "oklch(0.55 0.12 70)",
+        "ink": "oklch(0 0 0)",
+        "ink-faint": "oklch(0.5456 0.0327 268.08)",
+        "ink-soft": "oklch(0.3313 0.0195 260.65)",
+        "line-base": "1.65",
+        "link": "oklch(0.48 0.22 264)",
+        "measure": "42rem",
+        "radius-m": "12px",
+        "radius-s": "12px",
+        "rule": "oklch(0.8635 0.0277 267.5)",
+        "rule-soft": "oklch(0.9399 0.0141 268.49)",
+        "scheme": "light",
+        "shadow-float": "0 2px 8px oklch(0 0 0 / 0.12)",
+        "size-base": "18px",
+        "size-base-phone": "17px",
+        "size-display": "50px",
+        "size-display-phone": "38px",
+        "size-h1": "40px",
+        "size-h1-phone": "33px",
+        "size-h2": "32px",
+        "size-h2-phone": "28px",
+        "size-h3": "22px",
+        "size-h3-phone": "21px",
+        "size-small": "15px",
+        "size-small-phone": "14px",
+        "up": "oklch(0.52 0.13 150)"
+      }
+    }
+  },
+  "midnight": {
+    "print": {
+      "chart": {
+        "bar-radius": 3,
+        "legend": "bottom",
+        "negative-ramp": [
+          "oklch(0.965 0.015 52)",
+          "oklch(0.72 0.12 52)",
+          "oklch(0.46 0.112 54)"
+        ],
+        "palette": "air",
+        "ramp": [
+          "oklch(0.965 0.015 262)",
+          "oklch(0.72 0.12 262)",
+          "oklch(0.46 0.21 264)"
+        ]
+      },
+      "components": {
+        "callout": {
+          "border-width": "1px"
+        },
+        "figure": {
+          "description": "above",
+          "frame": "none",
+          "title": "above"
+        },
+        "metric": {
+          "style": "rule"
+        },
+        "slides": {
+          "stage": "gallery"
+        },
+        "thumbnail": {
+          "rule": "none"
+        },
+        "title": {
+          "letter-spacing": "-0.035em"
+        }
+      },
+      "motion": {
+        "block-entrance": "fade-up",
+        "character": "gentle",
+        "distance": 10,
+        "duration": 640,
+        "easing": "soft",
+        "stagger": 50
+      },
+      "settings": {
+        "colors": {
+          "background": "oklch(0.2067 0.0541 264.83)",
+          "brand": "oklch(0.8102 0.1435 79.25)",
+          "secondary": "oklch(0.7864 0.1203 240.73)"
+        },
+        "steps": {
+          "corners": 1,
+          "spacing": 3
+        }
+      },
+      "tokens": {
+        "accent": "oklch(0.48 0.22 264)",
+        "accent-soft": "oklch(0.48 0.22 264 / 0.12)",
+        "bg": "oklch(1 0 0)",
+        "bg-chart": "oklch(1 0 0)",
+        "bg-elev": "oklch(0.9769 0.0109 274.9)",
+        "block-gap": "5rem",
+        "block-gap-phone": "3rem",
+        "brand": "oklch(0.48 0.22 264)",
+        "chart-ink": "oklch(0 0 0)",
+        "density": 1.25,
+        "down": "oklch(0.55 0.19 27)",
+        "font-display": "Space Grotesk, Inter, sans-serif",
+        "font-mono": "Geist Mono, JetBrains Mono, ui-monospace, monospace",
+        "font-text": "Geist, Inter, system-ui, sans-serif",
+        "font-ui": "Geist, Inter, system-ui, sans-serif",
+        "hold": "oklch(0.55 0.12 70)",
+        "ink": "oklch(0 0 0)",
+        "ink-faint": "oklch(0.5456 0.0327 268.08)",
+        "ink-soft": "oklch(0.3313 0.0195 260.65)",
+        "line-base": "1.65",
+        "link": "oklch(0.48 0.22 264)",
+        "measure": "42rem",
+        "radius-m": "12px",
+        "radius-s": "12px",
+        "rule": "oklch(0.8635 0.0277 267.5)",
+        "rule-soft": "oklch(0.9399 0.0141 268.49)",
+        "scheme": "light",
+        "shadow-float": "0 2px 8px oklch(0 0 0 / 0.12)",
+        "size-base": "18px",
+        "size-base-phone": "17px",
+        "size-display": "50px",
+        "size-display-phone": "38px",
+        "size-h1": "40px",
+        "size-h1-phone": "33px",
+        "size-h2": "32px",
+        "size-h2-phone": "28px",
+        "size-h3": "22px",
+        "size-h3-phone": "21px",
+        "size-small": "15px",
+        "size-small-phone": "14px",
+        "up": "oklch(0.52 0.13 150)"
+      }
+    },
+    "screen": {
+      "chart": {
+        "bar-radius": 3,
+        "legend": "top",
+        "negative-ramp": [
+          "oklch(0.25 0.035 52)",
+          "oklch(0.50 0.123 53)",
+          "oklch(0.80 0.10 45)"
+        ],
+        "palette": "sleek",
+        "ramp": [
+          "oklch(0.25 0.035 262)",
+          "oklch(0.50 0.17 263)",
+          "oklch(0.80 0.10 255)"
+        ]
+      },
+      "components": {
+        "callout": {
+          "border-width": "1px"
+        },
+        "figure": {
+          "description": "above",
+          "frame": "none",
+          "title": "above"
+        },
+        "metric": {
+          "style": "rule"
+        },
+        "slides": {
+          "stage": "keynote"
+        },
+        "thumbnail": {
+          "rule": "none"
+        },
+        "title": {
+          "letter-spacing": "-0.02em"
+        }
+      },
+      "motion": {
+        "block-entrance": "fade-up",
+        "character": "gentle",
+        "distance": 14,
+        "duration": 560,
+        "easing": "out",
+        "stagger": 40
+      },
+      "settings": {
+        "colors": {
+          "background": "oklch(0.2067 0.0541 264.83)",
+          "brand": "oklch(0.8102 0.1435 79.25)",
+          "secondary": "oklch(0.7864 0.1203 240.73)"
+        },
+        "steps": {
+          "corners": 1,
+          "spacing": 3
+        }
+      },
+      "tokens": {
+        "accent": "oklch(0.5464 0.2508 263.51)",
+        "accent-soft": "oklch(0.5464 0.2508 263.51 / 0.149)",
+        "bg": "oklch(0.16 0.015 260)",
+        "bg-chart": "oklch(0.16 0.015 260)",
+        "bg-elev": "oklch(0.205 0.018 260)",
+        "block-gap": "3rem",
+        "block-gap-phone": "2rem",
+        "brand": "oklch(0.70 0.16 264)",
+        "chart-ink": "oklch(1 0 0)",
+        "density": 1,
+        "down": "oklch(0.68 0.17 25)",
+        "font-display": "Space Grotesk, Inter, sans-serif",
+        "font-mono": "Geist Mono, JetBrains Mono, ui-monospace, monospace",
+        "font-text": "Geist, Inter, system-ui, sans-serif",
+        "font-ui": "Geist, Inter, system-ui, sans-serif",
+        "hold": "oklch(0.78 0.14 70)",
+        "ink": "oklch(0.95 0.005 260)",
+        "ink-faint": "oklch(0.535 0.014 260)",
+        "ink-soft": "oklch(0.72 0.012 260)",
+        "line-base": "1.65",
+        "link": "oklch(0.70 0.16 264)",
+        "measure": "42rem",
+        "print-as": "air",
+        "radius-m": "12px",
+        "radius-s": "12px",
+        "rule": "oklch(0.30 0.016 260)",
+        "rule-soft": "oklch(0.29 0.016 260)",
+        "scheme": "dark",
+        "shadow-float": "none",
+        "size-base": "18px",
+        "size-base-phone": "17px",
+        "size-display": "50px",
+        "size-display-phone": "38px",
+        "size-h1": "40px",
+        "size-h1-phone": "33px",
+        "size-h2": "32px",
+        "size-h2-phone": "28px",
+        "size-h3": "22px",
+        "size-h3-phone": "21px",
+        "size-small": "15px",
+        "size-small-phone": "14px",
+        "up": "oklch(0.70 0.15 150)"
+      }
+    }
+  },
+  "scientific": {
+    "screen": {
+      "chart": {
+        "bar-radius": 3,
+        "legend": "top",
+        "negative-ramp": [
+          "oklch(0.95 0.015 25)",
+          "oklch(0.70 0.13 30)",
+          "oklch(0.44 0.095 30)"
+        ],
+        "palette": "scientific",
+        "ramp": [
+          "oklch(0.95 0.015 235)",
+          "oklch(0.73 0.07 237)",
+          "oklch(0.44 0.095 240)"
+        ]
+      },
+      "components": {
+        "callout": {
+          "border-width": "2px"
+        },
+        "deck": {
+          "style": "italic"
+        },
+        "figure": {
+          "description": "below",
+          "frame": "none",
+          "title": "above"
+        },
+        "metric": {
+          "style": "bracket"
+        },
+        "slides": {
+          "stage": "paper"
+        },
+        "thumbnail": {
+          "rule": "hairline"
+        }
+      },
+      "motion": {
+        "block-entrance": "fade",
+        "character": "restrained",
+        "distance": 0,
+        "duration": 240,
+        "easing": "standard",
+        "stagger": 16
+      },
+      "tokens": {
+        "accent": "oklch(0.5196 0.1248 247.06)",
+        "accent-soft": "oklch(0.5196 0.1248 247.06 / 0.094)",
+        "bg": "oklch(0.99 0.004 70)",
+        "bg-chart": "oklch(0.99 0.004 70)",
+        "bg-elev": "oklch(0.975 0.005 70)",
+        "block-gap": "4rem",
+        "block-gap-phone": "2.5rem",
+        "brand": "oklch(0.5196 0.1248 247.06)",
+        "chart-ink": "oklch(0 0 0)",
+        "density": 1,
+        "down": "oklch(0.50 0.16 25)",
+        "font-display": "\"RichView Serif\", Georgia, serif",
+        "font-mono": "RichView Code, ui-monospace, monospace",
+        "font-text": "\"RichView Serif\", Georgia, serif",
+        "font-ui": "\"RichView Sans\", system-ui, sans-serif",
+        "hold": "oklch(0.55 0.13 70)",
+        "ink": "oklch(0.18 0.006 70)",
+        "ink-faint": "oklch(0.62 0.008 70)",
+        "ink-soft": "oklch(0.42 0.008 70)",
+        "line-base": "1.65",
+        "link": "oklch(0.5196 0.1248 247.06)",
+        "measure": "42rem",
+        "print-measure": "78ch",
+        "radius-m": "2px",
+        "radius-s": "2px",
+        "rule": "oklch(0.88 0.006 70)",
+        "rule-soft": "oklch(0.93 0.005 70)",
+        "scheme": "light",
+        "shadow-float": "0 2px 8px oklch(0 0 0 / 0.12)",
+        "size-base": "16.5px",
+        "size-base-phone": "16.5px",
+        "size-display": "44px",
+        "size-display-phone": "36px",
+        "size-h1": "36px",
+        "size-h1-phone": "32px",
+        "size-h2": "28px",
+        "size-h2-phone": "28px",
+        "size-h3": "20px",
+        "size-h3-phone": "20px",
+        "size-small": "13.75px",
+        "size-small-phone": "13.75px",
+        "up": "oklch(0.45 0.12 150)"
+      }
+    }
+  },
+  "signal": {
+    "screen": {
+      "chart": {
+        "bar-radius": 0,
+        "legend": "bottom",
+        "negative-ramp": [
+          "oklch(0.94 0.012 45)",
+          "oklch(0.67 0.08 46)",
+          "oklch(0.37 0.098 48)"
+        ],
+        "palette": "brutalist",
+        "ramp": [
+          "oklch(0.94 0.012 255)",
+          "oklch(0.67 0.08 256)",
+          "oklch(0.37 0.115 258)"
+        ]
+      },
+      "components": {
+        "callout": {
+          "border-width": "2px"
+        },
+        "deck": {
+          "style": "italic"
+        },
+        "figure": {
+          "description": "above",
+          "frame": "none",
+          "title": "above"
+        },
+        "header": {
+          "border-bottom": "4px",
+          "border-top": "4px"
+        },
+        "heading": {
+          "letter-spacing": "0.02em",
+          "transform": "uppercase",
+          "weight": "800"
+        },
+        "metric": {
+          "style": "knockout"
+        },
+        "slides": {
+          "stage": "poster"
+        },
+        "table-head": {
+          "weight": "normal"
+        },
+        "thumbnail": {
+          "rule": "ink-bars"
+        },
+        "title": {
+          "letter-spacing": "0.02em",
+          "transform": "uppercase",
+          "weight": "800"
+        }
+      },
+      "motion": {
+        "block-entrance": "none",
+        "character": "crisp",
+        "distance": 0,
+        "duration": 160,
+        "easing": "snap",
+        "stagger": 0
+      },
+      "settings": {
+        "colors": {
+          "background": "oklch(0.9467 0.0127 86.83)",
+          "brand": "oklch(0.6098 0.2112 31.92)",
+          "secondary": "oklch(0.3975 0.1460 263.97)"
+        },
+        "steps": {
+          "corners": 0,
+          "lines": 4,
+          "motion": 1,
+          "text-size": 3
+        }
+      },
+      "tokens": {
+        "accent": "oklch(0.4128 0.1233 255.65)",
+        "accent-soft": "oklch(0.4128 0.1233 255.65 / 0.122)",
+        "bg": "oklch(0.985 0.004 70)",
+        "bg-chart": "oklch(0.985 0.004 70)",
+        "bg-elev": "oklch(0.97 0.005 70)",
+        "block-gap": "4rem",
+        "block-gap-phone": "2.5rem",
+        "brand": "oklch(0.4128 0.1233 255.65)",
+        "chart-ink": "oklch(0 0 0)",
+        "density": 1,
+        "down": "oklch(0.50 0.16 25)",
+        "font-display": "Big Shoulders, Arial Narrow, sans-serif",
+        "font-mono": "Space Mono, ui-monospace, monospace",
+        "font-text": "Newsreader, Georgia, Palatino Linotype, serif",
+        "font-ui": "Space Mono, ui-monospace, monospace",
+        "hold": "oklch(0.55 0.13 70)",
+        "ink": "oklch(0.16 0.005 70)",
+        "ink-faint": "oklch(0.62 0.008 70)",
+        "ink-soft": "oklch(0.40 0.006 70)",
+        "line-base": "1.65",
+        "link": "oklch(0.4128 0.1233 255.65)",
+        "measure": "42rem",
+        "radius-m": "0px",
+        "radius-s": "0px",
+        "rule": "oklch(0.16 0.005 70)",
+        "rule-soft": "oklch(0.88 0.004 70)",
+        "scheme": "light",
+        "shadow-float": "none",
+        "size-base": "17px",
+        "size-base-phone": "17px",
+        "size-display": "52px",
+        "size-display-phone": "34px",
+        "size-h1": "34px",
+        "size-h1-phone": "30px",
+        "size-h2": "28px",
+        "size-h2-phone": "26px",
+        "size-h3": "21px",
+        "size-h3-phone": "21px",
+        "size-small": "14px",
+        "size-small-phone": "14px",
+        "up": "oklch(0.45 0.12 150)"
+      }
+    }
+  },
+  "sleek": {
+    "print": {
+      "chart": {
+        "bar-radius": 3,
+        "legend": "bottom",
+        "negative-ramp": [
+          "oklch(0.965 0.015 52)",
+          "oklch(0.72 0.12 52)",
+          "oklch(0.46 0.112 54)"
+        ],
+        "palette": "air",
+        "ramp": [
+          "oklch(0.965 0.015 262)",
+          "oklch(0.72 0.12 262)",
+          "oklch(0.46 0.21 264)"
+        ]
+      },
+      "components": {
+        "callout": {
+          "border-width": "1px"
+        },
+        "figure": {
+          "description": "above",
+          "frame": "none",
+          "title": "above"
+        },
+        "metric": {
+          "style": "rule"
+        },
+        "slides": {
+          "stage": "gallery"
+        },
+        "thumbnail": {
+          "rule": "none"
+        },
+        "title": {
+          "letter-spacing": "-0.035em"
+        }
+      },
+      "motion": {
+        "block-entrance": "fade-up",
+        "character": "gentle",
+        "distance": 10,
+        "duration": 640,
+        "easing": "soft",
+        "stagger": 50
+      },
+      "tokens": {
+        "accent": "oklch(0.48 0.22 264)",
+        "accent-soft": "oklch(0.48 0.22 264 / 0.12)",
+        "bg": "oklch(1 0 0)",
+        "bg-chart": "oklch(1 0 0)",
+        "bg-elev": "oklch(0.9769 0.0109 274.9)",
+        "block-gap": "5rem",
+        "block-gap-phone": "3rem",
+        "brand": "oklch(0.48 0.22 264)",
+        "chart-ink": "oklch(0 0 0)",
+        "density": 1.25,
+        "down": "oklch(0.55 0.19 27)",
+        "font-display": "Space Grotesk, Inter, sans-serif",
+        "font-mono": "Geist Mono, JetBrains Mono, ui-monospace, monospace",
+        "font-text": "Geist, Inter, system-ui, sans-serif",
+        "font-ui": "Geist, Inter, system-ui, sans-serif",
+        "hold": "oklch(0.55 0.12 70)",
+        "ink": "oklch(0 0 0)",
+        "ink-faint": "oklch(0.5456 0.0327 268.08)",
+        "ink-soft": "oklch(0.3313 0.0195 260.65)",
+        "line-base": "1.65",
+        "link": "oklch(0.48 0.22 264)",
+        "measure": "42rem",
+        "radius-m": "12px",
+        "radius-s": "12px",
+        "rule": "oklch(0.8635 0.0277 267.5)",
+        "rule-soft": "oklch(0.9399 0.0141 268.49)",
+        "scheme": "light",
+        "shadow-float": "0 2px 8px oklch(0 0 0 / 0.12)",
+        "size-base": "18px",
+        "size-base-phone": "17px",
+        "size-display": "50px",
+        "size-display-phone": "38px",
+        "size-h1": "40px",
+        "size-h1-phone": "33px",
+        "size-h2": "32px",
+        "size-h2-phone": "28px",
+        "size-h3": "22px",
+        "size-h3-phone": "21px",
+        "size-small": "15px",
+        "size-small-phone": "14px",
+        "up": "oklch(0.52 0.13 150)"
+      }
+    },
+    "screen": {
+      "chart": {
+        "bar-radius": 3,
+        "legend": "top",
+        "negative-ramp": [
+          "oklch(0.25 0.035 52)",
+          "oklch(0.50 0.123 53)",
+          "oklch(0.80 0.10 45)"
+        ],
+        "palette": "sleek",
+        "ramp": [
+          "oklch(0.25 0.035 262)",
+          "oklch(0.50 0.17 263)",
+          "oklch(0.80 0.10 255)"
+        ]
+      },
+      "components": {
+        "callout": {
+          "border-width": "1px"
+        },
+        "figure": {
+          "description": "above",
+          "frame": "none",
+          "title": "above"
+        },
+        "metric": {
+          "style": "rule"
+        },
+        "slides": {
+          "stage": "keynote"
+        },
+        "thumbnail": {
+          "rule": "none"
+        },
+        "title": {
+          "letter-spacing": "-0.02em"
+        }
+      },
+      "motion": {
+        "block-entrance": "fade-up",
+        "character": "gentle",
+        "distance": 14,
+        "duration": 560,
+        "easing": "out",
+        "stagger": 40
+      },
+      "tokens": {
+        "accent": "oklch(0.5464 0.2508 263.51)",
+        "accent-soft": "oklch(0.5464 0.2508 263.51 / 0.149)",
+        "bg": "oklch(0.16 0.015 260)",
+        "bg-chart": "oklch(0.16 0.015 260)",
+        "bg-elev": "oklch(0.205 0.018 260)",
+        "block-gap": "3rem",
+        "block-gap-phone": "2rem",
+        "brand": "oklch(0.70 0.16 264)",
+        "chart-ink": "oklch(1 0 0)",
+        "density": 1,
+        "down": "oklch(0.68 0.17 25)",
+        "font-display": "Space Grotesk, Inter, sans-serif",
+        "font-mono": "Geist Mono, JetBrains Mono, ui-monospace, monospace",
+        "font-text": "Geist, Inter, system-ui, sans-serif",
+        "font-ui": "Geist, Inter, system-ui, sans-serif",
+        "hold": "oklch(0.78 0.14 70)",
+        "ink": "oklch(0.95 0.005 260)",
+        "ink-faint": "oklch(0.535 0.014 260)",
+        "ink-soft": "oklch(0.72 0.012 260)",
+        "line-base": "1.65",
+        "link": "oklch(0.70 0.16 264)",
+        "measure": "42rem",
+        "print-as": "air",
+        "radius-m": "12px",
+        "radius-s": "12px",
+        "rule": "oklch(0.30 0.016 260)",
+        "rule-soft": "oklch(0.29 0.016 260)",
+        "scheme": "dark",
+        "shadow-float": "none",
+        "size-base": "18px",
+        "size-base-phone": "17px",
+        "size-display": "50px",
+        "size-display-phone": "38px",
+        "size-h1": "40px",
+        "size-h1-phone": "33px",
+        "size-h2": "32px",
+        "size-h2-phone": "28px",
+        "size-h3": "22px",
+        "size-h3-phone": "21px",
+        "size-small": "15px",
+        "size-small-phone": "14px",
+        "up": "oklch(0.70 0.15 150)"
+      }
+    }
+  }
+}

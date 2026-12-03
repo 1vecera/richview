@@ -745,7 +745,7 @@ export function reportList(cwd: string, only?: string, base = "examples") {
  * figure is read.
  */
 export function chartProbe({ valueRoles, only }: { valueRoles: string[]; only?: number }) {
-	const models = window.__richview ? window.__richview.charts() : [];
+	const models = window.__richview ? window.__richview.charts(true) : [];
 	const figures = [...document.querySelectorAll("figure[data-rv-chart]")];
 	if (models.length !== figures.length) throw new Error(`Chart model count ${models.length} does not match figure count ${figures.length}`);
 	return figures.flatMap((figure, i) => {
@@ -758,6 +758,10 @@ export function chartProbe({ valueRoles, only }: { valueRoles: string[]; only?: 
 		} catch {
 			// A chart whose payload does not parse is judged on its Table alone.
 		}
+		const data = models[i]?.data;
+		if (!data) throw new Error("chart inspection omitted payload data");
+		payload.rows = data.rows;
+		payload.shown = data.shown;
 		// The id of each observation as `Geometry::mark_ids` makes it: `row:<n>`, else `<panel>/<series>/<ordinal>`.
 		const marks = (geometry?.panels ?? []).map((panel, p) => {
 			const counts = new Map<Slot, number>();

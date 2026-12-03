@@ -174,7 +174,8 @@ export const oneChartReport = ({ index, type, block }: ChartBlock) => `---\ntitl
 
 /**
  * The registry's definition of one chart type: the text of its `ChartType { name: "<type>" ... }` entry up to
- * the next entry. This is the build's identity of the type (fields, defaults and checks it accepts), so a
+ * the next entry, or through its own closing brace if it is last. This is the build's identity of the
+ * type (fields, defaults and checks it accepts), so a
  * change to the type moves its charts' baselines and a change to another type does not. A registry that names
  * no such type gives the type's name alone.
  */
@@ -184,7 +185,14 @@ export function typeIdentity(registryText: string|undefined, type: string) {
 	if (start < 0) return type;
 	const rest = text.slice(start + 1);
 	const next = rest.search(/ChartType\s*\{\s*name:/);
-	return text.slice(start, next < 0 ? undefined : start + 1 + next);
+	if (next >= 0) return text.slice(start, start + 1 + next);
+	// Match braces outside the quoted registry fields, stopping at this entry's own boundary.
+	let depth = 0;
+	for (const token of text.slice(start).matchAll(/"(?:\\.|[^"\\])*"|[{}]/g)) {
+		if (token[0] === "{") depth++;
+		if (token[0] === "}" && --depth === 0) return text.slice(start, start + token.index + 1);
+	}
+	return type;
 }
 
 /**

@@ -128,7 +128,12 @@ fn the_readout_names_the_dates_and_marks_the_duration_as_derived() {
     );
     assert_eq!(line(research, "Phase"), Some("Plan"));
     assert_eq!(line(o[7], "Duration"), None);
-    assert!(g.note.as_deref().unwrap_or_default().contains("duration"));
+    assert!(
+        g.note
+            .as_deref()
+            .unwrap_or_default()
+            .contains("is computed from the start and the end")
+    );
 }
 
 #[test]

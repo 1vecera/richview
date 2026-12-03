@@ -5,11 +5,11 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, parse, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { seeEverything } from "../lib/captures.mts";
-import { TEMP_ROOT, cleanCheckoutTmp, failedRunsKept, runActive, runTemp, runsToPrune, sweepRunTemps, tmpSnapshot, trimFailedRun } from "../lib/cleanup.mts";
+import { TEMP_ROOT, cleanCheckoutTmp, failedRunsKept, runActive, runTemp, runsToPrune, sweepRunTemps, tempRoot, tmpSnapshot, trimFailedRun } from "../lib/cleanup.mts";
 import { arch, deletedTests, entrypoints, newPrivateOnly, productJsProblems, retiredTests, scanText, thresholdChanges, weakening } from "../lib/checks.mts";
 import { globToRegExp } from "../lib/glob.mts";
 import { parsePrBody, validatePrFields, waitForMergeable } from "../lib/pr.mts";
@@ -453,6 +453,8 @@ test("ARC-03 sees the landing bootstrap and still rejects other product scripts"
 	assert.deepEqual(productJsProblems(repo, [bootstrap]), []);
 	assert.match(productJsProblems(repo, ["assets/landing/unapproved.js"])[0], /outside ARC-03's allowlist/);
 	assert.match(productJsProblems(repo, ["assets/landing/unapproved.ts"])[0], /outside ARC-03's allowlist/);
+	assert.match(productJsProblems(repo, ["packages/charts-js/src/unapproved.tsx"])[0], /handwritten TypeScript outside ARC-03's allowlist/);
+	assert.match(productJsProblems(repo, ["bindings/python/src/richview_charts/unapproved.mjs"])[0], /handwritten JavaScript outside ARC-03's allowlist/);
 	const dir = mkdtempSync(join(tmpdir(), "rv-arch-header-"));
 	try {
 		mkdirSync(dirname(join(dir, bootstrap)), { recursive: true });
@@ -762,9 +764,35 @@ test("a run removes what it added under tmp/, keeps caches, and an owned checkou
 	}
 });
 
+test("the configured gate temp root is absolute and leaves room for Chromium sockets", () => {
+	const choose = (value: string) => tempRoot({ env: { RV_GATE_TEMP_ROOT: value }, platform: "darwin", systemTemp: "/system-temp" });
+	assert.equal(tempRoot({ env: {}, platform: "darwin", systemTemp: "/system-temp" }), "/tmp");
+	assert.equal(tempRoot({ env: {}, platform: "linux", systemTemp: "/system-temp" }), "/system-temp");
+	assert.equal(choose("/Volumes/Kingston/richview/rvg"), resolve("/Volumes/Kingston/richview/rvg"));
+	assert.throws(() => choose(""), /absolute path/);
+	assert.throws(() => choose("relative"), /absolute path/);
+	const pathRoot = parse(resolve("/")).root;
+	const suffix = Buffer.byteLength(join(pathRoot, "rvg-XXXXXX", ".org.chromium.Chromium.XXXXXX", "SingletonSocket"));
+	const longest = join(pathRoot, "x".repeat(102 - suffix));
+	assert.equal(choose(longest), longest);
+	assert.throws(() => choose(longest + "x"), /103-byte socket/);
+	assert.throws(() => choose(longest.slice(0, -1) + "é"), /103-byte socket/);
+	const parent = mkdtempSync(join(process.platform === "win32" ? tmpdir() : "/tmp", "rv-root-test-")), root = join(parent, "new");
+	try {
+		const module = new URL("../lib/cleanup.mts", import.meta.url).href;
+		const output = execFileSync(process.execPath, ["--input-type=module", "-e", `import {TEMP_ROOT, runTemp} from ${JSON.stringify(module)}; console.log(JSON.stringify({root:TEMP_ROOT, run:runTemp()}));`], {
+			env: { ...process.env, RV_GATE_TEMP_ROOT: root }, encoding: "utf8",
+		});
+		const selected = JSON.parse(output) as {root: string; run: string};
+		assert.equal(selected.root, root);
+		assert.equal(dirname(selected.run), root);
+		assert.ok(existsSync(selected.run));
+	} finally { rmSync(parent, { recursive: true, force: true }); }
+});
+
 test("run temp folders are unique, leave room for a browser's socket path and are swept after a day", () => {
 	// Chromium puts its singleton socket two levels below TMPDIR; macOS caps the path at 103 bytes.
-	assert.ok(`${TEMP_ROOT}/rvg-XXXXXX/.org.chromium.Chromium.XXXXXX/SingletonSocket`.length < 100, TEMP_ROOT);
+	assert.ok(Buffer.byteLength(join(TEMP_ROOT, "rvg-XXXXXX", ".org.chromium.Chromium.XXXXXX", "SingletonSocket")) <= 103, TEMP_ROOT);
 	const root = mkdtempSync(join(tmpdir(), "rv-gate-root-"));
 	try {
 		const [stale, fresh] = [runTemp(root), runTemp(root)];

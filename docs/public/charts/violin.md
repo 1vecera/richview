@@ -8,22 +8,49 @@ Use a violin chart when averages hide how the values spread: the width of each s
 
 ```chart
 type: violin
-title: Premium scores spread wider
+title: Both classes average 68, but class B is split in two
+subtitle: Final exam scores of 36 students
 data:
   inline:
-    - { plan: Standard, score: 41 }
-    - { plan: Standard, score: 50 }
-    - { plan: Standard, score: 53 }
-    - { plan: Standard, score: 58 }
-    - { plan: Standard, score: 63 }
-    - { plan: Premium, score: 49 }
-    - { plan: Premium, score: 68 }
-    - { plan: Premium, score: 77 }
-    - { plan: Premium, score: 90 }
-    - { plan: Premium, score: 94 }
-encoding: { x: plan, y: score }
+    - { class: Class A, score: 52 }
+    - { class: Class A, score: 55 }
+    - { class: Class A, score: 58 }
+    - { class: Class A, score: 60 }
+    - { class: Class A, score: 62 }
+    - { class: Class A, score: 64 }
+    - { class: Class A, score: 65 }
+    - { class: Class A, score: 67 }
+    - { class: Class A, score: 68 }
+    - { class: Class A, score: 68 }
+    - { class: Class A, score: 69 }
+    - { class: Class A, score: 71 }
+    - { class: Class A, score: 72 }
+    - { class: Class A, score: 74 }
+    - { class: Class A, score: 76 }
+    - { class: Class A, score: 78 }
+    - { class: Class A, score: 81 }
+    - { class: Class A, score: 84 }
+    - { class: Class B, score: 55 }
+    - { class: Class B, score: 56 }
+    - { class: Class B, score: 57 }
+    - { class: Class B, score: 57 }
+    - { class: Class B, score: 58 }
+    - { class: Class B, score: 58 }
+    - { class: Class B, score: 59 }
+    - { class: Class B, score: 60 }
+    - { class: Class B, score: 62 }
+    - { class: Class B, score: 75 }
+    - { class: Class B, score: 76 }
+    - { class: Class B, score: 77 }
+    - { class: Class B, score: 78 }
+    - { class: Class B, score: 78 }
+    - { class: Class B, score: 79 }
+    - { class: Class B, score: 79 }
+    - { class: Class B, score: 80 }
+    - { class: Class B, score: 80 }
+encoding: { x: class, y: score }
 axes:
-  y: { label: Satisfaction score }
+  y: { label: Exam score }
 ```
 
 ## Source
@@ -31,22 +58,49 @@ axes:
 ````rmd
 ```chart
 type: violin
-title: Premium scores spread wider
+title: Both classes average 68, but class B is split in two
+subtitle: Final exam scores of 36 students
 data:
   inline:
-    - { plan: Standard, score: 41 }
-    - { plan: Standard, score: 50 }
-    - { plan: Standard, score: 53 }
-    - { plan: Standard, score: 58 }
-    - { plan: Standard, score: 63 }
-    - { plan: Premium, score: 49 }
-    - { plan: Premium, score: 68 }
-    - { plan: Premium, score: 77 }
-    - { plan: Premium, score: 90 }
-    - { plan: Premium, score: 94 }
-encoding: { x: plan, y: score }
+    - { class: Class A, score: 52 }
+    - { class: Class A, score: 55 }
+    - { class: Class A, score: 58 }
+    - { class: Class A, score: 60 }
+    - { class: Class A, score: 62 }
+    - { class: Class A, score: 64 }
+    - { class: Class A, score: 65 }
+    - { class: Class A, score: 67 }
+    - { class: Class A, score: 68 }
+    - { class: Class A, score: 68 }
+    - { class: Class A, score: 69 }
+    - { class: Class A, score: 71 }
+    - { class: Class A, score: 72 }
+    - { class: Class A, score: 74 }
+    - { class: Class A, score: 76 }
+    - { class: Class A, score: 78 }
+    - { class: Class A, score: 81 }
+    - { class: Class A, score: 84 }
+    - { class: Class B, score: 55 }
+    - { class: Class B, score: 56 }
+    - { class: Class B, score: 57 }
+    - { class: Class B, score: 57 }
+    - { class: Class B, score: 58 }
+    - { class: Class B, score: 58 }
+    - { class: Class B, score: 59 }
+    - { class: Class B, score: 60 }
+    - { class: Class B, score: 62 }
+    - { class: Class B, score: 75 }
+    - { class: Class B, score: 76 }
+    - { class: Class B, score: 77 }
+    - { class: Class B, score: 78 }
+    - { class: Class B, score: 78 }
+    - { class: Class B, score: 79 }
+    - { class: Class B, score: 79 }
+    - { class: Class B, score: 80 }
+    - { class: Class B, score: 80 }
+encoding: { x: class, y: score }
 axes:
-  y: { label: Satisfaction score }
+  y: { label: Exam score }
 ```
 ````
 

@@ -173,6 +173,9 @@ async fn request_link_inner(
     let Some(email) = crate::email::normalize(email) else {
         return Ok(());
     };
+    if access.deletion_pending_for_email(&email) {
+        return Ok(());
+    }
     if manual(state) {
         let checked_email = email.clone();
         let checked = tokio::task::spawn_blocking(move || {

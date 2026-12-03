@@ -878,6 +878,11 @@
         "host:scripts/verify-native.ts"
       ]
     },
+    "FEA-SF-52": {
+      "checks": [
+        "hosted-editor"
+      ]
+    },
     "FEA-SF-62": {
       "checks": [
         "host:scripts/verify-native.ts",
@@ -3681,20 +3686,39 @@
       ],
       "partial": "Prelaunch behavior is tested through shipping execution/process boundaries, phase-bound immutable receipts, two-failure and launch controls, the dated fresh-agent quota exception with expiry and historical audit controls, visible deterministic rotation, promotion guards, queue-free work timing, and the value ledger. The production rotation list requires lead approval and measured eligibility; no unmeasured historical queue span qualifies a step. A complete integrated full under the latched policy and the ten-minute wall-clock target remain unrun until normal release evidence exists."
     },
+    "FEA-SF-20": {
+      "checks": [
+        "rust-tests:crates/richview-app/src/access.rs::first_admin_link_expires_on_restart_and_at_first_success",
+        "rust-tests:crates/richview-app/src/server/enrollment_tests.rs::console_invitation_and_sign_in_links_each_work_once_for_their_person",
+        "rust-tests:crates/richview-app/src/server/oidc/tests.rs::local_account_connects_and_signs_in_through_the_configured_issuer",
+        "rust-tests:richview-app tests/single_cowork.rs",
+        "rust-tests:crates/richview-app/src/storage.rs::only_bundled_fonts_in_the_stylesheet_become_public_assets"
+      ]
+    },
     "FEA-SF-19": {
       "checks": [
         "rust-tests:richview-app tests/hosted_teams.rs",
-        "rust-tests:richview-app tests/hosted_route_matrix.rs"
+        "rust-tests:richview-app tests/hosted_route_matrix.rs",
+        "hosted-deletion"
       ]
     },
     "OPN-54": {
       "checks": [
-        "rust-tests:richview-app tests/hosted_teams.rs"
+        "rust-tests:richview-app tests/hosted_teams.rs",
+        "hosted-deletion"
       ]
     },
     "INT-36": {
       "checks": [
         "rust-tests:richview-app tests/hosted_teams.rs"
+      ]
+    },
+    "INT-26": {
+      "checks": [
+        "rust-tests:richview-app tests/hosted_teams.rs",
+        "rust-tests:richview-app tests/single_cowork.rs",
+        "hosted-editor",
+        "cowork-single"
       ]
     },
     "FEA-SF-18": {

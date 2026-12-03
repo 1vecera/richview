@@ -47,8 +47,16 @@ const DEPLOYED_CHECKS = [
 /** Fetch only an explicitly owned HTTP loopback origin; redirects are inspected before following. */
 export function localFetch(url: string|URL, { origins, ...options }: FetchOptions) {
 	const target = new URL(url);
-	assert.ok(target.protocol === "http:" && target.hostname === "127.0.0.1" && !target.username && !target.password, `Non-loopback URL refused: ${target.origin}`);
+	assert.ok(target.protocol === "http:" && ["127.0.0.1", "localhost"].includes(target.hostname) && !target.username && !target.password, `Non-loopback URL refused: ${target.origin}`);
 	assert.ok(origins.has(target.origin), `Unowned loopback origin refused: ${target.origin}`);
+	// Keep the report origin distinct in the Host header, but never rely on system DNS
+	// to keep fixture credentials on loopback. The native server listens on IPv4.
+	if (target.hostname === "localhost") {
+		const destination = new URL(target), headers = new Headers(options.headers);
+		destination.hostname = "127.0.0.1";
+		headers.set("host", target.host);
+		return fetch(destination, { ...options, headers, redirect: "manual" });
+	}
 	return fetch(target, { ...options, redirect: "manual" });
 }
 
@@ -136,7 +144,7 @@ export async function nativeServer({ bin, cwd, work, token, signal, evidence }: 
 			for (const stream of [child.stdout, child.stderr]) stream.on("data", chunk => {
 				log = (log + chunk).slice(-65536);
 				const app = /RichView at (http:\/\/127\.0\.0\.1:\d+)/.exec(log)?.[1];
-				const report = /Reports at (http:\/\/127\.0\.0\.1:\d+)/.exec(log)?.[1];
+				const report = /Reports at (http:\/\/(?:127\.0\.0\.1|localhost):\d+)(?=\s)/.exec(log)?.[1];
 				if (app && report) accept({ app, report });
 			});
 		});

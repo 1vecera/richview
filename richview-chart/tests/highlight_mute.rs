@@ -1,11 +1,14 @@
 //! `highlight.mute` (TYP-78): the marks `include` matches keep their colour, names and values;
 //! the rest take the style's quiet ink, lose the names and values the chart adds by itself, and
-//! paint first. On by default for line, area, bar and lollipop charts, off for a scatter.
+//! paint first. On by default for line, area, bar and lollipop charts, off for a scatter. The
+//! marks `include` matches also take the outline every highlight takes, at rest, muted or not
+//! (FEA-CH-53).
 use super::common;
 
 use common::*;
 use richview_chart::color;
-use richview_chart::geometry::{Face, Geometry, Item, Rgba, Role, Text};
+use richview_chart::geometry::{Face, Geometry, Item, Rect, Rgba, Role, Text};
+use richview_chart::interaction::outline as rule;
 use richview_chart::layout::ChartTheme;
 use serde_json::{Value, json};
 
@@ -33,6 +36,35 @@ fn labels(g: &Geometry) -> Vec<&Text> {
             _ => None,
         })
         .collect()
+}
+
+/// The rects the outline draws round marks: unfilled annotations stroked with the paper line's or
+/// the ink line's width, as the rectangle, the width and the share of the colour the stroke keeps.
+fn outline_rects(g: &Geometry) -> Vec<(Rect, f64, f64)> {
+    g.panels
+        .iter()
+        .flat_map(|p| &p.items)
+        .filter_map(|i| match i {
+            Item::Rect {
+                rect,
+                stroke: Some(s),
+                role: Role::Annotation,
+                ..
+            } if s.width == rule::PAPER_WIDTH || s.width == rule::INK_WIDTH => Some((*rect, s.width, s.color.alpha())),
+            _ => None,
+        })
+        .collect()
+}
+
+/// How many lines the outline draws at `width`: the casing of a line is its own width plus an extra.
+fn annotation_lines(g: &Geometry, width: f64) -> usize {
+    g.panels
+        .iter()
+        .flat_map(|p| &p.items)
+        .filter(
+            |i| matches!(i, Item::Line { stroke, role: Role::Annotation, .. } if (stroke.width - width).abs() < 1e-9),
+        )
+        .count()
 }
 
 fn three_lines() -> Vec<Value> {
@@ -93,6 +125,121 @@ fn a_line_chart_mutes_the_series_the_highlight_leaves_out() {
         );
     }
     contract(&spec, &rows);
+}
+
+#[test]
+fn a_highlighted_bar_takes_the_outline_at_rest_muted_or_not() {
+    let rows: Vec<Value> = [("Alpha", 12.0), ("Beta", 30.0), ("Gamma", 21.0), ("Delta", 8.0)]
+        .iter()
+        .map(|(x, v)| json!({"team": x, "v": v}))
+        .collect();
+    let plain = json!({"type":"bar","title":"Tickets closed","encoding":{"x":"team","y":"v"}});
+    for mute in [json!(null), json!(false)] {
+        let mut spec = plain.clone();
+        spec["highlight"] = json!({"by":"team","include":["Gamma"]});
+        if !mute.is_null() {
+            spec["highlight"]["mute"] = mute.clone();
+        }
+        for width in [390.0, 1100.0] {
+            let g = draw_at(&spec, &rows, width);
+            assert!(
+                outline_rects(&draw_at(&plain, &rows, width)).is_empty(),
+                "{width}: a chart with no highlight takes none"
+            );
+            let obs = observations(&g);
+            let gamma = g.panels[0]
+                .items
+                .iter()
+                .find_map(|i| match i {
+                    Item::Rect {
+                        rect,
+                        role: Role::Mark,
+                        obs: Some(k),
+                        ..
+                    } if obs.get(*k).and_then(|o| o.row) == Some(2) => Some(*rect),
+                    _ => None,
+                })
+                .expect("Gamma's bar");
+            let drawn = outline_rects(&g);
+            assert_eq!(
+                drawn.len(),
+                2,
+                "{width} {mute}: a paper line and an ink line, on Gamma alone"
+            );
+            for (rect, _, _) in &drawn {
+                assert_eq!(*rect, gamma, "{width} {mute}: along Gamma's bar");
+            }
+            let (_, paper_width, paper_alpha) =
+                drawn.iter().find(|d| d.1 == rule::PAPER_WIDTH).expect("the paper line");
+            let (_, ink_width, ink_alpha) = drawn.iter().find(|d| d.1 == rule::INK_WIDTH).expect("the ink line");
+            assert_eq!((*paper_width, *ink_width), (rule::PAPER_WIDTH, rule::INK_WIDTH));
+            assert!(
+                (paper_alpha - 1.0).abs() < 1e-6,
+                "{width} {mute}: the paper line is whole, not {paper_alpha}"
+            );
+            // The ink line is one opaque colour that already holds its share of ink over the paper line under it.
+            assert!(
+                (ink_alpha - 1.0).abs() < 1e-6,
+                "{width} {mute}: the ink line is whole, not {ink_alpha}"
+            );
+            // The paper line is drawn first, so the ink line is never under it.
+            let order: Vec<f64> = g.panels[0]
+                .items
+                .iter()
+                .filter_map(|i| match i {
+                    Item::Rect {
+                        stroke: Some(s),
+                        role: Role::Annotation,
+                        ..
+                    } if s.width == rule::PAPER_WIDTH || s.width == rule::INK_WIDTH => Some(s.width),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(
+                order,
+                [rule::PAPER_WIDTH, rule::INK_WIDTH],
+                "{width} {mute}: paper line, then ink line"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_highlighted_line_takes_a_casing_at_rest_muted_or_not() {
+    let rows = three_lines();
+    let plain = json!({"type":"line","title":"Sales by region","encoding":{"x":"x","y":"v","color":"region"}});
+    for highlight in [
+        json!({"by":"region","include":["South"]}),
+        json!({"by":"region","include":["South"],"mute":false}),
+    ] {
+        let mut spec = plain.clone();
+        spec["highlight"] = highlight.clone();
+        let g = draw_at(&spec, &rows, 1100.0);
+        let south = g.series.iter().position(|s| s.key == "South").expect("South");
+        let (lines, width) = g.panels[0].items.iter().fold((0, 0.0), |(n, w), i| match i {
+            Item::Line {
+                stroke,
+                role: Role::Mark,
+                series: Some(s),
+                ..
+            } if *s == south => (n + 1, stroke.width),
+            _ => (n, w),
+        });
+        assert!(lines > 0, "South draws a line");
+        let casing = |g: &Geometry, extra: f64| annotation_lines(g, width + extra);
+        for extra in [rule::LINE_PAPER_EXTRA, rule::LINE_INK_EXTRA] {
+            assert_eq!(
+                casing(&g, extra),
+                lines,
+                "{highlight}: South's casing {extra} px wider, and no other series'"
+            );
+            assert_eq!(
+                casing(&draw_at(&plain, &rows, 1100.0), extra),
+                0,
+                "{highlight}: no highlight, no casing"
+            );
+        }
+    }
 }
 
 #[test]
@@ -264,6 +411,7 @@ fn a_highlight_that_matches_nothing_warns_and_mutes_nothing() {
         marks(&g).into_iter().filter_map(ink).all(|c| c != quiet()),
         "nothing muted"
     );
+    assert!(outline_rects(&g).is_empty(), "nothing outlined");
     assert_eq!(
         labels(&g).iter().filter(|t| t.face == Face::Figures).count(),
         2,

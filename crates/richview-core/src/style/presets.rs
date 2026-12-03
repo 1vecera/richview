@@ -3,8 +3,7 @@
 //! pass the same checks any author's file passes. Menus show the main five; the extended ones
 //! appear under "More presets" (STY-05).
 
-/// The extended presets, in the order "More presets" lists them.
-pub const EXTENDED_PRESETS: [&str; 5] = ["midnight", "ledger", "meadow", "signal", "chalk"];
+pub use richview_chart_spec::theme::{EXTENDED_PRESETS, preset_names};
 
 /// The style file an extended preset stands for.
 pub fn recipe(name: &str) -> Option<&'static str> {
@@ -16,15 +15,6 @@ pub fn recipe(name: &str) -> Option<&'static str> {
         "chalk" => include_str!("../../assets/presets/chalk.rstyle.yaml"),
         _ => return None,
     })
-}
-
-/// Every preset name: the five main presets, then the extended ones.
-pub fn preset_names() -> Vec<&'static str> {
-    super::builtin_style_names()
-        .iter()
-        .copied()
-        .chain(EXTENDED_PRESETS)
-        .collect()
 }
 
 /// Whether `name` names a preset, main or extended.

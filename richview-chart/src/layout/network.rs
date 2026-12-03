@@ -412,7 +412,7 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
                 let t = ctx.text_mid(&g.names[k], tx, cy, anchor, Face::Data, Role::Label, ctx.style.ink);
                 let rect = t.bounds;
                 let clear = rect.inside(&plot, 0.0)
-                    && taken.iter().all(|o| !o.overlaps(&rect, 0.0))
+                    && taken.iter().all(|o| !place::crowds(o, &rect))
                     && nodes.iter().all(|&j| j == k || !circles[j].overlaps(&rect, 0.0))
                     && link_ink
                         .iter()

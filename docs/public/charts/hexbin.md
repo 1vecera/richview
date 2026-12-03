@@ -4,11 +4,12 @@ description: Hexbin chart for showing where many observations of two numeric fie
 styles: [scientific]
 ---
 
-Each hexagon counts the observations that fall inside it and prints the count; the fuller the hexagon, the darker it is. Use a hexbin chart to show where many observations of two numbers pile up, when a scatter plot has too many points to read.
+Each hexagon counts the observations that fall inside it and prints the count; the fuller the hexagon, the stronger its colour. Use a hexbin chart to show where many observations of two numbers pile up, when a scatter plot has too many points to read.
 
 ```chart
 type: hexbin
 title: Longer rides cost more
+subtitle: Distance and fare of 81 taxi rides
 data:
   inline:
     - { distance: 23.7, fare: 16.8 }
@@ -104,6 +105,7 @@ axes:
 ```chart
 type: hexbin
 title: Longer rides cost more
+subtitle: Distance and fare of 81 taxi rides
 data:
   inline:
     - { distance: 23.7, fare: 16.8 }

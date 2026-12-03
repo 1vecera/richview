@@ -33,7 +33,14 @@ exceptions = [
 [advisories]
 unmaintained = "workspace"
 yanked = "deny"
-ignore = []
+ignore = [
+    # rsa's Marvin timing side channel (RUSTSEC-2023-0071) has no fixed release. It reaches
+    # RichView only through openidconnect for organisation sign-in, which uses RSA solely to
+    # verify identity-provider ID token signatures with public keys and authenticates to the
+    # provider with a client secret; no private-key decryption or signing happens, so the
+    # attack does not apply. Daniel accepted this on 3 Dec 2026; drop it when rsa ships a fix.
+    { id = "RUSTSEC-2023-0071", reason = "Marvin attack needs private-key operations; RichView only verifies OIDC ID token signatures" },
+]
 
 [bans]
 multiple-versions = "warn"

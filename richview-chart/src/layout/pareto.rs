@@ -409,6 +409,10 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
             });
         }
         marks.extend(points);
+        // The author's annotations (FEA-CH-32): `x` names a bar and `y` a value on the bars' axis,
+        // so the bar at which a title's share is reached can be marked.
+        let names: Vec<&str> = bars.iter().map(|bar| bar.name.as_str()).collect();
+        kit::category_annotations(ctx, &frame, &names, [x_field.as_str(), y_field.as_str()], &mut marks);
         panels.push(kit::panel(ctx, outer, frame, marks, observations, name));
     }
     let first = drawn
@@ -430,9 +434,10 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
         }
     }
     ctx.summary.push('.');
-    ctx.note.push(
-        "bars are sorted from the largest down; the line is the running share of the total, on the axis at the right"
-            .into(),
-    );
+    // Flat bars read their values along the bottom, so the share's axis runs along the top.
+    ctx.note.push(format!(
+        "bars are sorted from the largest down; the line is the running share of the total, on the axis at the {}",
+        if main.horizontal { "top" } else { "right" }
+    ));
     kit::finish(main, facets.len(), panels, None)
 }

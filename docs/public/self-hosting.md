@@ -1,56 +1,82 @@
 ---
-title: Run your own server
-description: Start a RichView server, sign in as its first admin, and publish a report to it.
+title: Run your own Cowork server
+description: Run Cowork for one organization with local accounts, optional single sign-on and a persistent report library.
 styles: [scientific]
 ---
 
-Start RichView Cowork on your computer and publish a report there. The server keeps the reports, their source and the people who use it in one folder. To give colleagues access, follow the same steps on a machine they can reach and put HTTPS in front.
+RichView Cowork gives your team a report library, a browser editor and links to individual report versions. The administrator creates accounts, assigns roles and reads the audit trail. Reports start private. An owner can share one with named colleagues, the organization or anyone with the link.
 
-## What you need
+## Try it locally
 
-You need [RichView](https://richview.ai/docs/install), Bash, a browser and a writable directory. This walkthrough uses two local addresses, `http://127.0.0.1:4832` for the app and `http://localhost:4833` for reports. The separate hostnames keep the app's sign-in cookie away from report pages.
+With [RichView installed](https://richview.ai/docs/install), run `richview server --data-dir ./cowork-data`. Open the one-time setup link printed in the server terminal, enter your organization’s name, your name and your email, and choose a password of at least 12 characters. Sign in and select **New report**. Edit the starter and save a version. Open **Sharing and versions** from its library menu to change who can read it. Restarting before setup gives you a fresh link. Once the administrator exists, restarting uses the saved accounts.
 
-## Start the server
+Open **People and roles** and select **Invite people**. Enter a colleague’s email, choose a role and select **Create invitation link**. Copy the link and send it privately to them. They have 24 hours to open it and choose their own name and password. Open invitations are listed under the people, where each one’s menu withdraws it or makes a new link that replaces the one you sent. With an operator-configured mail transport, you can also select **Email the invitation**.
 
-Run this from a directory where you want to keep your reports. Enter a password of at least 12 characters when asked.
+A reader can open shared reports. An author can also create reports. An administrator can manage accounts and report access. To share privately, have the colleague accept their invitation first, then enter their email on the report’s sharing page and give them viewer or editor access. Send them the report link.
 
-```sh
-IFS= read -r -s -p 'Initial admin password: ' RICHVIEW_ADMIN_PASSWORD
-printf '\n'
-RICHVIEW_ADMIN_PASSWORD="$RICHVIEW_ADMIN_PASSWORD" richview server \
-  --admin-email admin@example.test --data-dir ./richview-data --port 4832 \
-  --public-url http://127.0.0.1:4832 --report-origin http://localhost:4833
-```
+Each person’s menu changes their role, disables or removes them and revokes one of their CLI tokens. Nobody sets a password for someone else. For a colleague who can no longer sign in, select **Send a new sign-in link** and send them the link. They choose a new password within 24 hours, and their sessions and CLI tokens end when they save it. Until then nothing of theirs changes.
 
-Leave that terminal running. The first start creates `admin@example.test` and saves it in `./richview-data`. Later starts use the users saved in that directory.
+## Build and run the container
 
-## Sign in and get a publishing token
-
-Open `http://127.0.0.1:4832` and sign in with `admin@example.test` and the password you entered. Follow **People, roles and audit trail**. Enter a name such as `First report` in **Token name** beside your account and select **New token**. Copy the token when it appears. It is shown once.
-
-## Publish a report
-
-Open a second Bash terminal. Paste the token when asked.
+From the repository root on a machine with Docker, build the image and start it with a persistent volume. The build compiles the server, SQL worker and browser editor from the checkout.
 
 ```sh
-export RICHVIEW_SERVER=http://127.0.0.1:4832
-IFS= read -r -s -p 'CLI token: ' RICHVIEW_TOKEN
-printf '\n'
-export RICHVIEW_TOKEN
-richview init first-report
-richview publish first-report --slug first-report
+docker build -t richview-cowork:local .
+docker volume create cowork-data
+docker run --name cowork --mount source=cowork-data,target=/data \
+  -p 127.0.0.1:8080:8080 -p 127.0.0.1:8081:8081 richview-cowork:local
 ```
 
-Open the report link printed by the command. The app uses your sign-in to open the report on the reader address. To publish a revision, change the source and raise its `version`. Then run `richview publish first-report --slug first-report` again. The short link follows the newest version.
+The setup link opens the app on `http://127.0.0.1:8080`. Reports open on `http://localhost:8081`. Each listener also answers `GET /health`. Limit access to the container console and its logs to administrators. The first-start link grants control of the server.
 
-## Update the server
+## Server settings
 
-Stop the server with Ctrl+C. [Install the newer release](https://richview.ai/docs/install), then start the server again from the same directory with the same `--data-dir` and origins. Keep a backup of that directory. It contains the users, their roles, the reports and all their saved versions.
+| Flag | Environment | Purpose |
+| --- | --- | --- |
+| `--data-dir` | `RICHVIEW_DATA_DIR` | Directory for accounts, permissions, audit and report versions. The image uses `/data`. |
+| `--bind` | `RICHVIEW_BIND` | Listener address. The binary defaults to loopback. The container listens on all interfaces inside its network. |
+| `--port`, `--report-port` | `PORT`, `RICHVIEW_REPORT_PORT` | App and report listener ports. Defaults are 8080 and the next port. |
+| `--public-url`, `--report-origin` | `RICHVIEW_PUBLIC_URL`, `RICHVIEW_REPORT_ORIGIN` | The browser-facing origins. Set both when using a reverse proxy. Each needs its own hostname so cookies stay separate. |
+| `--quota-bytes` | `RICHVIEW_QUOTA_BYTES` | Limit on stored report bytes. |
+| `--default-visibility` | `RICHVIEW_DEFAULT_VISIBILITY` | Initial report visibility, one of `private` (default), `org` or `public`. |
+| `--token` | `RICHVIEW_TOKEN` | Optional server-wide service credential. For individual publishing, use **CLI tokens** or sign in with `richview login`. |
+| `--oidc-issuer`, `--oidc-client-id`, `--oidc-client-secret` | `RICHVIEW_OIDC_ISSUER`, `RICHVIEW_OIDC_CLIENT_ID`, `RICHVIEW_OIDC_CLIENT_SECRET` | Enable organization single sign-on. Supply the secret through the environment. |
 
-## Let colleagues connect
+Invitations normally travel by a link you copy. To send them from your own mail server, set `RICHVIEW_SMTP_HOST`, `RICHVIEW_SMTP_PORT`, `RICHVIEW_SMTP_USER`, `RICHVIEW_SMTP_PASSWORD` and `RICHVIEW_MAIL_FROM`. For local testing, `--mail-outbox DIRECTORY` saves messages privately on the server.
 
-Use a machine that stays on, and point two HTTPS names at a reverse proxy there. Set the first admin's email to your own. In the start command, replace the two local origins with your app and report origins, such as `https://richview.example.org` and `https://reports.example.org`. Point the proxy's app name at `127.0.0.1:4832` and the report name at `127.0.0.1:4833`. Use the app's HTTPS address in `RICHVIEW_SERVER`.
+The server also accepts an initial `--admin-email` (`RICHVIEW_ADMIN_EMAIL`) with `RICHVIEW_ADMIN_PASSWORD` for automated setup on an empty volume. Run `richview server --help` for the full command reference.
 
-A service manager can start RichView after a reboot. Set `--quota-bytes` to limit how much disk the reports can use. Keep the data directory on a disk you back up.
+## Connect organization sign-in
 
-Use **People and roles** to add colleagues. Readers open shared reports, authors publish and share their own, and admins manage reports and people. Create CLI tokens for the people who publish. [Publishing and access](https://richview.ai/docs/access) covers sharing, versions and permissions.
+Register a web application with your OpenID Connect provider. Register the exact redirect URI `https://cowork.example.org/oidc/callback`. Set the issuer, client ID and secret on the server and restart it. For Microsoft Entra ID, use your tenant’s issuer, `https://login.microsoftonline.com/<tenant-id>/v2.0`. For Google, use `https://accounts.google.com`. [Microsoft Entra configuration](https://learn.microsoft.com/en-us/entra/identity-platform/v2-protocols-oidc) · [Google configuration](https://developers.google.com/identity/openid-connect/openid-connect)
+
+Each colleague first signs in with their local account, opens **Account** and chooses **Connect organization sign-in**. After connecting, they can select **Sign in with your organization** on the sign-in page. Cowork remembers the issuer and the provider’s stable account identifier. The administrator still controls the colleague’s role and can disable access.
+
+## Run on a VM
+
+On AWS, start one Linux EC2 instance, attach an EBS data volume in its Availability Zone and mount it persistently at `/srv/cowork`. On Azure, attach a managed data disk to one Linux VM and mount it at the same path. Create `/srv/cowork/data` on the mounted volume and give UID and GID 10001 write access. [Mount an EBS volume](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-using-volumes.html) · [Attach an Azure data disk](https://learn.microsoft.com/en-us/azure/virtual-machines/linux/attach-disk-portal)
+
+Use a TLS reverse proxy on the VM. Point two DNS names at the proxy, allow HTTPS through the cloud firewall and keep both container ports on loopback. The app’s proxy must overwrite `X-Real-IP` with the caller’s address. Cowork counts `richview login` attempts by that header, and without it every caller shares one limit. For example, this Caddyfile routes the app and reports separately.
+
+```text
+cowork.example.org {
+    reverse_proxy 127.0.0.1:8080 {
+        header_up X-Real-IP {remote_host}
+    }
+}
+reports.example.org {
+    reverse_proxy 127.0.0.1:8081
+}
+```
+
+Start the locally built image after the disk is mounted.
+
+```sh
+docker run -d --name cowork --restart unless-stopped \
+  --mount type=bind,src=/srv/cowork/data,dst=/data \
+  -p 127.0.0.1:8080:8080 -p 127.0.0.1:8081:8081 \
+  -e RICHVIEW_PUBLIC_URL=https://cowork.example.org \
+  -e RICHVIEW_REPORT_ORIGIN=https://reports.example.org richview-cowork:local
+```
+
+Read the initial setup link with `docker logs cowork`. For a consistent backup, stop the container, snapshot the entire data volume, then restart it. To restore, start the same release with the restored volume mounted at `/data`. For an upgrade, back up first, stop the old container and start the new image with the same volume and origins.

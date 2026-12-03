@@ -103,7 +103,10 @@ pub(super) fn sync(view: &Rc<RefCell<View>>) {
         let built = {
             view.borrow_mut().retired = None;
             let v = view.borrow();
-            let whole = v.chart.geometry(v.width, &v.hidden, None);
+            // The SVG uses a fixed CSS-pixel target, independent of the chart canvas.
+            let whole = v
+                .chart
+                .geometry_at_canvas_dpr(v.width, None, &v.hidden, None, 1.0);
             whole.panels.first().and_then(|p| {
                 let scale = p.x.clone()?;
                 Some((series_svg(&p.items, p.plot), scale, p.plot))

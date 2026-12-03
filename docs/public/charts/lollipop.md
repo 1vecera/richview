@@ -8,21 +8,23 @@ Use a lollipop chart for the comparisons a bar chart makes when many bars would 
 
 ```chart
 type: lollipop
-title: North grew while South lost orders
-subtitle: Orders per region and year
+title: Swifts fell furthest while blackcaps boomed
+subtitle: Change in garden sightings by species, 2015 to 2025
 data:
   inline:
-    - {region: North, year: "2025", orders: 120}
-    - {region: North, year: "2026", orders: 150}
-    - {region: South, year: "2025", orders: 90}
-    - {region: South, year: "2026", orders: 70}
-    - {region: East, year: "2025", orders: -20}
-    - {region: East, year: "2026", orders: 45}
-    - {region: West, year: "2025", orders: 60}
-    - {region: West, year: "2026", orders: 65}
-encoding: {x: region, y: orders, color: year}
+    - { species: Blackcap, change: 38 }
+    - { species: Goldfinch, change: 27 }
+    - { species: Wood pigeon, change: 19 }
+    - { species: Robin, change: 6 }
+    - { species: Blackbird, change: -4 }
+    - { species: House sparrow, change: -12 }
+    - { species: Starling, change: -23 }
+    - { species: Greenfinch, change: -31 }
+    - { species: Swift, change: -41 }
+encoding: { x: species, y: change }
+highlight: { by: species, include: [Swift] }
 axes:
-  y: {label: Orders}
+  y: { label: Change in sightings, unit: "%" }
 ```
 
 ## Source
@@ -30,21 +32,23 @@ axes:
 ````rmd
 ```chart
 type: lollipop
-title: North grew while South lost orders
-subtitle: Orders per region and year
+title: Swifts fell furthest while blackcaps boomed
+subtitle: Change in garden sightings by species, 2015 to 2025
 data:
   inline:
-    - {region: North, year: "2025", orders: 120}
-    - {region: North, year: "2026", orders: 150}
-    - {region: South, year: "2025", orders: 90}
-    - {region: South, year: "2026", orders: 70}
-    - {region: East, year: "2025", orders: -20}
-    - {region: East, year: "2026", orders: 45}
-    - {region: West, year: "2025", orders: 60}
-    - {region: West, year: "2026", orders: 65}
-encoding: {x: region, y: orders, color: year}
+    - { species: Blackcap, change: 38 }
+    - { species: Goldfinch, change: 27 }
+    - { species: Wood pigeon, change: 19 }
+    - { species: Robin, change: 6 }
+    - { species: Blackbird, change: -4 }
+    - { species: House sparrow, change: -12 }
+    - { species: Starling, change: -23 }
+    - { species: Greenfinch, change: -31 }
+    - { species: Swift, change: -41 }
+encoding: { x: species, y: change }
+highlight: { by: species, include: [Swift] }
 axes:
-  y: {label: Orders}
+  y: { label: Change in sightings, unit: "%" }
 ```
 ````
 
@@ -59,6 +63,6 @@ axes:
 
 ## Interactions
 
-- Hover or focus a dot to read its value; the pointer picks the stem or dot it is over, and a dark ring marks the dot.
+- Hover or focus a dot to read its value; the pointer picks the stem or dot it is over, and a dark outline marks the dot and its stem.
 - Click a legend entry to toggle a series when the chart has several.
 - Open the Table view, Download PNG or CSV, or Expand the chart.

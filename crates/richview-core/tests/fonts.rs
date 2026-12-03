@@ -10,26 +10,8 @@ use regex::Regex;
 use richview_core::document::{RenderOptions, render};
 use serde_json::Value;
 
-const CATALOGS: [(&str, &str); 5] = [
-    ("fonts-sleek.css", include_str!("../assets/fonts-sleek.css")),
-    (
-        "fonts-scientific.css",
-        include_str!("../assets/fonts-scientific.css"),
-    ),
-    (
-        "fonts-brutalist.css",
-        include_str!("../assets/fonts-brutalist.css"),
-    ),
-    (
-        "fonts-editorial.css",
-        include_str!("../assets/fonts-editorial.css"),
-    ),
-    (
-        "fonts-hand-drawn.css",
-        include_str!("../assets/fonts-hand-drawn.css"),
-    ),
-];
-const MANIFEST: &str = include_str!("../assets/font-manifest.json");
+use richview_core::font_assets::{CATALOGS, MANIFEST};
+
 const REPORTS: [&str; 3] = [
     include_str!("../../../examples/openai-vs-anthropic/report.rmd"),
     include_str!("../../../examples/sales-report/report.rmd"),
@@ -117,11 +99,21 @@ struct Face {
     payload: Vec<u8>,
     /// A lent face's unicode-range and the family that lends it.
     lent: Option<(String, String)>,
+    /// Whether the lent face is a family of its own that draws a face's figures in charts,
+    /// rather than script digits or signs of its own family.
+    figures: bool,
 }
+
+/// The family that sets Patrick Hand's figures in charts, and the family that lends them.
+const PLOT_FIGURES: (&str, &str, &str) = (
+    "fonts-hand-drawn.css",
+    "Patrick Hand Figures",
+    "RichView Sans",
+);
 
 fn catalog_faces() -> Vec<Face> {
     let pattern = Regex::new(
-        r#"^@font-face \{ font-family: "([^"]+)"; font-style: (normal|italic); font-weight: (\d+); font-display: block; (?:unicode-range: ([^;]+); )?src: url\(data:font/woff2;base64,([A-Za-z0-9+/=]+)\) format\("woff2"\); \}(?: /\* script (?:digits|signs|digits and signs) from ([^*]+) \*/)?$"#,
+        r#"^@font-face \{ font-family: "([^"]+)"; font-style: (normal|italic); font-weight: (\d+); font-display: block; (?:unicode-range: ([^;]+); )?src: url\(data:font/woff2;base64,([A-Za-z0-9+/=]+)\) format\("woff2"\); \}(?: /\* (script (?:digits|signs|digits and signs)|figures) from ([^*]+) \*/)?$"#,
     )
     .unwrap();
     let mut faces = Vec::new();
@@ -131,7 +123,7 @@ fn catalog_faces() -> Vec<Face> {
                 .captures(line)
                 .unwrap_or_else(|| panic!("{catalog}: malformed @font-face line"));
             let range = captures.get(4).map(|m| m.as_str().to_owned());
-            let lender = captures.get(6).map(|m| m.as_str().to_owned());
+            let lender = captures.get(7).map(|m| m.as_str().to_owned());
             assert_eq!(
                 range.is_some(),
                 lender.is_some(),
@@ -144,6 +136,7 @@ fn catalog_faces() -> Vec<Face> {
                 weight: captures[3].parse().unwrap(),
                 payload: base64_decode(&captures[5]),
                 lent: range.zip(lender),
+                figures: captures.get(6).is_some_and(|m| m.as_str() == "figures"),
             });
         }
     }
@@ -334,11 +327,18 @@ fn catalogs_bundle_the_planned_faces() {
                     )
                 }),
         )
+        .chain(std::iter::once((
+            PLOT_FIGURES.0,
+            PLOT_FIGURES.1.to_owned(),
+            "normal".to_owned(),
+            400,
+            Some(PLOT_FIGURES.2.to_owned()),
+        )))
         .collect();
     assert_eq!(found, expected);
     assert_eq!(
         catalog_faces().len(),
-        FACES.len() + lent_faces().len(),
+        FACES.len() + lent_faces().len() + 1,
         "a face is duplicated"
     );
     let manifest = manifest();
@@ -351,7 +351,10 @@ fn catalogs_bundle_the_planned_faces() {
     assert_eq!(math[0]["family"], "STIX Two Math");
     assert_eq!(math[0]["postscript"], "STIXTwoMath-Regular");
     assert_eq!(math[0]["unmodified"], true);
-    assert_eq!(faces.len(), FACES.len() + lent_faces().len() + math.len());
+    assert_eq!(
+        faces.len(),
+        FACES.len() + lent_faces().len() + 1 + math.len()
+    );
 }
 
 #[test]
@@ -511,6 +514,9 @@ fn every_family_draws_the_script_digits_and_signs_one_design_per_set() {
     };
     let mut lent = 0;
     for (index, face) in faces.iter().enumerate() {
+        if face.figures {
+            continue;
+        }
         let entry = manifest_face(&manifest, face);
         let name = format!("{} {} {}", face.family, face.style, face.weight);
         if let Some((range, lender)) = &face.lent {
@@ -647,7 +653,12 @@ fn builtin_styles_embed_every_face_of_their_families() {
         ),
         (
             "hand-drawn",
-            vec!["Patrick Hand", "Newsreader", "RichView Mono"],
+            vec![
+                "Patrick Hand",
+                "Patrick Hand Figures",
+                "Newsreader",
+                "RichView Mono",
+            ],
         ),
     ] {
         let embedded: BTreeSet<(String, String, u32, bool)> = face_rule
@@ -670,6 +681,7 @@ fn builtin_styles_embed_every_face_of_their_families() {
                     .into_iter()
                     .map(|(_, family, style, weight, _)| (family, style, weight, true)),
             )
+            .chain(std::iter::once((PLOT_FIGURES.1, "normal", 400, true)))
             .filter(|face| families.contains(&face.0))
             .map(|(family, style, weight, lent)| {
                 (family.to_owned(), style.to_owned(), weight, lent)
@@ -770,4 +782,88 @@ fn sha256_matches_the_standard_vectors() {
         sha256(b""),
         "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     );
+}
+
+/// Hand-drawn and Chalk letter their charts by hand but set every figure in RichView Sans:
+/// Patrick Hand's 7 reads as a 1 and its 4 is open at tick size, so a 70% tick looked like 10%.
+/// The chart stack starts with a family that maps only the ten digits, RichView Sans' tabular
+/// figures centred in Patrick Hand's digit cell, so the engine measures every label as before
+/// and a browser draws letters, signs and the line box in Patrick Hand.
+#[test]
+fn hand_drawn_charts_set_their_figures_in_richview_sans() {
+    let (catalog, family, lender) = PLOT_FIGURES;
+    let manifest = manifest();
+    let faces = catalog_faces();
+    let face = faces
+        .iter()
+        .find(|face| face.family == family)
+        .expect("the figures face is bundled");
+    assert_eq!(face.catalog, catalog);
+    assert!(face.figures);
+    let (range, lent_by) = face.lent.as_ref().unwrap();
+    assert_eq!((range.as_str(), lent_by.as_str()), ("U+0030-0039", lender));
+    let entry = manifest_face(&manifest, face);
+    let sans = manifest["faces"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["family"] == lender && f["weight"] == 400 && f.get("borrowed_from").is_none())
+        .unwrap();
+    for key in ["source", "file", "location"] {
+        assert_eq!(entry[key], sans[key], "{family} {key}");
+    }
+    assert_eq!(entry["cmap"], "0030-0039");
+    assert_eq!(entry["figures_of"], "Patrick Hand");
+    let hand = richview_chart::text::Font::new("Patrick Hand, cursive");
+    for style in ["hand-drawn", "chalk"] {
+        let source = format!("preset: {style}\n");
+        let mut diagnostics = vec![];
+        let resolved =
+            richview_core::resolve_styles(std::slice::from_ref(&source), &mut diagnostics);
+        assert!(diagnostics.is_empty(), "{style}: {diagnostics:?}");
+        // The chart theme's data face, which figures take when the style sets no numeric face.
+        assert_eq!(resolved.chart.get("font-numeric"), None, "{style}");
+        let stack = resolved.chart["font-family"].as_str().unwrap();
+        let families: Vec<&str> = stack.split(',').map(str::trim).collect();
+        assert_eq!(
+            families[..2],
+            [family, "Patrick Hand"],
+            "{style}: plot figures resolve to {family}, the rest to Patrick Hand"
+        );
+        let measured = richview_chart::text::Font::new(stack);
+        assert!(
+            measured.is_measured(),
+            "{style}: the engine measures {stack}"
+        );
+        assert_eq!(
+            measured.vertical(),
+            hand.vertical(),
+            "{style}: Patrick Hand's line box"
+        );
+        for text in ["0123456789", "70% 10% 40%", "Library", "−4.7"] {
+            assert_eq!(
+                measured.width(text, 12.0),
+                hand.width(text, 12.0),
+                "{style}: {text:?} keeps its advance"
+            );
+        }
+        let html = render(
+            "# Claim\n\n```chart\ntype: bar\ndata:\n  inline:\n    - {year: '2017', share: 70}\n    - {year: '2024', share: 14}\nencoding:\n  x: year\n  y: share\n```\n",
+            &RenderOptions {
+                styles: vec![source],
+                report_folder: Some(richview_core::document::ReportFolder {
+                    root: "fonts-fixture".into(),
+                    source: "report.rmd".into(),
+                    files: std::iter::once("report.rmd".into()).collect(),
+                }),
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .html;
+        assert!(
+            html.contains(&format!("font-family: \"{family}\"")),
+            "{style}: the report embeds {family}"
+        );
+    }
 }

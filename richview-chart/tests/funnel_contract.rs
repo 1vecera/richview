@@ -216,3 +216,87 @@ fn outer_labels_clear_the_panel_edges() {
         }
     }
 }
+
+/// The value labels of a funnel of `users` drawn `width` wide, from its first stage down.
+fn value_labels(users: &[u64], width: f64) -> Vec<String> {
+    use richview_chart::geometry::{Item, Role};
+    let names = ["Visited", "Signed up", "Activated", "Subscribed"];
+    let rows: Vec<Value> = names
+        .iter()
+        .zip(users)
+        .map(|(stage, users)| json!({"stage": stage, "users": users}))
+        .collect();
+    let geometry = draw_at(&spec(), &rows, width);
+    let mut labels: Vec<_> = geometry.panels[0]
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Text(text) if text.role == Role::Label => Some(text),
+            _ => None,
+        })
+        .filter(|text| text.text.starts_with(|c: char| c.is_ascii_digit()))
+        .collect();
+    labels.sort_by(|a, b| a.bounds.y.total_cmp(&b.bounds.y));
+    labels.into_iter().map(|text| text.text.clone()).collect()
+}
+
+/// Funnels whose stages take a scale word, alone or beside stages that print whole.
+const LARGE: [[u64; 4]; 5] = [
+    [12000, 4800, 2900, 640],
+    [12500, 4800, 2900, 640],
+    [125_000_000_000, 48_000_000_000, 2_900_000, 640],
+    [3_400_000, 990_000, 12_500, 7],
+    [999_600, 99_960, 9_996, 999],
+];
+
+#[test]
+fn a_funnels_values_print_each_in_its_own_form() {
+    // A stage of 10,000 or more takes a scale word and one under it prints whole. No scale is
+    // forced on the column, so no stage reads as a fraction of its neighbour's unit.
+    for width in [1440.0, 342.0] {
+        let thousands = value_labels(&LARGE[0], width);
+        assert_eq!(thousands, ["12 thousand", "4,800", "2,900", "640"], "{width} px");
+        let billions = value_labels(&LARGE[2], width);
+        assert_eq!(
+            billions,
+            ["125 billion", "48 billion", "2.9 million", "640"],
+            "{width} px"
+        );
+    }
+}
+
+#[test]
+fn a_phones_column_keeps_every_value() {
+    // A scale word is wider than a narrow value column, where a value that does not fit is
+    // dropped. There the values that take a word write it as the axis's letter, and the ones
+    // that print whole stay whole.
+    assert_eq!(value_labels(&LARGE[0], 272.0), ["12K", "4,800", "2,900", "640"]);
+    assert_eq!(value_labels(&LARGE[1], 342.0), ["12.5K", "4,800", "2,900", "640"]);
+    assert_eq!(value_labels(&LARGE[2], 272.0), ["125B", "48B", "2.9M", "640"]);
+    for width in [272.0, 342.0, 1440.0] {
+        for users in LARGE {
+            assert_eq!(value_labels(&users, width).len(), 4, "{users:?} at {width} px");
+        }
+        // A column with no scale word reads the same at every width.
+        let small = value_labels(&[1000, 400, 250, 50], width);
+        assert_eq!(small, ["1,000", "400", "250", "50"], "{width} px");
+    }
+}
+
+#[test]
+fn no_value_is_written_as_a_fraction_of_its_unit() {
+    // "0.64K" and "0.64 thousand" are harder to read than the 640 they stand for: a stage under
+    // its neighbour's scale keeps its own, at every width.
+    let mut read = 0;
+    for users in LARGE {
+        for width in [1440.0, 342.0, 272.0, 200.0] {
+            for label in value_labels(&users, width) {
+                let digits = label.trim_end_matches(|c: char| !c.is_ascii_digit());
+                let number: f64 = digits.replace(',', "").parse().unwrap();
+                assert!(digits == label || number >= 1.0, "{label} at {width} px");
+                read += 1;
+            }
+        }
+    }
+    assert!(read >= 60, "{read} labels read");
+}

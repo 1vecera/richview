@@ -40,6 +40,9 @@ pub struct Scale {
     pub top: f64,
     positive: [Oklch; 3],
     negative: [Oklch; 3],
+    /// Where on the ramp zero sits: 0 for the low stop, more when the low stop must step away
+    /// from a no-data fill (see [`Scale::away_from`]).
+    floor: f64,
 }
 
 impl Scale {
@@ -53,11 +56,27 @@ impl Scale {
             top,
             positive: style.ramp,
             negative,
+            floor: 0.0,
         }
     }
     pub fn color(&self, v: f64) -> Oklch {
         let t = (v.abs() / self.top).clamp(0.0, 1.0);
+        let t = self.floor + (1.0 - self.floor) * t;
         color::ramp(if v < 0.0 { &self.negative } else { &self.positive }, t)
+    }
+    /// Start both arms where their colour first lies `step` (OKLab distance) from `fill`, so a
+    /// low value never reads as the no-data fill drawn beside it. The ramp keeps its direction
+    /// and its high end; a ramp that never gets that far keeps its low stop.
+    pub fn away_from(mut self, fill: Oklch, step: f64) -> Scale {
+        let clear = |t: f64| {
+            color::delta_e(color::ramp(&self.positive, t), fill) >= step
+                && color::delta_e(color::ramp(&self.negative, t), fill) >= step
+        };
+        self.floor = (0..=50)
+            .map(|k| f64::from(k) / 100.0)
+            .find(|&t| clear(t))
+            .unwrap_or(0.0);
+        self
     }
 }
 

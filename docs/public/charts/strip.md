@@ -8,49 +8,49 @@ Use a strip chart to show every observation in each category, so the spread, the
 
 ```chart
 type: strip
-title: West scores bunch tightly; North and South spread wider
-subtitle: One point per score; points that would overlap are spread sideways
+title: Roma plants yield alike; Brandywine is a gamble
+subtitle: Harvest per plant over one season, one point per plant
 data:
   inline:
-    - {team: North, score: 62}
-    - {team: North, score: 65}
-    - {team: North, score: 65}
-    - {team: North, score: 68}
-    - {team: North, score: 70}
-    - {team: North, score: 70}
-    - {team: North, score: 70}
-    - {team: North, score: 72}
-    - {team: North, score: 75}
-    - {team: North, score: 78}
-    - {team: North, score: 81}
-    - {team: North, score: 90}
-    - {team: South, score: 55}
-    - {team: South, score: 58}
-    - {team: South, score: 60}
-    - {team: South, score: 61}
-    - {team: South, score: 63}
-    - {team: South, score: 63}
-    - {team: South, score: 66}
-    - {team: South, score: 69}
-    - {team: South, score: 74}
-    - {team: South, score: 77}
-    - {team: South, score: 80}
-    - {team: South, score: 84}
-    - {team: West, score: 70}
-    - {team: West, score: 72}
-    - {team: West, score: 73}
-    - {team: West, score: 73}
-    - {team: West, score: 74}
-    - {team: West, score: 75}
-    - {team: West, score: 75}
-    - {team: West, score: 76}
-    - {team: West, score: 78}
-    - {team: West, score: 79}
-    - {team: West, score: 83}
-    - {team: West, score: 88}
-encoding: {x: team, y: score}
+    - { variety: Roma, kg: 4.7 }
+    - { variety: Roma, kg: 3.9 }
+    - { variety: Roma, kg: 4.2 }
+    - { variety: Roma, kg: 4.1 }
+    - { variety: Roma, kg: 4.3 }
+    - { variety: Roma, kg: 3.7 }
+    - { variety: Roma, kg: 4.0 }
+    - { variety: Roma, kg: 3.9 }
+    - { variety: Roma, kg: 3.8 }
+    - { variety: Roma, kg: 3.9 }
+    - { variety: Roma, kg: 4.0 }
+    - { variety: Roma, kg: 4.0 }
+    - { variety: San Marzano, kg: 3.1 }
+    - { variety: San Marzano, kg: 3.8 }
+    - { variety: San Marzano, kg: 3.3 }
+    - { variety: San Marzano, kg: 2.0 }
+    - { variety: San Marzano, kg: 4.2 }
+    - { variety: San Marzano, kg: 3.4 }
+    - { variety: San Marzano, kg: 3.2 }
+    - { variety: San Marzano, kg: 3.7 }
+    - { variety: San Marzano, kg: 3.7 }
+    - { variety: San Marzano, kg: 3.6 }
+    - { variety: San Marzano, kg: 3.2 }
+    - { variety: San Marzano, kg: 3.7 }
+    - { variety: Brandywine, kg: 1.9 }
+    - { variety: Brandywine, kg: 5.8 }
+    - { variety: Brandywine, kg: 2.3 }
+    - { variety: Brandywine, kg: 3.6 }
+    - { variety: Brandywine, kg: 3.9 }
+    - { variety: Brandywine, kg: 4.2 }
+    - { variety: Brandywine, kg: 3.6 }
+    - { variety: Brandywine, kg: 4.5 }
+    - { variety: Brandywine, kg: 0.8 }
+    - { variety: Brandywine, kg: 3.6 }
+    - { variety: Brandywine, kg: 3.5 }
+    - { variety: Brandywine, kg: 3.2 }
+encoding: { x: variety, y: kg }
 axes:
-  y: {label: Score}
+  y: { label: Harvest per plant, unit: kg }
 ```
 
 ## Source
@@ -58,49 +58,49 @@ axes:
 ````rmd
 ```chart
 type: strip
-title: West scores bunch tightly; North and South spread wider
-subtitle: One point per score; points that would overlap are spread sideways
+title: Roma plants yield alike; Brandywine is a gamble
+subtitle: Harvest per plant over one season, one point per plant
 data:
   inline:
-    - {team: North, score: 62}
-    - {team: North, score: 65}
-    - {team: North, score: 65}
-    - {team: North, score: 68}
-    - {team: North, score: 70}
-    - {team: North, score: 70}
-    - {team: North, score: 70}
-    - {team: North, score: 72}
-    - {team: North, score: 75}
-    - {team: North, score: 78}
-    - {team: North, score: 81}
-    - {team: North, score: 90}
-    - {team: South, score: 55}
-    - {team: South, score: 58}
-    - {team: South, score: 60}
-    - {team: South, score: 61}
-    - {team: South, score: 63}
-    - {team: South, score: 63}
-    - {team: South, score: 66}
-    - {team: South, score: 69}
-    - {team: South, score: 74}
-    - {team: South, score: 77}
-    - {team: South, score: 80}
-    - {team: South, score: 84}
-    - {team: West, score: 70}
-    - {team: West, score: 72}
-    - {team: West, score: 73}
-    - {team: West, score: 73}
-    - {team: West, score: 74}
-    - {team: West, score: 75}
-    - {team: West, score: 75}
-    - {team: West, score: 76}
-    - {team: West, score: 78}
-    - {team: West, score: 79}
-    - {team: West, score: 83}
-    - {team: West, score: 88}
-encoding: {x: team, y: score}
+    - { variety: Roma, kg: 4.7 }
+    - { variety: Roma, kg: 3.9 }
+    - { variety: Roma, kg: 4.2 }
+    - { variety: Roma, kg: 4.1 }
+    - { variety: Roma, kg: 4.3 }
+    - { variety: Roma, kg: 3.7 }
+    - { variety: Roma, kg: 4.0 }
+    - { variety: Roma, kg: 3.9 }
+    - { variety: Roma, kg: 3.8 }
+    - { variety: Roma, kg: 3.9 }
+    - { variety: Roma, kg: 4.0 }
+    - { variety: Roma, kg: 4.0 }
+    - { variety: San Marzano, kg: 3.1 }
+    - { variety: San Marzano, kg: 3.8 }
+    - { variety: San Marzano, kg: 3.3 }
+    - { variety: San Marzano, kg: 2.0 }
+    - { variety: San Marzano, kg: 4.2 }
+    - { variety: San Marzano, kg: 3.4 }
+    - { variety: San Marzano, kg: 3.2 }
+    - { variety: San Marzano, kg: 3.7 }
+    - { variety: San Marzano, kg: 3.7 }
+    - { variety: San Marzano, kg: 3.6 }
+    - { variety: San Marzano, kg: 3.2 }
+    - { variety: San Marzano, kg: 3.7 }
+    - { variety: Brandywine, kg: 1.9 }
+    - { variety: Brandywine, kg: 5.8 }
+    - { variety: Brandywine, kg: 2.3 }
+    - { variety: Brandywine, kg: 3.6 }
+    - { variety: Brandywine, kg: 3.9 }
+    - { variety: Brandywine, kg: 4.2 }
+    - { variety: Brandywine, kg: 3.6 }
+    - { variety: Brandywine, kg: 4.5 }
+    - { variety: Brandywine, kg: 0.8 }
+    - { variety: Brandywine, kg: 3.6 }
+    - { variety: Brandywine, kg: 3.5 }
+    - { variety: Brandywine, kg: 3.2 }
+encoding: { x: variety, y: kg }
 axes:
-  y: {label: Score}
+  y: { label: Harvest per plant, unit: kg }
 ```
 ````
 
@@ -115,6 +115,6 @@ axes:
 
 ## Interactions
 
-- Hover or focus a point to read its value, category and row. The point grows and takes a ring in its own colour, as a scatter point does.
+- Hover or focus a point to read its value, category and row. The point grows and takes the dark outline, as a scatter point does.
 - Click a legend entry to toggle a group when the chart has several.
 - Open the Table view, Download PNG or CSV, or Expand the chart.

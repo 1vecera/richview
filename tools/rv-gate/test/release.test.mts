@@ -426,6 +426,11 @@ test("fast lints a changed Wasm crate for wasm32, the crates the release's clipp
 	assert.ok(step?.run);
 	const linted = step.run[0].args.flatMap((arg, i, args) => (args[i - 1] === "-p" ? [arg] : []));
 	assert.deepEqual(linted, WASM_CRATES);
+	assert.deepEqual(step.run.slice(1), ["chart", "svg"].map((feature) => ({
+		cmd: "cargo",
+		args: ["clippy", "-p", "richview-runtime", "--target", "wasm32-unknown-unknown", "--locked", "--no-default-features", "--features", feature, "--", "-D", "warnings"],
+		id: `clippy-wasm-${feature}`,
+	})));
 	assert.deepEqual(wasmLinted(["richview-core", "richview-runtime"]), ["richview-runtime"], "browser code compiles only for wasm32, so the host lint misses it");
 	assert.deepEqual(wasmLinted(["richview-core", "richview-app"]), []);
 });

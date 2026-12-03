@@ -247,6 +247,9 @@ pub struct ObservationText {
 pub struct Payload {
     /// Figure id, unique in the report.
     pub id: String,
+    /// Source line for a runtime diagnostic when an embedded payload is unreadable.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_line: Option<usize>,
     /// The chart block as validated by core.
     pub block: Value,
     /// Column names in source order (TYP-25).
@@ -254,6 +257,10 @@ pub struct Payload {
     /// Rows as arrays in `columns` order. A `quant` column holds each value's grid step as a
     /// whole number; other numbers are rounded to readout precision.
     pub rows: Vec<Vec<Value>>,
+    /// A versioned compact representation of projected positions and author-precision values.
+    /// Legacy reports omit this field; each report embeds the runtime that understands its format.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compact: Option<crate::columns::Encoded>,
     /// The grid of each numeric channel column (TYP-36).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub quant: BTreeMap<String, Quant>,
@@ -269,7 +276,9 @@ pub struct Payload {
     /// layout from grid rows draws instead of deriving its own (TYP-36).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub derived: Vec<StateDerived>,
-    /// Readouts laid out from the exact rows, by panel and observation.
+    /// Initial readouts retained for chart types whose derived text still needs them, by panel
+    /// and observation. Lines format shown values in the runtime instead. Older reports may
+    /// carry this field for lines too.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub text: Vec<ObservationText>,
     pub theme: ChartTheme,
@@ -285,9 +294,66 @@ pub struct Payload {
 }
 
 impl Payload {
+    /// Decode a compact payload, rejecting ambiguous or invalid column metadata.
+    pub fn decode_columns(&self) -> Result<Option<crate::columns::Columns>, String> {
+        let Some(encoded) = &self.compact else { return Ok(None) };
+        if !self.rows.is_empty()
+            || !self.shown.is_empty()
+            || crate::block::ChartBlock::from_value(&self.block).is_none_or(|b| b.kind != crate::block::ChartType::Line)
+        {
+            return Err("Chart payload has an unsupported compact column shape".into());
+        }
+        let mut names = std::collections::BTreeSet::new();
+        if self.columns.iter().any(|name| !names.insert(name)) {
+            return Err("Chart payload has duplicate column names".into());
+        }
+        let mut shown = std::collections::BTreeSet::new();
+        if encoded.shown.len() != self.quant.len()
+            || encoded
+                .shown
+                .iter()
+                .any(|name| !names.contains(name) || !self.quant.contains_key(name) || !shown.insert(name))
+        {
+            return Err("Chart payload has invalid shown columns".into());
+        }
+        let columns = crate::columns::decode(encoded).map_err(|e| format!("Chart payload is not readable: {e}"))?;
+        if columns.columns.len() != self.columns.len() + encoded.shown.len() {
+            return Err("Chart payload has the wrong number of columns".into());
+        }
+        Ok(Some(columns))
+    }
+
+    /// A view over decoded columns, in source order or over selected source indices.
+    pub fn column_view<'a>(
+        &'a self,
+        data: &'a crate::columns::Columns,
+        shown: bool,
+        kept: Option<&'a [usize]>,
+    ) -> Option<crate::columns::View<'a>> {
+        Some(crate::columns::View {
+            names: &self.columns,
+            data,
+            quant: &self.quant,
+            shown: &self.compact.as_ref()?.shown,
+            show_values: shown,
+            kept,
+        })
+    }
+
     /// The rows with each `quant` column's numbers at the author's readout precision, as the
     /// Table and the CSV show them.
     pub fn shown_rows(&self) -> Vec<Vec<Value>> {
+        if self.compact.is_some() {
+            let Ok(Some(data)) = self.decode_columns() else {
+                return Vec::new();
+            };
+            let Some(view) = self.column_view(&data, true, None) else {
+                return Vec::new();
+            };
+            return (0..view.len())
+                .map(|row| self.columns.iter().map(|name| view.cell(row, name)).collect())
+                .collect();
+        }
         let mut rows = self.rows.clone();
         for (name, values) in &self.shown {
             let Some(at) = self.columns.iter().position(|c| c == name) else {

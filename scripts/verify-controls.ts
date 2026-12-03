@@ -57,7 +57,12 @@ const model = (page: import('playwright').Page) => page.evaluate(async () => {
   await window.__richview!.settled();
   return window.__richview!.charts()[0];
 });
-const payloadOf = (page: import('playwright').Page) => page.evaluate(() => JSON.parse(document.querySelector('figure[data-rv-chart] script[data-rv-payload]')!.textContent) as Payload);
+const payloadOf = (page: import('playwright').Page) => page.evaluate(() => {
+  const payload = JSON.parse(document.querySelector('figure[data-rv-chart] script[data-rv-payload]')!.textContent!) as Payload;
+  const data = window.__richview!.charts(true)[0].data;
+  if (!data) throw new Error('chart inspection omitted payload data');
+  return { ...payload, rows: data.rows } as Payload;
+});
 const axisTitles = (m: ChartModel) => m.geometry.panels.flatMap(p => p.items).concat(m.geometry.figure_items ?? []).filter((i): i is TextItem => i.kind === 'text' && i.role === 'axis-title').map(i => i.text);
 const valueTicks = (m: ChartModel) => m.geometry.panels[0].items.filter((i): i is TextItem => i.kind === 'text' && i.role === 'axis-label').map(i => i.text);
 const observations = (m: ChartModel) => m.geometry.panels.reduce((n, p) => n + p.observations.length, 0);

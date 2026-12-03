@@ -16,7 +16,7 @@ use crate::derived::{Position, normalized_grid, statistic_grid};
 use crate::diag::Level;
 use crate::geometry::{
     Anchor, DropReason, Face, Fill, Item, Observation, Panel, Path, Readout, ReadoutLine, Rect, Role, Stroke, Swatch,
-    Targeting,
+    Targeting, Text,
 };
 use crate::numbers::{self, Format, Kind};
 use crate::payload::Quant;
@@ -31,7 +31,12 @@ const SIDES: usize = 120;
 /// Gap, as a share of the radii, left between sets that share nothing.
 const GAP: f64 = 0.04;
 const SET_ALPHA: f64 = 0.42;
-const LENS_ALPHA: f64 = 0.16;
+/// How far each overlap is lightened towards the page, so the colours of the sets that meet in it
+/// show through, paler the more sets meet, instead of darkening into a colour of no set.
+const LENS_LIGHTEN: f64 = 0.22;
+/// Overlap values printed at most, or three when the plot is narrower than 480 px (FEA-CH-28).
+const LABEL_BUDGET: usize = 5;
+const LABEL_BUDGET_NARROW: usize = 3;
 const OUTLINE: f64 = 1.5;
 
 /// The names in a `sets` cell: a list as JSON, or text joined by `&` or commas. Names are trimmed
@@ -378,6 +383,53 @@ fn fits(b: &Rect, own: ([f64; 2], f64), others: &[([f64; 2], f64)]) -> bool {
     true
 }
 
+/// The point inside every circle of `inside` and clear of every circle of `outside`, farthest from
+/// the edge of them all, and that distance; `None` when the circles share no such point.
+fn region_pole(inside: &[([f64; 2], f64)], outside: &[([f64; 2], f64)]) -> Option<([f64; 2], f64)> {
+    const N: usize = 24;
+    let x0 = inside.iter().map(|(c, r)| c[0] - r).fold(f64::NEG_INFINITY, f64::max);
+    let x1 = inside.iter().map(|(c, r)| c[0] + r).fold(f64::INFINITY, f64::min);
+    let y0 = inside.iter().map(|(c, r)| c[1] - r).fold(f64::NEG_INFINITY, f64::max);
+    let y1 = inside.iter().map(|(c, r)| c[1] + r).fold(f64::INFINITY, f64::min);
+    if x1 <= x0 || y1 <= y0 {
+        return None;
+    }
+    let mut best: Option<([f64; 2], f64)> = None;
+    for i in 0..=N {
+        for j in 0..=N {
+            let p = [
+                x0 + (x1 - x0) * i as f64 / N as f64,
+                y0 + (y1 - y0) * j as f64 / N as f64,
+            ];
+            let room = inside
+                .iter()
+                .map(|(c, r)| r - (p[0] - c[0]).hypot(p[1] - c[1]))
+                .chain(outside.iter().map(|(c, r)| (p[0] - c[0]).hypot(p[1] - c[1]) - r))
+                .fold(f64::INFINITY, f64::min);
+            if room > 0.0 && best.is_none_or(|b| room > b.1) {
+                best = Some((p, room));
+            }
+        }
+    }
+    best
+}
+
+/// Whether the box `b` lies inside every circle of `inside` and clear of the `outside` ones.
+fn fits_region(b: &Rect, inside: &[([f64; 2], f64)], outside: &[([f64; 2], f64)]) -> bool {
+    for i in 0..=2 {
+        for j in 0..=2 {
+            let p = [b.x + b.w * i as f64 / 2.0, b.y + b.h * j as f64 / 2.0];
+            if inside.iter().any(|(c, r)| (p[0] - c[0]).hypot(p[1] - c[1]) > r - 1.5) {
+                return false;
+            }
+            if outside.iter().any(|(c, r)| (p[0] - c[0]).hypot(p[1] - c[1]) < r + 1.5) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
 pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
     let block = ctx.block;
     let (Some(sets_field), Some(value_field)) = (block.channel("sets"), block.encoding.y.clone()) else {
@@ -651,6 +703,8 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
     let surface = Style::rgba(ctx.style.surface);
     let ink = ctx.style.ink;
     let mut panels: Vec<Panel> = Vec::new();
+    // Whether a printed value of two sets counts the part that all three share, which a reader may not expect.
+    let mut pair_holds_middle = false;
     for (fi, ((name, _), frame)) in facets.iter().zip(&frames).enumerate() {
         let Some(d) = &diagrams[fi] else {
             let reason = failures[fi].clone().unwrap_or_default();
@@ -780,6 +834,8 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
         });
         let mut ordered: Vec<(usize, &Overlap)> = d.overlaps.iter().enumerate().collect();
         ordered.sort_by_key(|(_, o)| o.members.len());
+        // The overlaps whose value fits in their own part of the diagram, with the box of each.
+        let mut valued: Vec<(f64, Text, usize)> = Vec::new();
         for (oi, o) in ordered {
             if !o.members.iter().all(|&k| visible[k]) {
                 continue;
@@ -802,7 +858,7 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
             let index = observations.len();
             items.push(Item::Area {
                 path: path.clone(),
-                fill: Fill::solid(Style::rgba(ink).with_alpha(LENS_ALPHA)),
+                fill: Fill::solid(surface.with_alpha(LENS_LIGHTEN)),
                 role: Role::Mark,
                 series: None,
                 obs: Some(index),
@@ -814,6 +870,23 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
                 series: None,
                 obs: None,
             });
+            // Its value stands in the part that only these sets share, when the value fits there.
+            if block.auto_annotations {
+                let inside: Vec<([f64; 2], f64)> = o.members.iter().map(|&k| (centres[k], radii[k])).collect();
+                let outside: Vec<([f64; 2], f64)> = (0..d.sets.len())
+                    .filter(|k| visible[*k] && !o.members.contains(k))
+                    .map(|k| (centres[k], radii[k]))
+                    .collect();
+                let words = numbers::value(o.value, &readout);
+                let fit = region_pole(&inside, &outside).and_then(|(at, _)| {
+                    let text = ctx.text_mid(&words, at[0], at[1], Anchor::Middle, Face::Data, Role::Label, ink);
+                    fits_region(&text.bounds, &inside, &outside).then_some(text)
+                });
+                match fit {
+                    Some(text) => valued.push((o.value, text, o.members.len())),
+                    None => ctx.drop_label(&words, DropReason::Collision, "overlap-value", Some(area)),
+                }
+            }
             let member_names: Vec<&str> = o.members.iter().map(|&k| d.sets[k].name.as_str()).collect();
             let heading = match member_names.as_slice() {
                 [a, b] => format!("{a} and {b}"),
@@ -848,6 +921,25 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
                 readout: Readout { heading, lines }.into(),
             });
         }
+        // The largest overlaps print their values, up to the same budget as a chart's other values.
+        let budget = if plot.w < 480.0 {
+            LABEL_BUDGET_NARROW
+        } else {
+            LABEL_BUDGET
+        };
+        valued.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let has_middle = d
+            .overlaps
+            .iter()
+            .any(|o| o.members.len() == 3 && o.members.iter().all(|&k| visible[k]));
+        for (k, (_, text, members)) in valued.into_iter().enumerate() {
+            if k < budget {
+                pair_holds_middle |= members == 2 && has_middle;
+                labels.push(Item::Text(text));
+            } else {
+                ctx.drop_label(&text.text, DropReason::Density, "overlap-value", Some(text.bounds));
+            }
+        }
         items.extend(labels);
         let mut panel = Panel {
             facet: None,
@@ -867,6 +959,10 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
     } else {
         "circle areas are the sets' totals and each pair's overlap is drawn at its size; the overlap of three is where the geometry puts it".into()
     });
+    if pair_holds_middle {
+        ctx.note
+            .push("a value in the overlap of two sets counts the part all three share too".into());
+    }
     ctx.summary = format!(
         "Venn diagram of {}: {}.",
         super::count(names.len(), "set", "sets"),

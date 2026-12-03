@@ -12,7 +12,7 @@ const CHART_PAGES = "docs/public/charts/";
 /** The generator's own files: the example extractor, and the files that shape the catalogue. */
 export const GENERATOR_FILES = ["crates/richview-editor/build.rs", "crates/richview-editor/src/lib.rs", "crates/richview-build/src/main.rs"];
 /** The chart type registry the generator walks: a change there can add or drop a snippet (review 1g note 8). */
-export const REGISTRY_FILES = ["crates/richview-core/src/registry.rs", "crates/richview-core/src/authoring.rs"];
+export const REGISTRY_FILES = ["crates/richview-chart-spec/src/registry.rs", "crates/richview-core/src/registry.rs", "crates/richview-core/src/authoring.rs"];
 /** Only the extractor changes every snippet; the other generator files count when the change names snippets. */
 const ALWAYS = "crates/richview-editor/build.rs";
 

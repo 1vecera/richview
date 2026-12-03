@@ -794,6 +794,9 @@ pub struct Geometry {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub legend: Option<Legend>,
     pub panels: Vec<Panel>,
+    /// On-demand observations for compact line panels; inspection expands these explicitly.
+    #[serde(skip)]
+    pub indexed: Vec<Option<crate::layout::IndexedLine>>,
     /// Items drawn once for the whole figure: keys under the plot, the size reference.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub figure_items: Vec<Item>,
@@ -822,7 +825,56 @@ pub struct Geometry {
     pub derived: Vec<crate::derived::Derived>,
 }
 
+/// A precomputed observation or a shared, lazily materialized line observation.
+pub enum ObservationRef<'a> {
+    Borrowed(&'a Observation),
+    Shared(Rc<Observation>),
+}
+
+impl std::ops::Deref for ObservationRef<'_> {
+    type Target = Observation;
+
+    fn deref(&self) -> &Self::Target {
+        match self {
+            Self::Borrowed(observation) => observation,
+            Self::Shared(observation) => observation,
+        }
+    }
+}
+
 impl Geometry {
+    /// Number of observations a reader can reach in a panel.
+    pub fn observation_count(&self, panel: usize) -> usize {
+        self.indexed.get(panel).and_then(Option::as_ref).map_or_else(
+            || self.panels.get(panel).map_or(0, |p| p.observations.len()),
+            crate::layout::IndexedLine::len,
+        )
+    }
+
+    /// Return one reachable observation, materializing it only for an indexed line.
+    pub fn observation(&self, panel: usize, index: usize) -> Option<ObservationRef<'_>> {
+        if let Some(indexed) = self.indexed.get(panel).and_then(Option::as_ref) {
+            return indexed.get(index).map(ObservationRef::Shared);
+        }
+        self.panels
+            .get(panel)?
+            .observations
+            .get(index)
+            .map(ObservationRef::Borrowed)
+    }
+
+    /// Expand on-demand observations for an explicitly requested complete model.
+    pub fn expand_indexed(&mut self) {
+        for (panel, indexed) in self.panels.iter_mut().zip(&self.indexed) {
+            if let Some(indexed) = indexed {
+                panel.observations = (0..indexed.len())
+                    .filter_map(|i| indexed.get(i).map(|observation| (*observation).clone()))
+                    .collect();
+            }
+        }
+        self.indexed.clear();
+    }
+
     /// Every item in paint order, figure items last.
     pub fn items(&self) -> impl Iterator<Item = &Item> {
         self.panels
@@ -845,7 +897,10 @@ impl Geometry {
                 if let Item::Text(t) = &panel.items[i]
                     && t.mark.is_none()
                     && t.is_value_text()
-                    && let Some(k) = nearest_observation(t, &panel.observations)
+                    && let Some(k) = self.indexed.get(p).and_then(Option::as_ref).map_or_else(
+                        || nearest_observation(t, &panel.observations),
+                        |indexed| indexed.nearest_anchor(t.bounds.center()),
+                    )
                 {
                     let id = self.mark_id(p, k);
                     if let Item::Text(t) = &mut self.panels[p].items[i] {
@@ -895,15 +950,104 @@ impl Geometry {
         scopes
     }
 
+    /// For each value text, in [`Geometry::mark_texts`] order, the readout line it prints, as its
+    /// panel, observation and line. On a panel with materialized observations, whose readouts
+    /// are still the ones the text was laid out from, it is a line of the observation its mark
+    /// names whose printed text is the value text's, its own series' line first. An indexed line
+    /// formats its readouts from the shown values already, so there a number (a text in the
+    /// figures face) traces to its own series' line of the observation it marks. `None` for a
+    /// text that prints no readout line, such as a name or a text with no mark.
+    pub fn value_text_lines(&self) -> Vec<Option<[usize; 3]>> {
+        // Every mark's id, built only when a text on a materialized panel needs one.
+        let ids: std::cell::OnceCell<std::collections::HashMap<String, (usize, usize)>> = std::cell::OnceCell::new();
+        let find = |id: &str| {
+            ids.get_or_init(|| {
+                let mut at = std::collections::HashMap::new();
+                let mut k = 0;
+                let all = self.mark_ids();
+                for p in 0..self.panels.len() {
+                    for o in 0..self.observation_count(p) {
+                        at.entry(all[k].clone()).or_insert((p, o));
+                        k += 1;
+                    }
+                }
+                at
+            })
+            .get(id)
+            .copied()
+        };
+        let mut out = Vec::new();
+        for (scope, items) in self.text_scopes() {
+            let indexed = scope
+                .parse::<usize>()
+                .ok()
+                .filter(|&p| self.indexed.get(p).and_then(Option::as_ref).is_some());
+            for t in items.filter_map(|i| match i {
+                Item::Text(t) if t.is_value_text() => Some(t),
+                _ => None,
+            }) {
+                let line = match (indexed, &t.mark) {
+                    (_, None) => None,
+                    (Some(p), Some(id)) if t.face == Face::Figures => id
+                        .strip_prefix(&format!("{p}/-/"))
+                        .and_then(|i| i.parse::<usize>().ok())
+                        .and_then(|o| {
+                            let observation = self.observation(p, o)?;
+                            let l = observation
+                                .readout
+                                .lines
+                                .iter()
+                                .position(|l| l.series.is_some() && l.series == t.series && !l.derived)?;
+                            Some([p, o, l])
+                        }),
+                    (Some(_), Some(_)) => None,
+                    (None, Some(id)) if scope != "figure" => find(id).and_then(|(p, o)| {
+                        let observation = self.observation(p, o)?;
+                        let lines = &observation.readout.lines;
+                        let prints = |l: &ReadoutLine| l.printed() == t.text;
+                        lines
+                            .iter()
+                            .position(|l| prints(l) && l.series == t.series)
+                            .or_else(|| lines.iter().position(prints))
+                            .map(|l| [p, o, l])
+                    }),
+                    (None, Some(_)) => None,
+                };
+                out.push(line);
+            }
+        }
+        out
+    }
+
     /// Replaces the text of every value text that `texts` has a text for, by mark id and slot, and
     /// returns whether every value text of the figure was replaced. A text with no counterpart
     /// keeps what the figure has.
     pub fn set_mark_texts(&mut self, texts: &[MarkText]) -> bool {
+        self.set_mark_texts_or_lines(texts, &[])
+    }
+
+    /// [`Geometry::set_mark_texts`], where a value text with no counterpart in `texts` that
+    /// `lines` (from [`Geometry::value_text_lines`], taken before the readouts changed) traces to
+    /// a readout line takes that line's printed text now: the readout at the author's precision,
+    /// so no value prints a number the readout and the Table do not (FEA-CH-37). Such a text
+    /// counts as replaced.
+    pub fn set_mark_texts_or_lines(&mut self, texts: &[MarkText], lines: &[Option<[usize; 3]>]) -> bool {
         let by_key: std::collections::HashMap<(&str, u32), &str> = texts
             .iter()
             .map(|t| ((t.id.as_str(), t.slot), t.text.as_str()))
             .collect();
+        // The readout texts the unmatched values follow, read before the items are borrowed.
+        let printed: Vec<Option<String>> = lines
+            .iter()
+            .map(|line| {
+                line.and_then(|[p, o, l]| {
+                    let observation = self.observation(p, o)?;
+                    Some(observation.readout.lines.get(l)?.printed().to_owned())
+                })
+            })
+            .collect();
         let mut all = true;
+        let mut n = 0;
         let panels = self
             .panels
             .iter_mut()
@@ -919,11 +1063,13 @@ impl Geometry {
                 }
                 let id = t.mark_key(&scope);
                 let slot = slots.entry(id.clone()).or_insert(0);
-                match by_key.get(&(id.as_str(), *slot)) {
-                    Some(text) => t.replace_text(text),
-                    None => all = false,
+                match (by_key.get(&(id.as_str(), *slot)), printed.get(n).cloned().flatten()) {
+                    (Some(text), _) => t.replace_text(text),
+                    (None, Some(text)) => t.replace_text(&text),
+                    (None, None) => all = false,
                 }
                 *slot += 1;
+                n += 1;
             }
         }
         all
@@ -936,14 +1082,20 @@ impl Geometry {
     /// number alone would not say which of the period's values was left out.
     pub fn restore_value_drop_text(&mut self) {
         let mut changed = false;
+        let panels = &self.panels;
+        let indexed = &self.indexed;
         for dropped in &mut self.dropped {
             if let Some([panel, observation]) = dropped.observation
                 && let Some(series) = dropped.series
-                && let Some(readout) = self
-                    .panels
-                    .get(panel)
-                    .and_then(|p| p.observations.get(observation))
-                    .map(|o| &o.readout)
+                && let Some(readout) = indexed.get(panel).and_then(Option::as_ref).map_or_else(
+                    || {
+                        panels
+                            .get(panel)
+                            .and_then(|p| p.observations.get(observation))
+                            .map(|o| Rc::clone(&o.readout))
+                    },
+                    |index| index.get(observation).map(|o| Rc::clone(&o.readout)),
+                )
                 && let Some(line) = dropped
                     .line
                     .and_then(|n| readout.lines.get(n))
@@ -973,6 +1125,10 @@ impl Geometry {
     pub fn mark_ids(&self) -> Vec<String> {
         let mut ids = Vec::new();
         for (p, panel) in self.panels.iter().enumerate() {
+            if let Some(indexed) = self.indexed.get(p).and_then(Option::as_ref) {
+                ids.extend((0..indexed.len()).map(|i| format!("{p}/-/{i}")));
+                continue;
+            }
             let mut counts: std::collections::BTreeMap<Option<usize>, usize> = std::collections::BTreeMap::new();
             for o in &panel.observations {
                 let n = counts.entry(o.series).or_insert(0);
@@ -992,6 +1148,9 @@ impl Geometry {
     /// The id [`Geometry::mark_ids`] gives observation `k` of panel `p`, without the others' ids:
     /// a value text needs only the id of the mark it stands at.
     fn mark_id(&self, p: usize, k: usize) -> String {
+        if self.indexed.get(p).and_then(Option::as_ref).is_some() {
+            return format!("{p}/-/{k}");
+        }
         let observations = &self.panels[p].observations;
         let o = &observations[k];
         let n = observations[..k].iter().filter(|q| q.series == o.series).count();

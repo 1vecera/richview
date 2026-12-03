@@ -8,22 +8,41 @@ Use a box plot when median and spread matter more than the mean, compared across
 
 ```chart
 type: boxplot
-title: Response latency by region (ms)
+title: The wood-fired oven bakes a pizza in half the time, and more evenly
+subtitle: Bake times of 28 margherita pizzas on one evening, by oven
 data:
   inline:
-    - { region: eu, ms: 142 }
-    - { region: eu, ms: 168 }
-    - { region: eu, ms: 185 }
-    - { region: eu, ms: 211 }
-    - { region: eu, ms: 240 }
-    - { region: eu, ms: 268 }
-    - { region: us, ms: 118 }
-    - { region: us, ms: 128 }
-    - { region: us, ms: 141 }
-    - { region: us, ms: 165 }
-    - { region: us, ms: 189 }
-    - { region: us, ms: 221 }
-encoding: { x: region, y: ms }
+    - { oven: Wood-fired, seconds: 88 }
+    - { oven: Wood-fired, seconds: 90 }
+    - { oven: Wood-fired, seconds: 92 }
+    - { oven: Wood-fired, seconds: 93 }
+    - { oven: Wood-fired, seconds: 95 }
+    - { oven: Wood-fired, seconds: 95 }
+    - { oven: Wood-fired, seconds: 96 }
+    - { oven: Wood-fired, seconds: 98 }
+    - { oven: Wood-fired, seconds: 99 }
+    - { oven: Wood-fired, seconds: 100 }
+    - { oven: Wood-fired, seconds: 102 }
+    - { oven: Wood-fired, seconds: 104 }
+    - { oven: Wood-fired, seconds: 105 }
+    - { oven: Wood-fired, seconds: 108 }
+    - { oven: Electric, seconds: 150 }
+    - { oven: Electric, seconds: 158 }
+    - { oven: Electric, seconds: 165 }
+    - { oven: Electric, seconds: 170 }
+    - { oven: Electric, seconds: 176 }
+    - { oven: Electric, seconds: 181 }
+    - { oven: Electric, seconds: 185 }
+    - { oven: Electric, seconds: 190 }
+    - { oven: Electric, seconds: 197 }
+    - { oven: Electric, seconds: 204 }
+    - { oven: Electric, seconds: 212 }
+    - { oven: Electric, seconds: 221 }
+    - { oven: Electric, seconds: 236 }
+    - { oven: Electric, seconds: 262 }
+encoding: { x: oven, y: seconds }
+axes:
+  y: { label: Bake time (seconds) }
 ```
 
 ## Source
@@ -31,22 +50,41 @@ encoding: { x: region, y: ms }
 ````rmd
 ```chart
 type: boxplot
-title: Response latency by region (ms)
+title: The wood-fired oven bakes a pizza in half the time, and more evenly
+subtitle: Bake times of 28 margherita pizzas on one evening, by oven
 data:
   inline:
-    - { region: eu, ms: 142 }
-    - { region: eu, ms: 168 }
-    - { region: eu, ms: 185 }
-    - { region: eu, ms: 211 }
-    - { region: eu, ms: 240 }
-    - { region: eu, ms: 268 }
-    - { region: us, ms: 118 }
-    - { region: us, ms: 128 }
-    - { region: us, ms: 141 }
-    - { region: us, ms: 165 }
-    - { region: us, ms: 189 }
-    - { region: us, ms: 221 }
-encoding: { x: region, y: ms }
+    - { oven: Wood-fired, seconds: 88 }
+    - { oven: Wood-fired, seconds: 90 }
+    - { oven: Wood-fired, seconds: 92 }
+    - { oven: Wood-fired, seconds: 93 }
+    - { oven: Wood-fired, seconds: 95 }
+    - { oven: Wood-fired, seconds: 95 }
+    - { oven: Wood-fired, seconds: 96 }
+    - { oven: Wood-fired, seconds: 98 }
+    - { oven: Wood-fired, seconds: 99 }
+    - { oven: Wood-fired, seconds: 100 }
+    - { oven: Wood-fired, seconds: 102 }
+    - { oven: Wood-fired, seconds: 104 }
+    - { oven: Wood-fired, seconds: 105 }
+    - { oven: Wood-fired, seconds: 108 }
+    - { oven: Electric, seconds: 150 }
+    - { oven: Electric, seconds: 158 }
+    - { oven: Electric, seconds: 165 }
+    - { oven: Electric, seconds: 170 }
+    - { oven: Electric, seconds: 176 }
+    - { oven: Electric, seconds: 181 }
+    - { oven: Electric, seconds: 185 }
+    - { oven: Electric, seconds: 190 }
+    - { oven: Electric, seconds: 197 }
+    - { oven: Electric, seconds: 204 }
+    - { oven: Electric, seconds: 212 }
+    - { oven: Electric, seconds: 221 }
+    - { oven: Electric, seconds: 236 }
+    - { oven: Electric, seconds: 262 }
+encoding: { x: oven, y: seconds }
+axes:
+  y: { label: Bake time (seconds) }
 ```
 ````
 

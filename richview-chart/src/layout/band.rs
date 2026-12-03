@@ -4,14 +4,14 @@
 
 use super::kit::{self, ValueSide, XAxis};
 use super::types::Facets;
-use super::{BAND_OPACITY, Ctx, LINE_WIDTH, Painted, Style};
+use super::{BAND_OPACITY, Ctx, LINE_WIDTH, Painted, Style, place};
 use crate::axis::{self, Zero};
 use crate::curve;
 use crate::diag::Level;
-use crate::geometry::{Dot, Fill, Item, Observation, Path, Readout, ReadoutLine, Role, Stroke, Swatch};
+use crate::geometry::{Dot, Fill, Item, Observation, Path, Readout, ReadoutLine, Rect, Role, Stroke, Swatch};
 use crate::numbers;
 use crate::rows::{self, Num};
-use serde_json::json;
+use serde_json::{Value, json};
 
 const RATIO: f64 = 16.0 / 9.0;
 
@@ -355,6 +355,41 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
                 x: px,
                 readout: Readout { heading, lines }.into(),
             });
+        }
+        // The author's annotations over the band (FEA-CH-32): `x` on the chart's own x axis,
+        // and `y`, or the name of the centre or of either bound, on its value axis.
+        if !block.annotations.is_empty() {
+            let mut taken: Vec<Rect> = frame
+                .items
+                .iter()
+                .filter_map(|item| match item {
+                    Item::Text(text) => Some(text.bounds),
+                    _ => None,
+                })
+                .collect();
+            let x_at = |value: &Value| match x_axis {
+                XAxis::Calendar { .. } => value
+                    .as_str()
+                    .and_then(crate::time::parse_iso)
+                    .map(|(ms, _)| frame.x(ms as f64)),
+                XAxis::Numeric { .. } => place::numeric_anchor(value).map(|v| frame.x(v)),
+            };
+            let y_at = |value: &Value| place::numeric_anchor(value).map(|v| frame.y(v));
+            place::annotations_along(
+                ctx,
+                frame.plot,
+                place::Along {
+                    keys: &["x", &x_field],
+                    map: &x_at,
+                },
+                place::Along {
+                    keys: &["y", y_field.as_deref().unwrap_or("y"), &lo_field, &hi_field],
+                    map: &y_at,
+                },
+                &mut marks,
+                &mut taken,
+                &[],
+            );
         }
         panels.push(kit::xy_panel(ctx, outer, frame, marks, observations, name));
     }

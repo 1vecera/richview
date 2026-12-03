@@ -1,6 +1,6 @@
 # Report fonts
 
-`build.py` regenerates the font faces that reports embed: the catalogs `crates/richview-core/assets/fonts-{sleek,scientific,brutalist,editorial,hand-drawn}.css`, `crates/richview-core/assets/font-manifest.json` and `crates/richview-core/assets/font-coverage.txt` (one line per family: lowercase name, a tab, the hex code point ranges its faces embed, unioned over weights; the `style.glyph-missing` check reads it). Native builds compile the catalogs in; the build stages them as one `richview-fonts.css` beside each WebAssembly runtime, whose hosts provide it to the core.
+`build.py` regenerates the font faces that reports embed: the catalogs `crates/richview-chart-spec/assets/fonts-{sleek,scientific,brutalist,editorial,hand-drawn}.css`, `crates/richview-chart-spec/assets/font-manifest.json` and `crates/richview-chart-spec/assets/font-coverage.txt` (one line per family: lowercase name, a tab, the hex code point ranges its faces embed, unioned over weights; the `style.glyph-missing` check reads it). Native builds compile the catalogs in; the build stages them as one `richview-fonts.css` beside each WebAssembly runtime, whose hosts provide it to the core.
 
 ```sh
 uv run scripts/fonts/build.py           # download (cached in tmp/fonts-cache), verify, rebuild
@@ -44,6 +44,9 @@ Every file is fetched from a pinned commit of the upstream project and verified 
 | Space Mono | 400 | static Regular |
 | RichView Mono | 400, 600 | static Regular, SemiBold |
 | Patrick Hand | 400 | static Regular; tabular digits |
+| Patrick Hand Figures | 400 | RichView Sans 400's tabular digits 0–9 only, each centred in Patrick Hand's 495-unit digit cell; `unicode-range: U+0030-0039` |
+
+Hand-drawn letters its charts in `Patrick Hand Figures, Patrick Hand, cursive`. Patrick Hand's 7 reads as a 1 and its 4 is open at tick size, so a 70% tick looked like 10%; the figures family draws only the ten digits, so letters, signs, the line box and every advance stay Patrick Hand's, and titles and stat values keep Patrick Hand's own figures. `optical.py` measures the family as that stack. The face's rule names its lender after it (`/* figures from RichView Sans */`), so a report that embeds it carries the Source Sans 3 notice.
 
 `fonts_for_style` embeds every face of each family a style names, so a theme receives its italic and semibold faces without a catalog change. Variable sources are instanced with `fontTools.varLib.instancer`; outlines keep their overlap flags, and hinting is removed. Every face carries the `gasp` record for unhinted fonts (smoothing in both directions at every size).
 
@@ -79,6 +82,6 @@ The faces keep `kern`, `liga`, `tnum`, `lnum`, `pnum`, `onum` and `case` where t
 
 ## Licences
 
-All families are under the SIL Open Font License 1.1. The notices in `crates/richview-core/assets/font-licenses/` are embedded in every report and packaged with the binaries, together with the showcase notices in `assets/showcase/fonts/licenses/`; the files the two folders share are identical. Each notice begins with the copyright line of the pinned upstream licence, which names any Reserved Font Name, and `tests/fonts.rs` checks it against the manifest; the Source Serif 4, Source Sans 3, Source Code Pro, IBM Plex Mono and Geist Mono notices are the texts of the pinned upstream licence files, with LF line endings. Each face also keeps its upstream copyright (name ID 0), version, vendor and designer records, with the OFL description and URL.
+All families are under the SIL Open Font License 1.1. The notices in `crates/richview-chart-spec/assets/font-licenses/` are embedded in every report and packaged with the binaries, together with the showcase notices in `assets/showcase/fonts/licenses/`; the files the two folders share are identical. Each notice begins with the copyright line of the pinned upstream licence, which names any Reserved Font Name, and `tests/fonts.rs` checks it against the manifest; the Source Serif 4, Source Sans 3, Source Code Pro, IBM Plex Mono and Geist Mono notices are the texts of the pinned upstream licence files, with LF line endings. Each face also keeps its upstream copyright (name ID 0), version, vendor and designer records, with the OFL description and URL.
 
 Subset and instanced faces are Modified Versions under the OFL. Adobe reserves the font name "Source" (Source Serif 4, Source Sans 3, Source Code Pro) and IBM reserves "Plex" (IBM Plex Mono). The faces built from these families therefore use RichView Serif, RichView Sans, RichView Code and RichView Mono as both internal names and CSS family names. The other families declare no Reserved Font Name. The script reads the reservations from the pinned licence files and fails if an internal name or CSS family would use one. Original family names remain in source provenance and licence notices. The CSS aliases select the same font payloads; they do not change glyphs or metrics. Standalone landing and showcase fonts have their own declarations and notices.

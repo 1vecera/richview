@@ -30,6 +30,32 @@ fn report(charts: &[Value]) -> RenderedReport {
     report_with(charts, vec![])
 }
 
+#[test]
+fn compact_line_contains_only_projected_values_at_authored_precision() {
+    let data: Vec<Value> = (0..600)
+        .map(|i| {
+            json!({"x": i, "y": 12.3456789 + f64::from(i),
+        "private": "unprojected-secret"})
+        })
+        .collect();
+    let out = report(&[
+        json!({"type":"line", "title":"Projected", "readout_digits":4,
+        "encoding":{"x":"x", "y":"y"}, "data":{"inline":data}}),
+    ]);
+    let payload = common::payload(&out.charts[0]);
+    let columns = payload
+        .decode_columns()
+        .expect("valid codec")
+        .expect("compact line");
+    assert_eq!(columns.rows, 600);
+    assert!(!payload.columns.iter().any(|name| name == "private"));
+    assert!(!format!("{columns:?}").contains("unprojected-secret"));
+    assert!(!format!("{columns:?}").contains("12.3456789"));
+    let shown = payload.shown_rows();
+    let y = payload.columns.iter().position(|name| name == "y").unwrap();
+    assert_eq!(shown[0][y], json!(12.35));
+}
+
 /// Each `<figure>` of the report, from its opening tag to its closing tag.
 fn figures(html: &str) -> Vec<&str> {
     html.match_indices("<figure")

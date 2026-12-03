@@ -2,9 +2,11 @@
 //! reference, all written as RichView reports and rendered by the report engine (FEA-SF-41,
 //! FEA-SF-43, ARC-43). Every page wears the site header and footer (FEA-SF-28).
 use crate::{Result, chrome};
+mod commands;
 mod previews;
 mod public;
 mod reference;
+mod tables;
 
 pub(crate) fn hide_private_repository_links(root: &std::path::Path) -> Result<()> {
     public::hide_repository_links(root)
@@ -43,7 +45,7 @@ const GUIDES: &[(&str, &str)] = &[
     ("export", "Export HTML & PDF"),
     ("publishing", "Publish: walkthrough"),
     ("online-editor", "Edit a report online"),
-    ("self-hosting", "Run your own server"),
+    ("self-hosting", "Run your own Cowork server"),
     ("slides", "Slides"),
     ("tools", "CLI & MCP reference"),
     ("style-yaml", "Style YAML reference"),
@@ -55,6 +57,11 @@ const GUIDES: &[(&str, &str)] = &[
     ("recovery", "Diagnostics & repair"),
     ("access", "Server, access and API"),
     ("architecture", "Architecture & performance"),
+    ("charts-library", "RichView Charts"),
+    ("charts-javascript", "JavaScript & React"),
+    ("charts-python", "Python & notebooks"),
+    ("charts-rust", "Rust"),
+    ("charts-spec", "Chart spec reference"),
 ];
 
 const FEATURED: &[(&str, &str, &str, usize)] = &[
@@ -291,6 +298,13 @@ const NITTY_GRITTY: &[&str] = &[
     "access",
     "architecture",
 ];
+const CHARTS: &[&str] = &[
+    "charts-library",
+    "charts-javascript",
+    "charts-python",
+    "charts-rust",
+    "charts-spec",
+];
 
 /// The URL of a guide: the index is the docs root, the rest are clean URLs.
 fn guide_url(stem: &str) -> String {
@@ -325,7 +339,7 @@ struct ChartPage {
     chart_fence: String,
 }
 
-pub fn stage(root: &Path, public: &Path, flags: BuildFlags) -> Result<()> {
+pub fn stage(root: &Path, dist: &Path, public: &Path, flags: BuildFlags) -> Result<()> {
     let revision = "main";
     let docs = public.join("docs");
     // Pages of an older build (the single gallery page, the raw spec) must not linger.
@@ -334,6 +348,7 @@ pub fn stage(root: &Path, public: &Path, flags: BuildFlags) -> Result<()> {
     }
     fs::create_dir_all(&docs)?;
     fs::copy(root.join("assets/docs/docs.css"), docs.join("docs.css"))?;
+    stage_chart_demo(root, dist, &docs)?;
     let charts = read_chart_pages(root)?;
     let chart_count = charts.len().to_string();
     for &(stem, _) in GUIDES {
@@ -357,6 +372,12 @@ pub fn stage(root: &Path, public: &Path, flags: BuildFlags) -> Result<()> {
             source.replace(
                 "<!-- richview:diagnostic-reference -->",
                 &richview_core::spec::fragment("codes").ok_or("missing diagnostic reference")?,
+            )
+        } else if stem == "charts-spec" {
+            source.replace(
+                "<!-- richview:chart-package-types -->",
+                &richview_core::spec::fragment("chart-types")
+                    .ok_or("missing chart type reference")?,
             )
         } else {
             source
@@ -405,6 +426,10 @@ pub fn stage(root: &Path, public: &Path, flags: BuildFlags) -> Result<()> {
         fs::write(docs.join(format!("{stem}.html")), html)?;
         fs::write(docs.join(format!("{stem}.md")), source)?;
     }
+    fs::copy(
+        root.join("packages/charts-js/schema/chart.v1.schema.json"),
+        docs.join("chart.v1.schema.json"),
+    )?;
     reference::stage(root, &docs, &charts, flags)?;
     stage_gallery(root, public, &docs, &charts, flags)?;
     stage_time_series(root, &docs, &charts, flags)?;
@@ -427,6 +452,60 @@ pub fn stage(root: &Path, public: &Path, flags: BuildFlags) -> Result<()> {
     public::finish(&docs, flags, revision)?;
     reference::search_index(&docs)?;
     check_runtime_budget(&docs)?;
+    Ok(())
+}
+
+/// Stage the package's browser entry for the one docs page that owns the live chart demo.
+fn stage_chart_demo(root: &Path, dist: &Path, docs: &Path) -> Result<()> {
+    let package = dist.join("charts-package");
+    let package_out = docs.join("charts-package");
+    fs::create_dir_all(&package_out)?;
+    {
+        let file = "index.js";
+        let source = package.join(file);
+        if !source.is_file() {
+            return Err(format!("missing built chart package entry: {}", source.display()).into());
+        }
+        fs::copy(source, package_out.join(file))?;
+    }
+
+    // Keep the package loader's relative ./wasm URL while staging no SVG or report runtime files.
+    let wasm = docs.join("charts-package/wasm");
+    fs::create_dir_all(&wasm)?;
+    let chart_assets = dist.join("charts");
+    for file in ["richview_charts.js", "richview_charts_bg.wasm"] {
+        let source = chart_assets.join(file);
+        if !source.is_file() {
+            return Err(format!("missing staged chart Wasm asset: {}", source.display()).into());
+        }
+        fs::copy(source, wasm.join(file))?;
+    }
+    copy_chart_assets(&chart_assets.join("fonts"), &wasm.join("fonts"))?;
+    fs::copy(
+        root.join("assets/docs/charts-demo.js"),
+        docs.join("charts-demo.js"),
+    )?;
+    Ok(())
+}
+
+fn copy_chart_assets(source: &Path, destination: &Path) -> Result<()> {
+    if !source.is_dir() {
+        return Err(format!("missing staged chart font assets: {}", source.display()).into());
+    }
+    fs::create_dir_all(destination)?;
+    for entry in fs::read_dir(source)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        if kind.is_symlink() {
+            return Err(format!("Refusing chart asset symlink {}", entry.path().display()).into());
+        }
+        let target = destination.join(entry.file_name());
+        if kind.is_dir() {
+            copy_chart_assets(&entry.path(), &target)?;
+        } else if kind.is_file() {
+            fs::copy(entry.path(), target)?;
+        }
+    }
     Ok(())
 }
 
@@ -1596,6 +1675,7 @@ fn render_page_with_options(
         .map_err(|errors| format!("Documentation {name} failed: {errors:?}"))?;
     ensure_clean(name, &rendered.diagnostics)?;
     let (decorated, mut toc) = decorate(source, &rendered.html)?;
+    let decorated = replace_chart_demo_marker(source, &decorated, place)?;
     if place == Place::Gallery {
         toc.push_str("<details><summary>Chart types</summary>");
         for page in gallery_charts(charts) {
@@ -1746,12 +1826,42 @@ fn render_page_with_options(
     if needs_copy {
         scripts.push_str("<script src=\"/richview_docs.js\" defer></script><script src=\"/bootstrap.js\" defer></script>");
     }
-    let html = keep_short_code(&soft_breaks(&reference::field_anchors(&html)));
+    if place == Place::Guide("charts-library") {
+        scripts.push_str("<script src=\"/docs/charts-demo.js\" type=\"module\"></script>");
+    }
+    let html = tables::stacked(&keep_short_code(&soft_breaks(&reference::field_anchors(
+        &html,
+    ))));
     Ok(chrome::share_metadata(&html.replacen(
         "</body>",
         &format!("{scripts}</body>"),
         1,
     )))
+}
+
+const CHART_DEMO_MARKER: &str = "{{charts-demo}}";
+// Design review pending: the notice before the interactive chart comes into view.
+const CHART_DEMO_PLACEHOLDER: &str = "<div id=\"charts-live-demo\"><p id=\"charts-demo-notice\" role=\"status\" aria-live=\"polite\">The interactive chart appears here when JavaScript is on.</p></div>";
+
+fn replace_chart_demo_marker(source: &str, html: &str, place: Place<'_>) -> Result<String> {
+    let markers = source.matches(CHART_DEMO_MARKER).count();
+    if place != Place::Guide("charts-library") {
+        if markers != 0 {
+            return Err("the chart demo marker is only allowed on charts-library".into());
+        }
+        return Ok(html.to_owned());
+    }
+    if markers != 1 {
+        return Err(format!(
+            "charts-library requires exactly one {CHART_DEMO_MARKER} marker; found {markers}"
+        )
+        .into());
+    }
+    let paragraph = format!("<p>{CHART_DEMO_MARKER}</p>");
+    if html.matches(&paragraph).count() != 1 {
+        return Err("the chart demo marker did not render as one paragraph".into());
+    }
+    Ok(html.replacen(&paragraph, CHART_DEMO_PLACEHOLDER, 1))
 }
 
 /// Offers a line break after the dots, slashes and underscores of the inline code in table cells,
@@ -2008,6 +2118,8 @@ fn sidebar(place: Place, charts: &[ChartPage], flags: BuildFlags) -> String {
     guides(&mut html, REFERENCES);
     html.push_str("<p class=\"docs-nav__group\">Nitty-gritty</p>");
     guides(&mut html, NITTY_GRITTY);
+    html.push_str("<p class=\"docs-nav__group\">RichView Charts</p>");
+    guides(&mut html, CHARTS);
     html.push_str("</nav>");
     if !flags.install_enabled {
         html.push_str("<p class=\"docs-sidebar__note\">Hosted installer: at launch</p>");
@@ -2136,6 +2248,11 @@ fn decorate(source: &str, rendered: &str) -> Result<(String, String)> {
                     };
                     let prose = language == "text" && label == "Agent prompt";
                     let code = highlight(&code, &language);
+                    // A command's lines are elements, so a wrapped piece hangs under its line.
+                    let code = match language.as_str() {
+                        "sh" | "bash" | "powershell" => commands::lines(&code),
+                        _ => code,
+                    };
                     html.replace_range(start..end, &format!("<figure class=\"docs-code{}\"><figcaption><span>{}</span><button type=\"button\" data-copy-code aria-label=\"Copy {} example\">Copy</button></figcaption><pre tabindex=\"0\" aria-label=\"{} example\"><code class=\"language-{language}\">{code}</code></pre></figure>", if prose { " docs-code--prose" } else { "" }, escape(label), escape(label), escape(label)));
                 }
             }
@@ -2212,6 +2329,118 @@ fn ensure_clean(name: &str, diagnostics: &[richview_core::document::Diagnostic])
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn chart_demo_marker_and_module_are_scoped_to_the_library_page() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let source = std::fs::read_to_string(root.join("docs/public/charts-library.md")).unwrap();
+        let library = render_page(
+            &source,
+            "charts-library",
+            Place::Guide("charts-library"),
+            &[],
+            BuildFlags::default(),
+        )
+        .unwrap();
+        assert_eq!(library.matches("id=\"charts-live-demo\"").count(), 1);
+        assert_eq!(library.matches("id=\"charts-demo-notice\"").count(), 1);
+        assert_eq!(
+            library
+                .matches("<script src=\"/docs/charts-demo.js\" type=\"module\"></script>")
+                .count(),
+            1
+        );
+
+        let other = render_page(
+            "# JavaScript guide\n\nA short guide.\n",
+            "charts-javascript",
+            Place::Guide("charts-javascript"),
+            &[],
+            BuildFlags::default(),
+        )
+        .unwrap();
+        assert!(!other.contains("charts-live-demo"));
+        assert!(!other.contains("charts-demo.js"));
+
+        let missing = source.replace("{{charts-demo}}", "");
+        assert!(
+            render_page(
+                &missing,
+                "charts-library",
+                Place::Guide("charts-library"),
+                &[],
+                BuildFlags::default(),
+            )
+            .unwrap_err()
+            .to_string()
+            .contains("found 0")
+        );
+        let repeated = format!("{source}\n{{{{charts-demo}}}}\n");
+        assert!(
+            render_page(
+                &repeated,
+                "charts-library",
+                Place::Guide("charts-library"),
+                &[],
+                BuildFlags::default(),
+            )
+            .unwrap_err()
+            .to_string()
+            .contains("found 2")
+        );
+    }
+
+    const CHART_DEMO_ENTRY: &str = "export const entry = true;";
+    const EMPTY_WASM: &[u8] = b"\0asm\x01\0\0\0";
+
+    fn write_chart_demo_fixture(dist: &Path) {
+        let package = dist.join("charts-package");
+        let runtime = dist.join("charts");
+        let fonts = runtime.join("fonts");
+        fs::create_dir_all(&package).unwrap();
+        fs::create_dir_all(&fonts).unwrap();
+        fs::write(package.join("index.js"), CHART_DEMO_ENTRY).unwrap();
+        fs::write(
+            runtime.join("richview_charts.js"),
+            "export default async () => {};",
+        )
+        .unwrap();
+        fs::write(runtime.join("richview_charts_bg.wasm"), EMPTY_WASM).unwrap();
+        fs::write(fonts.join("air.woff2"), b"font bytes").unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn chart_demo_stages_package_wasm_and_fonts_and_refuses_symlinks() {
+        use std::os::unix::fs::symlink;
+
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path().join("checkout");
+        let dist = root.join("dist");
+        write_chart_demo_fixture(&dist);
+        fs::create_dir_all(root.join("assets/docs")).unwrap();
+        fs::write(root.join("assets/docs/charts-demo.js"), "// demo").unwrap();
+
+        let docs = folder.path().join("web/docs");
+        stage_chart_demo(&root, &dist, &docs).unwrap();
+        assert_eq!(
+            fs::read_to_string(docs.join("charts-package/index.js")).unwrap(),
+            CHART_DEMO_ENTRY
+        );
+        assert!(
+            docs.join("charts-package/wasm/richview_charts_bg.wasm")
+                .is_file()
+        );
+        assert!(docs.join("charts-package/wasm/fonts/air.woff2").is_file());
+
+        let outside = folder.path().join("outside.txt");
+        fs::write(&outside, "outside").unwrap();
+        symlink(&outside, dist.join("charts/fonts/linked.woff2")).unwrap();
+        let error = stage_chart_demo(&root, &dist, &folder.path().join("web/second-docs"))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("Refusing chart asset symlink"), "{error}");
+    }
+
     #[test]
     fn docs_pages_stay_flat_while_reports_keep_their_presets_background() {
         // Hand-drawn's paper grain is the only preset page background (DRAFT-34).
@@ -2497,18 +2726,26 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         fs::create_dir_all(root.join("tmp")).unwrap();
         let scratch = tempfile::tempdir_in(root.join("tmp")).unwrap();
+        let dist = scratch.path().join("dist");
+        write_chart_demo_fixture(&dist);
         let output = scratch.path().join(folder);
         fs::create_dir_all(&output).unwrap();
-        for file in [
-            "richview_runtime.js",
-            "richview_runtime_bg.wasm",
-            "richview_runtime_bg.wasm.gz",
-        ] {
-            fs::copy(root.join("dist/web").join(file), output.join(file)).unwrap();
-        }
+        // Preview staging replaces wasm-bindgen's fetch with the embedded module.
+        fs::write(
+            output.join("richview_runtime.js"),
+            "async function __wbg_init(module_or_path) { module_or_path = fetch(module_or_path); }",
+        )
+        .unwrap();
+        fs::write(output.join("richview_runtime_bg.wasm"), EMPTY_WASM).unwrap();
+        fs::write(
+            output.join("richview_runtime_bg.wasm.gz"),
+            crate::compress::runtime(EMPTY_WASM).unwrap(),
+        )
+        .unwrap();
         fs::copy(root.join("assets/_headers"), output.join("_headers")).unwrap();
         stage(
             &root,
+            &dist,
             &output,
             BuildFlags {
                 install_enabled: enabled,
@@ -2518,6 +2755,15 @@ mod tests {
         )
         .unwrap();
         let docs = output.join("docs");
+        let chart_library = fs::read_to_string(docs.join("charts-library.html")).unwrap();
+        assert!(
+            chart_library
+                .contains("<script src=\"/docs/charts-demo.js\" type=\"module\"></script>")
+        );
+        assert_eq!(
+            fs::read_to_string(docs.join("charts-package/index.js")).unwrap(),
+            CHART_DEMO_ENTRY
+        );
         let guide = fs::read_to_string(docs.join("publishing.html")).unwrap();
         // The live site redirects a page's `.html` name, so the guide names the page as it serves it.
         assert!(guide.contains("/docs/example/Rendered/publisher\""));
@@ -2604,6 +2850,14 @@ mod tests {
             let page = fs::read_to_string(docs.join(format!("{stem}.html"))).unwrap();
             assert!(!page.contains(CHART_COUNT), "{stem} keeps the count's slot");
         }
+        let chart_spec = fs::read_to_string(docs.join("charts-spec.html")).unwrap();
+        assert!(!chart_spec.contains("richview:chart-package-types"));
+        assert!(chart_spec.contains("Required channels"));
+        assert_eq!(
+            fs::read(docs.join("chart.v1.schema.json")).unwrap(),
+            fs::read(root.join("packages/charts-js/schema/chart.v1.schema.json")).unwrap(),
+            "the published schema URL must serve the package schema"
+        );
         assert_eq!(
             gallery.matches("data-rv-payload>").count(),
             gallery_charts(&pages).count() + 3,
@@ -3031,6 +3285,12 @@ mod tests {
         assert!(at("href=\"/docs/reference#diagnostic-codes\"") < at("href=\"/docs/tools\""));
         assert!(at("href=\"/docs/tools\"") < at("href=\"/docs/style-yaml\""));
         assert!(at("href=\"/docs/style-yaml\"") < at(">Nitty-gritty<"));
+        assert!(at(">Nitty-gritty<") < at(">RichView Charts<"));
+        for &(stem, _) in GUIDES {
+            if CHARTS.contains(&stem) {
+                assert!(at(&format!("href=\"/docs/{stem}\"")) > at(">RichView Charts<"));
+            }
+        }
         // Every guide has one entry, and the pager walks them in the sidebar's order.
         let mut last = 0;
         for &(stem, _) in GUIDES {
@@ -3170,25 +3430,65 @@ mod tests {
                 .split("</script>")
                 .next()
                 .unwrap();
-            let payload: serde_json::Value = serde_json::from_str(payload).unwrap();
-            assert_eq!(payload["rows"].as_array().unwrap().len(), rows);
-            let columns = payload["columns"].as_array().unwrap();
-            let y = columns.iter().position(|column| column == field).unwrap();
+            let payload: richview_chart::payload::Payload = serde_json::from_str(payload).unwrap();
+            let compact = payload.decode_columns().expect("the chart payload decodes");
+            let count = compact
+                .as_ref()
+                .map_or(payload.rows.len(), |data| data.rows);
+            assert_eq!(count, rows);
+            let y = payload
+                .columns
+                .iter()
+                .position(|column| column == field)
+                .unwrap();
+            let raw = |row: usize, column: usize| {
+                if let Some(data) = &compact {
+                    payload
+                        .column_view(data, false, None)
+                        .unwrap()
+                        .cell(row, &payload.columns[column])
+                } else {
+                    payload.rows[row][column].clone()
+                }
+            };
             if name == "us-cpi-components" {
-                let month = columns.iter().position(|column| column == "month").unwrap();
-                let gap = payload["rows"]
-                    .as_array()
-                    .unwrap()
+                let month = payload
+                    .columns
                     .iter()
-                    .find(|row| row[month] == "2025-10")
+                    .position(|column| column == "month")
                     .unwrap();
-                assert!(gap[y].is_null(), "The missing CPI month must remain a gap");
+                let gap = (0..count)
+                    .find(|&row| raw(row, month) == "2025-10")
+                    .unwrap();
+                assert!(
+                    raw(gap, y).is_null(),
+                    "The missing CPI month must remain a gap"
+                );
             }
             if name == "de-power-15min" {
+                let shown = if let Some(data) = &compact {
+                    assert!(
+                        payload
+                            .compact
+                            .as_ref()
+                            .unwrap()
+                            .shown
+                            .iter()
+                            .any(|name| name == field)
+                    );
+                    let view = payload.column_view(data, true, None).unwrap();
+                    (0..count)
+                        .map(|row| view.cell(row, field))
+                        .collect::<Vec<_>>()
+                } else {
+                    payload
+                        .shown
+                        .get(field)
+                        .expect("shown price column")
+                        .clone()
+                };
                 assert!(
-                    payload["shown"][field]
-                        .as_array()
-                        .unwrap()
+                    shown
                         .iter()
                         .any(|price| price.as_f64().is_some_and(|price| price < 0.0)),
                     "Negative electricity prices must survive rendering"

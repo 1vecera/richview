@@ -19,6 +19,10 @@ use serde_json::json;
 const RATIO: f64 = 2.0;
 const KEY_W: f64 = 240.0;
 const KEY_H: f64 = 8.0;
+/// The no-data swatch's side and the OKLab distance the ramp's low end keeps from that fill,
+/// so a country without a row never reads as a low value (the calendar's key does the same).
+const SWATCH: f64 = 8.0;
+const NO_DATA_STEP: f64 = 0.08;
 const POINT: f64 = 4.0;
 const BUBBLE: f64 = 14.0;
 /// How far a reader zooms in: the boundaries are drawn for a world map, and beyond this a
@@ -231,7 +235,7 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
             .filter_map(|r| r.value)
             .fold(0.0f64, |m, v| m.max(v.abs())),
     );
-    let scale = Scale::new(&ctx.style, top);
+    let scale = Scale::new(&ctx.style, top).away_from(ctx.style.rule_soft, NO_DATA_STEP);
     let has_values = regions.iter().flatten().any(|r| r.value.is_some());
     let biggest = spots.iter().flatten().filter_map(|s| s.size).fold(0.0f64, f64::max);
     // Project every boundary once; Antarctica stays off the base map unless the data names it.
@@ -576,13 +580,39 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
     let mut figure_items = Vec::new();
     if has_values {
         // A key that decodes the colour: the ramp from zero to the scale's top.
+        // A country drawn without a value gets its own swatch first, named "No data".
         let y = height + 12.0;
-        let key_w = KEY_W.min(width);
+        let valued_country = |c: usize| regions.iter().flatten().any(|r| r.country == c && r.value.is_some());
+        let no_data = drawn.iter().any(|&c| !valued_country(c));
+        let mut kx = 0.0;
+        if no_data {
+            let label = "No data";
+            figure_items.push(Item::Rect {
+                rect: Rect::new(0.0, y, SWATCH, KEY_H),
+                fill: Fill::solid(plain),
+                stroke: None,
+                radius: [1.0; 4],
+                role: Role::Key,
+                series: None,
+                obs: None,
+            });
+            figure_items.push(Item::Text(ctx.text_mid(
+                label,
+                SWATCH + 6.0,
+                y + KEY_H / 2.0,
+                Anchor::Start,
+                Face::Data,
+                Role::Key,
+                ctx.style.ink_soft,
+            )));
+            kx = SWATCH + 6.0 + ctx.text_width(label) + 24.0;
+        }
+        let key_w = KEY_W.min(width - kx).max(60.0);
         let steps = 32;
         for s in 0..steps {
             let t = s as f64 / steps as f64;
             figure_items.push(Item::Rect {
-                rect: Rect::new(t * key_w, y, key_w / steps as f64 + 0.3, KEY_H),
+                rect: Rect::new(kx + t * key_w, y, key_w / steps as f64 + 0.3, KEY_H),
                 fill: Fill::solid(Style::rgba(scale.color(t * top))),
                 stroke: None,
                 radius: [0.0; 4],
@@ -593,7 +623,7 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
         }
         let format = block.label_format(&block.y, ctx.locale);
         let baseline = y + KEY_H + 4.0 + ctx.style.font.vertical().0 * ctx.size();
-        for (v, x, anchor) in [(0.0, 0.0, Anchor::Start), (top, key_w, Anchor::End)] {
+        for (v, x, anchor) in [(0.0, kx, Anchor::Start), (top, kx + key_w, Anchor::End)] {
             figure_items.push(Item::Text(ctx.text(
                 &numbers::value(v, &format),
                 x,

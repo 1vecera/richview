@@ -309,7 +309,7 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
             min: Some(y_extent[0]),
             max: Some(y_extent[1]),
         };
-        let frame = kit::xy_frame(
+        let mut frame = kit::xy_frame(
             ctx,
             &plan,
             outer,
@@ -317,6 +317,10 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
             Some(&x_title),
             &side,
         );
+        // Positions on one side of zero: the plot passes zero only for half an arrow.
+        if ye[0] >= 0.0 || ye[1] <= 0.0 {
+            kit::soft_zero_line(ctx, &mut frame.items);
+        }
         let mut marks: Vec<Item> = Vec::new();
         let mut observations: Vec<Observation> = Vec::new();
         for a in &per_panel[fi] {

@@ -1,0 +1,19 @@
+[package]
+name = "richview-chart-spec"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Pure chart vocabulary, validation and preparation for RichView"
+homepage = "https://richview.ai/docs/charts-library"
+documentation = "https://richview.ai/docs/charts-library"
+publish = ["crates-io"]
+
+[features]
+report-fixes = []
+svg-fonts = []
+
+[dependencies]
+richview-chart = { path = "../../richview-chart", version = "0.1.0" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

@@ -3337,7 +3337,7 @@
 			"title": "Generated npm packages",
 			"question": "Do users lose anything when `@richview/core` and `@richview/charts` leave the rewrite?",
 			"why": "Both are generated as `3.0.0-alpha.0` packages from the Wasm build, have never been published to npm and have no consumer in the product; their only distribution was as tarballs in the GitHub prerelease of 2026-10-12, which OPN-28 deletes. ARC-48 and ARC-49 drop the components, and INT-32 rules out a public chart library; this card records what that removes.",
-			"proposed": "Nothing a user relies on: both packages and their build steps go, as ARC-48 and ARC-49 decide, with the prerelease tarballs (OPN-28) and the Node boundary harness (PRF-17). The browser API stays internal to the site and report runtimes (ARC-36). A JavaScript package returns only through a new feature card when an outside consumer needs one, generated from the runtime API and published only with Daniel's authorization (INT-41).",
+			"proposed": "The old generated packages go: both and their build steps, as ARC-48 and ARC-49 decide, with the prerelease tarballs (OPN-28) and the Node boundary harness (PRF-17). The browser API stays internal to the site and report runtimes (ARC-36). The JavaScript package an outside consumer needs is RichView Charts, `@richviewai/richview-charts` (INT-32), published only with Daniel's authorization (INT-41).",
 			"confidence": "observed",
 			"sources": [
 				{
@@ -3364,6 +3364,10 @@
 					"label": "ARC-48 and ARC-49 drop the packages; OPN-28 deletes the prerelease; PRF-17 deletes the Node harness without a package",
 					"ref": "docs/lockdown/parts/03-architecture.json (ARC-48, ARC-49)",
 					"date": "2026-10-22"
+				},
+				{
+					"label": "Daniel's go for RichView Charts as a published package (30 Nov 2026, 22:47) and the npm scope @richviewai (1 Dec 2026, 09:52: \"nope, use richviewai\"), relayed by the chief of staff",
+					"date": "2026-12-01"
 				}
 			]
 		},

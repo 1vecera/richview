@@ -23,6 +23,8 @@ pub enum LinkPurpose {
     Signup,
     Reset,
     Invite,
+    #[serde(rename = "verify_deletion")]
+    VerifyDeletion,
 }
 
 impl LinkPurpose {
@@ -31,7 +33,7 @@ impl LinkPurpose {
     fn lifetime(self) -> u64 {
         match self {
             Self::Signup | Self::Invite => DAY,
-            Self::Reset => HOUR,
+            Self::Reset | Self::VerifyDeletion => HOUR,
         }
     }
 }
@@ -48,6 +50,11 @@ pub(crate) struct Link {
     /// The invitation an `invite` link accepts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub invitation: Option<String>,
+    /// Whether the issuer created this link without an account-state invitation.
+    #[serde(default)]
+    pub untracked_invitation: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verification_session: Option<String>,
 }
 
 pub(crate) struct Links {
@@ -102,6 +109,21 @@ impl Links {
         let mut records = self.records.lock().map_err(|_| "Links lock poisoned")?;
         let mut next = records.clone();
         next.retain(|record| !record.email.eq_ignore_ascii_case(email));
+        if next.len() != records.len() {
+            self.save(&next)?;
+            *records = next;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn purge_invitations(&self, invitations: &[String]) -> Result<(), String> {
+        let mut records = self.records.lock().map_err(|_| "Links lock poisoned")?;
+        let mut next = records.clone();
+        next.retain(|link| {
+            link.invitation
+                .as_ref()
+                .is_none_or(|id| !invitations.contains(id))
+        });
         if next.len() != records.len() {
             self.save(&next)?;
             *records = next;
@@ -235,7 +257,14 @@ impl Links {
     }
 
     pub fn issue(&self, email: &str, purpose: LinkPurpose) -> Result<Option<String>, String> {
-        self.issue_for(email, purpose, None, purpose == LinkPurpose::Signup)
+        self.issue_for(
+            email,
+            purpose,
+            None,
+            None,
+            purpose == LinkPurpose::Signup,
+            false,
+        )
     }
 
     /// Reserve only the anonymous share of history for a public signup or unknown reset.
@@ -244,7 +273,7 @@ impl Links {
         email: &str,
         purpose: LinkPurpose,
     ) -> Result<Option<String>, String> {
-        self.issue_for(email, purpose, None, true)
+        self.issue_for(email, purpose, None, None, true, false)
     }
 
     /// An invitation link counts against the address's mail limits like any other link.
@@ -253,6 +282,39 @@ impl Links {
             email,
             LinkPurpose::Invite,
             Some(invitation.to_owned()),
+            None,
+            false,
+            false,
+        )
+    }
+
+    /// Issue a link without an account-state invitation, retaining the existing standalone path.
+    pub fn issue_untracked_invite(
+        &self,
+        email: &str,
+        invitation: &str,
+    ) -> Result<Option<String>, String> {
+        self.issue_for(
+            email,
+            LinkPurpose::Invite,
+            Some(invitation.to_owned()),
+            None,
+            false,
+            true,
+        )
+    }
+
+    pub fn issue_deletion_verification(
+        &self,
+        email: &str,
+        session: &str,
+    ) -> Result<Option<String>, String> {
+        self.issue_for(
+            email,
+            LinkPurpose::VerifyDeletion,
+            None,
+            Some(session.to_owned()),
+            false,
             false,
         )
     }
@@ -262,7 +324,9 @@ impl Links {
         email: &str,
         purpose: LinkPurpose,
         invitation: Option<String>,
+        verification_session: Option<String>,
         anonymous: bool,
+        untracked_invitation: bool,
     ) -> Result<Option<String>, String> {
         let Some(email) = crate::email::normalize(email) else {
             return Ok(None);
@@ -300,6 +364,8 @@ impl Links {
             expires: at + purpose.lifetime(),
             used: false,
             invitation,
+            untracked_invitation,
+            verification_session,
         });
         self.save(&next)?;
         *records = next;
@@ -381,6 +447,8 @@ mod cleanup_tests {
                 expires: at - 1,
                 used: false,
                 invitation: None,
+                untracked_invitation: false,
+                verification_session: None,
             });
             links.save(&records).unwrap();
         }
@@ -445,6 +513,8 @@ mod cleanup_tests {
             expires: at - DAY + HOUR,
             used: false,
             invitation: None,
+            untracked_invitation: false,
+            verification_session: None,
         };
         let recent = Link {
             sha256: "recent".into(),

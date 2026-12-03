@@ -2,23 +2,29 @@
 // and the evidence store keeps run folders only for the latest run per open PR. Receipts, stored
 // captures, baselines and the change log always stay.
 
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import type { StoredReceipt } from "./store.mts";
 
-/**
- * Where run temp folders live. Steps get theirs as `TMPDIR`, and macOS caps a socket path at 103
- * bytes: Chromium's singleton socket under the 48-byte `/var/folders/…/T` would not fit, so on
- * macOS the folders live in `/tmp`.
- */
-export const TEMP_ROOT = process.platform === "darwin" ? "/tmp" : tmpdir();
+/** Select an override only when the complete Chromium singleton socket still fits on macOS. */
+export function tempRoot({ env = process.env, platform = process.platform, systemTemp = tmpdir() }: { env?: NodeJS.ProcessEnv; platform?: NodeJS.Platform; systemTemp?: string } = {}) {
+	const configured = env.RV_GATE_TEMP_ROOT;
+	if (configured === undefined) return platform === "darwin" ? "/tmp" : systemTemp;
+	if (!configured || !isAbsolute(configured) || configured.includes("\0")) throw new Error("RV_GATE_TEMP_ROOT must be a non-empty absolute path");
+	const root = resolve(configured);
+	// Chromium creates this socket two levels under TMPDIR; macOS permits at most 103 bytes.
+	const socket = join(root, "rvg-XXXXXX", ".org.chromium.Chromium.XXXXXX", "SingletonSocket");
+	if (Buffer.byteLength(socket) > 103) throw new Error("RV_GATE_TEMP_ROOT leaves no room for Chromium's 103-byte socket path");
+	return root;
+}
 
-/**
- * A fresh temp folder for one run. Steps get it as `TMPDIR`, so the temp files of the tests they
- * start go with it.
- */
+/** Where a run's TMPDIR lives; macOS defaults to /tmp because its usual temp path is too long. */
+export const TEMP_ROOT = tempRoot();
+
+/** Create a fresh temp folder for one run, making a configured root when needed. */
 export function runTemp(root = TEMP_ROOT) {
+	mkdirSync(root, { recursive: true });
 	return mkdtempSync(join(root, "rvg-"));
 }
 

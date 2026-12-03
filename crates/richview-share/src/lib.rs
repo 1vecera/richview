@@ -69,6 +69,28 @@ pub fn chart_svg(charts: &[serde_json::Value]) -> Option<String> {
     theme.ui_font = CHART_FAMILY.into();
     theme.figures_font = None;
     theme.motion = false;
+    if let Some(data) = payload.decode_columns().ok()? {
+        let view = payload.column_view(&data, false, None)?;
+        let controls = Controls::parse_columns(&payload.block, &view);
+        let resolved = if controls.is_empty() {
+            None
+        } else {
+            Some(controls.chart_columns(&payload.block, &view, &controls.initial())?)
+        };
+        let chosen = resolved.as_ref().map_or(&block, |state| &state.block);
+        if chosen.kind != richview_chart::block::ChartType::Line {
+            return None;
+        }
+        let kept = resolved.as_ref().map(|state| state.kept.as_slice());
+        let view = payload.column_view(&data, false, kept)?;
+        return Some(richview_chart::vector::share_svg_columns(
+            chosen,
+            &view,
+            &theme,
+            CHART_PANEL.0,
+            CHART_PANEL.1,
+        ));
+    }
     let objects = payload.objects();
     let controls = Controls::parse(&payload.block, &objects);
     let state = controls.initial();

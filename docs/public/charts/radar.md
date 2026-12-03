@@ -8,23 +8,23 @@ Use a radar chart to compare groups across a handful of measures that share a sc
 
 ```chart
 type: radar
-title: Beta is steadier and cheaper, Alpha is faster
-subtitle: Score per skill and team
+title: The superzoom reaches furthest but gives up low light and pocket size
+subtitle: Review scores out of 10
 data:
   inline:
-    - {skill: Speed, team: Alpha, score: 80}
-    - {skill: Reliability, team: Alpha, score: 65}
-    - {skill: Cost, team: Alpha, score: 40}
-    - {skill: Docs, team: Alpha, score: 70}
-    - {skill: Support, team: Alpha, score: 55}
-    - {skill: Speed, team: Beta, score: 50}
-    - {skill: Reliability, team: Beta, score: 90}
-    - {skill: Cost, team: Beta, score: 75}
-    - {skill: Docs, team: Beta, score: 45}
-    - {skill: Support, team: Beta, score: 85}
-encoding: {x: skill, y: score, color: team}
+    - { measure: Zoom, camera: Superzoom, score: 9 }
+    - { measure: Low light, camera: Superzoom, score: 4 }
+    - { measure: Battery, camera: Superzoom, score: 7 }
+    - { measure: Pocket size, camera: Superzoom, score: 2 }
+    - { measure: Video, camera: Superzoom, score: 6 }
+    - { measure: Zoom, camera: Compact, score: 3 }
+    - { measure: Low light, camera: Compact, score: 8 }
+    - { measure: Battery, camera: Compact, score: 6 }
+    - { measure: Pocket size, camera: Compact, score: 9 }
+    - { measure: Video, camera: Compact, score: 7 }
+encoding: { x: measure, y: score, color: camera }
 axes:
-  y: {label: Score}
+  y: { label: Score, min: 0, max: 10 }
 ```
 
 ## Source
@@ -32,23 +32,23 @@ axes:
 ````rmd
 ```chart
 type: radar
-title: Beta is steadier and cheaper, Alpha is faster
-subtitle: Score per skill and team
+title: The superzoom reaches furthest but gives up low light and pocket size
+subtitle: Review scores out of 10
 data:
   inline:
-    - {skill: Speed, team: Alpha, score: 80}
-    - {skill: Reliability, team: Alpha, score: 65}
-    - {skill: Cost, team: Alpha, score: 40}
-    - {skill: Docs, team: Alpha, score: 70}
-    - {skill: Support, team: Alpha, score: 55}
-    - {skill: Speed, team: Beta, score: 50}
-    - {skill: Reliability, team: Beta, score: 90}
-    - {skill: Cost, team: Beta, score: 75}
-    - {skill: Docs, team: Beta, score: 45}
-    - {skill: Support, team: Beta, score: 85}
-encoding: {x: skill, y: score, color: team}
+    - { measure: Zoom, camera: Superzoom, score: 9 }
+    - { measure: Low light, camera: Superzoom, score: 4 }
+    - { measure: Battery, camera: Superzoom, score: 7 }
+    - { measure: Pocket size, camera: Superzoom, score: 2 }
+    - { measure: Video, camera: Superzoom, score: 6 }
+    - { measure: Zoom, camera: Compact, score: 3 }
+    - { measure: Low light, camera: Compact, score: 8 }
+    - { measure: Battery, camera: Compact, score: 6 }
+    - { measure: Pocket size, camera: Compact, score: 9 }
+    - { measure: Video, camera: Compact, score: 7 }
+encoding: { x: measure, y: score, color: camera }
 axes:
-  y: {label: Score}
+  y: { label: Score, min: 0, max: 10 }
 ```
 ````
 
@@ -62,6 +62,6 @@ axes:
 
 ## Interactions
 
-- Hover or focus a point to read its value; the pointer picks the nearest point within reach.
+- Hover or focus a point to read its value; the pointer picks the nearest point within reach, and a dark outline marks it.
 - Click a legend entry to toggle a series when the chart has several.
 - Open the Table view, Download PNG or CSV, or Expand the chart.

@@ -350,7 +350,9 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
     }
     if untiled > 0 {
         ctx.note.push(format!(
-            "{untiled} parts are too small to draw and are only in the table and the keyboard order"
+            "{} too small to draw and {} only in the table and the keyboard order",
+            super::count(untiled, "part is", "parts are"),
+            super::verb(untiled, "is", "are")
         ));
     }
     let leaves: usize = trees

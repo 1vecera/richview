@@ -25,6 +25,12 @@ pub(super) struct Nav<'a> {
     pub orgs: &'a [(String, String)],
 }
 
+impl Nav<'_> {
+    fn single(&self) -> bool {
+        self.org.is_some_and(|(id, _)| id == "default")
+    }
+}
+
 /// The app's one stroke set on a 16 px grid, drawn for RichView: navigation, actions and who can
 /// open a report. Pages that carry the app's chrome include it once; [`icon`] draws from it.
 pub(super) const ICONS: &str = concat!(
@@ -154,6 +160,7 @@ fn app_chrome(
     // Members and CLI tokens belong to an organization; someone with only shared reports has none.
     let in_organization = nav.org.is_some() || !nav.orgs.is_empty();
     let page = match current {
+        "members" if nav.single() => "People and roles",
         "members" => "Members",
         "tokens" => "CLI tokens",
         "account" => "Account",
@@ -182,10 +189,31 @@ fn app_chrome(
             escape(show)
         )
     };
+    let people = if nav.single() && current == "members" {
+        " people-page"
+    } else {
+        ""
+    };
+    let search = if people.is_empty() {
+        format!(
+            "<form class=\"app-search\" method=\"get\" action=\"/\" role=\"search\">{scope}{}<input type=\"search\" name=\"q\" value=\"{}\" placeholder=\"Search reports\" aria-label=\"Search reports by title\"></form>",
+            icon("search"),
+            escape(query)
+        )
+    } else {
+        String::new()
+    };
+    let tabs = if nav.single() { " app-nav--fade" } else { "" };
     format!(
-        "<aside class=\"app-rail\"><div class=\"app-rail__in\"><a class=\"app-brand\" href=\"/\">{MARK}<span>RichView</span></a>{organization}<nav class=\"app-nav\" aria-label=\"Account navigation\">{}{}{}{}<a class=\"app-nav__docs\" href=\"https://richview.ai/docs/\">{}<span>Docs</span></a></nav><div class=\"app-me\"><span class=\"app-me__avatar\" aria-hidden=\"true\">{}</span><span class=\"app-me__who\"><strong>{}</strong><span>{}</span></span><form method=\"post\" action=\"/ui/sign-out\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><button class=\"app-me__out\" type=\"submit\">{}<span>Sign out</span></button></form></div></div></aside><header class=\"app-top\"><p class=\"app-crumbs\">{crumbs}{place}</p><form class=\"app-search\" method=\"get\" action=\"/\" role=\"search\">{scope}{}<input type=\"search\" name=\"q\" value=\"{}\" placeholder=\"Search reports\" aria-label=\"Search reports by title\"></form></header>",
+        "<aside class=\"app-rail\"><div class=\"app-rail__in\"><a class=\"app-brand\" href=\"/\">{MARK}<span>RichView</span></a>{organization}<nav class=\"app-nav{tabs}\" aria-label=\"Account navigation\">{}{}{}{}<a class=\"app-nav__docs\" href=\"https://richview.ai/docs/\">{}<span>Docs</span></a></nav><div class=\"app-me\"><span class=\"app-me__avatar\" aria-hidden=\"true\">{}</span><span class=\"app-me__who\"><strong>{}</strong><span>{}</span></span><form method=\"post\" action=\"/ui/sign-out\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><button class=\"app-me__out\" type=\"submit\">{}<span>Sign out</span></button></form></div></div></aside><header class=\"app-top{people}\"><p class=\"app-crumbs\">{crumbs}{place}</p>{search}</header>",
         link("/", "Reports", "reports", "report"),
-        if in_organization {
+        if nav.single() {
+            if matches!(nav.role, Some("Admin" | "Owner")) {
+                link("/governance", "People and roles", "members", "users")
+            } else {
+                String::new()
+            }
+        } else if in_organization {
             link("/members", "Members", "members", "users")
         } else {
             String::new()
@@ -200,9 +228,7 @@ fn app_chrome(
         escape(&initials(nav.name)),
         escape(nav.name),
         escape(nav.email),
-        icon("out"),
-        icon("search"),
-        escape(query)
+        icon("out")
     )
 }
 
@@ -228,6 +254,7 @@ fn note(notice: &str) -> String {
     let (kind, role) = if notice == "Sign in to open this report."
         || notice == "Sign in first."
         || notice.starts_with("Accepted. Sign in to ")
+        || notice.starts_with("Editing in the browser is ")
     {
         ("info", "status")
     } else if !notice.contains("could not be sent")
@@ -239,6 +266,7 @@ fn note(notice: &str) -> String {
             "Person removed.",
             "Member removed.",
             "Invitation cancelled.",
+            "Invitation withdrawn.",
             "Token revoked.",
             "Report deleted.",
             "You left the organization.",
@@ -261,7 +289,8 @@ fn note(notice: &str) -> String {
             ]
             .iter()
             .any(|prefix| notice.starts_with(prefix))
-            || notice.ends_with(" is ready."))
+            || notice.ends_with(" is ready.")
+            || notice.ends_with(" Sign in to Cowork."))
     {
         ("ok", "status")
     } else {
@@ -440,7 +469,8 @@ pub(super) struct Report<'a> {
     pub kind: &'a str,
     /// Whom it is shared with, or who shared it; empty when the row says neither.
     pub shared: &'a str,
-    /// Whether the person holds the edit right: the row then opens the editor.
+    /// Whether the person may open it in the browser's editor: they hold the edit right and turned
+    /// on editing in the browser, an experiment (Daniel, 29 Nov). The row still opens the report.
     pub can_edit: bool,
     pub can_share: bool,
     pub can_delete: bool,
@@ -523,7 +553,8 @@ fn library_head(list: &ReportList<'_>) -> String {
     };
     let new = if list.can_publish {
         format!(
-            "<a class=\"lib-new\" href=\"/reports/new\">{}New report</a>",
+            "<a class=\"lib-new\" href=\"{}\">{}New report</a>",
+            crate::server::routes::new_report_path(!list.nav.single()),
             icon("plus")
         )
     } else {
@@ -590,6 +621,14 @@ fn library_menu(row: &Report<'_>) -> String {
     } else {
         "Details and versions"
     };
+    let edit = if row.can_edit {
+        format!(
+            "<a href=\"/reports/{key}/edit\">{}Edit in the browser</a>",
+            icon("pencil")
+        )
+    } else {
+        String::new()
+    };
     let delete = if row.can_delete {
         format!(
             "<hr><a href=\"/reports/{key}/delete\">{}Delete…</a>",
@@ -599,7 +638,7 @@ fn library_menu(row: &Report<'_>) -> String {
         String::new()
     };
     format!(
-        "<details class=\"lib__more\"><summary aria-label=\"More for {title}\">{}</summary><div class=\"lib__menu\"><a href=\"/r/{key}\">{}Open report</a><figure class=\"docs-code copy-link\"><code hidden>{}</code>{}<button type=\"button\" data-copy-code aria-label=\"Copy link to {title}\">Copy link</button></figure><a href=\"/reports/{key}\">{}{sharing}</a>{delete}</div></details>",
+        "<details class=\"lib__more\"><summary aria-label=\"More for {title}\">{}</summary><div class=\"lib__menu\"><a href=\"/r/{key}\">{}Open report</a>{edit}<figure class=\"docs-code copy-link\"><code hidden>{}</code>{}<button type=\"button\" data-copy-code aria-label=\"Copy link to {title}\">Copy link</button></figure><a href=\"/reports/{key}\">{}{sharing}</a>{delete}</div></details>",
         icon("more"),
         icon("ext"),
         escape(row.url),
@@ -608,14 +647,19 @@ fn library_menu(row: &Report<'_>) -> String {
     )
 }
 
-/// One report of the list: the whole row opens the editor for someone who may edit it, else the
-/// report's page; the rest of what it offers sits in its menu.
+/// One report of the list: the whole row opens the report, for everyone (Daniel, 29 Nov: "when you
+/// click on something, I want it automatically to open"). Someone who turned on editing in the
+/// browser and may edit it also gets Edit beside it; the rest of what it offers sits in its menu.
 fn library_row(row: &Report<'_>) -> String {
     let key = escape(row.key);
-    let (href, verb) = if row.can_edit {
-        (format!("/reports/{key}/edit"), "Edit")
+    let edit = if row.can_edit {
+        format!(
+            "<a class=\"lib__edit lib__edit--act\" href=\"/reports/{key}/edit\" aria-label=\"Edit {} in the browser\">{}Edit</a>",
+            escape(row.title),
+            icon("pencil")
+        )
     } else {
-        (format!("/reports/{key}"), "Open")
+        String::new()
     };
     let about = if row.description.is_empty() {
         String::new()
@@ -623,12 +667,12 @@ fn library_row(row: &Report<'_>) -> String {
         format!("<p class=\"lib__about\">{}</p>", escape(row.description))
     };
     format!(
-        "<li class=\"lib__row\">{}<div class=\"lib__text\"><h2 class=\"lib__title\"><a href=\"{href}\">{}</a></h2>{about}<p class=\"lib__meta\">{}</p></div><div class=\"lib__side\">{}<span class=\"lib__edit\" aria-hidden=\"true\">{}{verb}</span>{}</div></li>",
+        "<li class=\"lib__row\">{}<div class=\"lib__text\"><h2 class=\"lib__title\"><a href=\"/r/{key}\">{}</a></h2>{about}<p class=\"lib__meta\">{}</p></div><div class=\"lib__side\">{}<span class=\"lib__edit\" aria-hidden=\"true\">{}Open</span>{edit}{}</div></li>",
         library_thumb(row.thumb),
         escape(row.title),
         library_meta(row),
         library_chip(row.kind),
-        icon("pencil"),
+        icon("ext"),
         library_menu(row)
     )
 }
@@ -685,7 +729,12 @@ pub(super) fn reports(list: &ReportList<'_>) -> String {
                 };
                 // The list's place comes first and the set-up second: someone who signs in expects
                 // their reports here (Daniel, 16 Nov).
-                body.push_str(&format!(r#"<ul class="rows report-rows report-rows--none"><li><div class="main"><h2>Your reports are listed here</h2><p class="about">Each with who can open it, its versions and a link to share.</p></div><div class="acts"><a class="act" href="https://richview.ai/showcase/openai-vs-anthropic/">Open an example</a></div></li></ul><section class="first"><h2>Publish your first report</h2><ol><li><p><strong>Install RichView.</strong> The command-line tool your agent uses to write and publish reports.</p><a class="act" href="https://richview.ai/docs/install">Install RichView</a></li><li><p><strong>Create a CLI token.</strong> It lets the tool publish as you. You see it once, with the two lines that set it.</p><a class="act" href="/tokens">Create a CLI token</a></li><li><p><strong>Publish.</strong> Ask your agent to publish a report, or run:</p>{}</li></ol><p class="then">{}<a href="/members">Invite your colleagues</a>, then share a report with them from its page.</p></section>"#, shell(&command), rename));
+                let colleagues = if nav.single() {
+                    "Share reports with people on this server from the report page."
+                } else {
+                    r#"<a href="/members">Invite your colleagues</a>, then share a report with them from its page."#
+                };
+                body.push_str(&format!(r#"<ul class="rows report-rows report-rows--none"><li><div class="main"><h2>Your reports are listed here</h2><p class="about">Each with who can open it, its versions and a link to share.</p></div><div class="acts"><a class="act" href="https://richview.ai/showcase/openai-vs-anthropic/">Open an example</a></div></li></ul><section class="first"><h2>Publish your first report</h2><ol><li><p><strong>Install RichView.</strong> The command-line tool your agent uses to write and publish reports.</p><a class="act" href="https://richview.ai/docs/install">Install RichView</a></li><li><p><strong>Create a CLI token.</strong> It lets the tool publish as you. You see it once, with the two lines that set it.</p><a class="act" href="/tokens">Create a CLI token</a></li><li><p><strong>Publish.</strong> Ask your agent to publish a report, or run:</p>{}</li></ol><p class="then">{}{colleagues}</p></section>"#, shell(&command), rename));
             }
             Some(_) => {}
         }
@@ -798,7 +847,124 @@ pub(super) struct ReportPage<'a> {
     pub latest: &'a str,
     pub sharing: Option<Sharing<'a>>,
     pub can_delete: bool,
+    /// How the person changes the report, when they may.
+    pub change: Option<Change<'a>>,
     pub notice: &'a str,
+}
+
+/// How someone who may edit a report changes it: through their agent first, and in the browser
+/// only once they turned that experiment on (Daniel, 29 Nov: "a backup option").
+pub(super) struct Change<'a> {
+    /// The report's address within its organization, which a new version keeps.
+    pub slug: &'a str,
+    /// The app's address, where the command line publishes.
+    pub server: &'a str,
+    /// Whether the person turned on editing in the browser.
+    pub editing: bool,
+}
+
+/// What the docs say about changing a published report, which the agent's words follow.
+const CHANGE_DOCS: &str = "https://richview.ai/docs/publishing#change-a-published-report";
+
+/// Words to give a coding agent to change one published report: the shipped command line's own
+/// steps, as the publishing docs give them (edit the source, raise the version, check, publish to
+/// the same address).
+pub(super) fn change_prompt(
+    title: &str,
+    url: &str,
+    slug: &str,
+    version: &str,
+    server: &str,
+) -> String {
+    format!(
+        "Change my RichView report “{title}” ({url}): [say what to change]. Edit the report.rmd in the folder it was published from, raise its version above {version}, run richview check on it and fix anything it flags, then publish it with: richview publish <that folder> --slug {slug}{}",
+        to_server(server)
+    )
+}
+
+/// Words to give a coding agent to write a new report and publish it here.
+pub(super) fn new_report_prompt(server: &str) -> String {
+    format!(
+        "Run richview learn, then make me a report from [my data, or say what it should show]. Run richview check on it and fix anything it flags, then publish it with: richview publish <its folder>{}",
+        to_server(server)
+    )
+}
+
+/// The command line's server flag for this app, when the app knows its own address.
+fn to_server(server: &str) -> String {
+    let server = server.trim_end_matches('/');
+    if server.is_empty() {
+        String::new()
+    } else {
+        format!(" --server {server}")
+    }
+}
+
+/// Words for an agent in a box with a Copy button, the docs clipboard runtime's. A flag such as
+/// `--server` stays on one line, since a browser would otherwise break it after its hyphens; the
+/// copied text is the same.
+fn ask_agent(prompt: &str) -> String {
+    let words = escape(prompt)
+        .split(' ')
+        .map(|word| {
+            if word.starts_with("--") {
+                format!("<span class=\"nb\">{word}</span>")
+            } else {
+                word.to_owned()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    format!(
+        "<div class=\"rv-report__body ask\"><figure class=\"docs-code\"><figcaption><span>Ask your agent</span><button class=\"cowork-copy\" type=\"button\" data-copy-code aria-label=\"Copy the words for your agent\">Copy</button></figcaption><pre tabindex=\"0\" aria-label=\"Words for your agent\"><code class=\"language-text\">{words}</code></pre></figure></div>"
+    )
+}
+
+/// `New report` while editing in the browser is off: the agent writes the report and publishes
+/// it here, in two steps, and the editor waits behind its switch.
+pub(super) fn new_report_with_agent(nav: &Nav<'_>, server: &str) -> String {
+    format!(
+        "{}<p class=\"back\"><a href=\"/\">Reports</a></p><div class=\"page-head\"><div><h1>New report</h1><p class=\"lede\">Your agent writes the report and publishes it here. It stays private until you share it.</p></div></div><section class=\"first first--agent\"><h2>Write it with your agent</h2><ol><li><p><strong>Install RichView.</strong> The command-line tool your agent uses to write, check and publish reports.</p><a class=\"act\" href=\"https://richview.ai/docs/install\">Install RichView</a></li><li><p><strong>Ask your agent.</strong> Paste this into Claude Code, Codex, Cursor or another coding agent and say what the report should show. The first publish signs the computer in to this server.</p>{}</li></ol><p class=\"then\"><a href=\"{PUBLISH_DOCS}\">How publishing works</a></p><p class=\"then\">Prefer to start from a starter in the browser? Editing in the browser is an experiment you can turn on in <a href=\"/account#editing\">Account</a>.</p></section>",
+        report_navigation(nav, "New report"),
+        ask_agent(&new_report_prompt(server))
+    )
+}
+
+/// The docs page that walks through publishing from the command line.
+const PUBLISH_DOCS: &str = "https://richview.ai/docs/publishing#publish-to-the-hosted-server";
+
+/// How the notice begins that an editor address shows a person whose editing is off.
+pub(super) const EDITING_OFF: &str = "Editing in the browser is off.";
+
+/// The experiment's tag, beside whatever opens the editor.
+const EXPERIMENTAL: &str = "<span class=\"exp\">Experimental</span>";
+
+/// A report's way to change: the words for the agent that wrote it, and the editor only for
+/// someone who turned it on.
+fn change_section(page: &ReportPage<'_>, change: &Change<'_>) -> String {
+    let key = escape(page.key);
+    let prompt = change_prompt(
+        page.title,
+        page.url,
+        change.slug,
+        page.latest,
+        change.server,
+    );
+    let browser = if change.editing {
+        format!(
+            "<p class=\"change__browser\"><a class=\"docs-button docs-button--secondary\" href=\"/reports/{key}/edit\">{}Edit in the browser</a>{EXPERIMENTAL}</p>",
+            icon("pencil")
+        )
+    } else if page.notice.starts_with(EDITING_OFF) {
+        // The notice above already says editing is off and where it is turned on.
+        String::new()
+    } else {
+        "<p class=\"change__browser change__browser--off\">Editing in the browser is an experiment you can turn on in <a href=\"/account#editing\">Account</a>.</p>".to_owned()
+    };
+    format!(
+        "<section class=\"change\" id=\"change\"><h2>Change this report</h2><p>Ask your agent, in the folder the report was published from: paste this into Claude Code, Codex, Cursor or another coding agent and say what to change. It publishes a new version at the same link. <a href=\"{CHANGE_DOCS}\">How changing a report works</a></p>{}{browser}</section>",
+        ask_agent(&prompt)
+    )
 }
 
 /// Who can open a report, as one badge: the class suffix and the words.
@@ -880,13 +1046,23 @@ pub(super) fn report(page: &ReportPage<'_>) -> String {
         format!("<p class=\"lede\">{}</p>", escape(page.description))
     };
     let url = escape(page.url);
+    let edit = match &page.change {
+        Some(Change { editing: true, .. }) => format!(
+            "<a class=\"docs-button docs-button--secondary\" href=\"/reports/{key}/edit\">{}Edit</a>",
+            icon("pencil")
+        ),
+        _ => String::new(),
+    };
     let mut body = format!(
-        "{}<p class=\"back\"><a href=\"/\">Reports</a></p><div class=\"page-head report-head\"><div><h1>{}</h1>{description}<p class=\"state\">{badge}{who}<span>v{}{date}</span></p><div class=\"address\"><a class=\"docs-button\" href=\"/r/{key}\">Open report</a><input class=\"url\" readonly value=\"{url}\" aria-label=\"Link to this report\"><figure class=\"docs-code copy-link\"><code hidden>{url}</code><button class=\"act\" type=\"button\" data-copy-code aria-label=\"Copy link to this report\">Copy link</button></figure></div></div></div>{}",
+        "{}<p class=\"back\"><a href=\"/\">Reports</a></p><div class=\"page-head report-head\"><div><h1>{}</h1>{description}<p class=\"state\">{badge}{who}<span>v{}{date}</span></p><div class=\"address\"><a class=\"docs-button\" href=\"/r/{key}\">Open report</a>{edit}<input class=\"url\" readonly value=\"{url}\" aria-label=\"Link to this report\"><figure class=\"docs-code copy-link\"><code hidden>{url}</code><button class=\"act\" type=\"button\" data-copy-code aria-label=\"Copy link to this report\">Copy link</button></figure></div></div></div>{}",
         report_navigation(page.nav, page.title),
         escape(page.title),
         escape(page.latest),
         note(page.notice),
     );
+    if let Some(change) = &page.change {
+        body.push_str(&change_section(page, change));
+    }
     if let Some(sharing) = &page.sharing {
         let way = |value: &str, label: &str, text: &str, button: &str, class: &str| {
             let now = page.visibility == value;
@@ -933,8 +1109,19 @@ pub(super) fn report(page: &ReportPage<'_>) -> String {
                 "<li><div class=\"who\"><strong>{who}</strong><span class=\"quiet\">{why}</span></div><div class=\"cells\">{can}</div><div class=\"acts\"></div></li>"
             )
         };
+        let (audience, delivery) = if page.nav.single() {
+            (
+                "Enter the email of someone with an account on this server.".to_owned(),
+                "After saving, send them the report link.",
+            )
+        } else {
+            (
+                format!("Name someone to give them this report, inside or outside {organization}."),
+                "They get a mail with a link to the report. Someone without an account sets one up from that link and sees this report only.",
+            )
+        };
         body.push_str(&format!(
-            "<section><h2>People</h2><p>Name someone to give them this report, inside or outside {organization}.</p><form class=\"share-form\" method=\"post\" action=\"/ui/reports/{key}/people\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><div class=\"field\"><label for=\"share-email\">Email</label><input id=\"share-email\" type=\"email\" name=\"email\" required autocomplete=\"off\"></div><div class=\"field\"><label for=\"share-role\">Can</label><select id=\"share-role\" name=\"role\"><option value=\"viewer\">Read</option><option value=\"editor\">Read and publish versions</option></select></div><button type=\"submit\">Share</button><p class=\"hint\">They get a mail with a link to the report. Someone without an account sets one up from that link and sees this report only.</p></form><ul class=\"rows rows--3\"><li><div class=\"who\"><strong>{}</strong> <span class=\"tag\">Owner</span><span class=\"quiet\">{}</span></div><div class=\"cells\">Everything</div><div class=\"acts\"></div></li>{}",
+            "<section><h2>People</h2><p>{audience}</p><form class=\"share-form\" method=\"post\" action=\"/ui/reports/{key}/people\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><div class=\"field\"><label for=\"share-email\">Email</label><input id=\"share-email\" type=\"email\" name=\"email\" required autocomplete=\"off\"></div><div class=\"field\"><label for=\"share-role\">Can</label><select id=\"share-role\" name=\"role\"><option value=\"viewer\">Read</option><option value=\"editor\">Read and publish versions</option></select></div><button type=\"submit\">Share</button><p class=\"hint\">{delivery}</p></form><ul class=\"rows rows--3\"><li><div class=\"who\"><strong>{}</strong> <span class=\"tag\">Owner</span><span class=\"quiet\">{}</span></div><div class=\"cells\">Everything</div><div class=\"acts\"></div></li>{}",
             escape(sharing.owner_name),
             escape(sharing.owner_email),
             group(&format!("Owners and admins of {organization}"), "Organization", "Everything"),
@@ -962,8 +1149,8 @@ pub(super) fn report(page: &ReportPage<'_>) -> String {
                     )
                 },
             );
-            let just_shared = notice
-                .starts_with(&format!("shared with {}.", person.email.to_lowercase()))
+            let just_shared = !page.nav.single()
+                && notice.starts_with(&format!("shared with {}.", person.email.to_lowercase()))
                 && !notice.contains("could not be sent");
             body.push_str(&format!(
                 "<li{}><div class=\"who\">{who}</div><div class=\"cells\">{}{}</div><div class=\"acts\"><form method=\"post\" action=\"/ui/reports/{key}/people/remove\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><input type=\"hidden\" name=\"email\" value=\"{email}\"><button class=\"act--danger\" type=\"submit\" aria-label=\"Remove {email}\">Remove</button></form></div>{}</li>",
@@ -1150,9 +1337,9 @@ fn confirm(class: &str, open: &str, close: &str, said: &str, form: &str) -> Stri
     )
 }
 
-fn invite_bar(page: &MembersPage<'_>, org: &str, csrf: &str, organization: &str) -> String {
-    let roles: Vec<&str> = page.roles.iter().rev().copied().collect();
-    let segments: String = roles
+/// The role choice of an invitation form, the first role chosen, and what each role may do.
+fn invite_roles(roles: &[&str], organization: &str) -> (String, String) {
+    let segments = roles
         .iter()
         .enumerate()
         .map(|(at, role)| {
@@ -1163,7 +1350,7 @@ fn invite_bar(page: &MembersPage<'_>, org: &str, csrf: &str, organization: &str)
             )
         })
         .collect();
-    let says: String = roles
+    let says = roles
         .iter()
         .map(|role| {
             format!(
@@ -1172,9 +1359,288 @@ fn invite_bar(page: &MembersPage<'_>, org: &str, csrf: &str, organization: &str)
             )
         })
         .collect();
+    (segments, says)
+}
+
+fn invite_bar(page: &MembersPage<'_>, org: &str, csrf: &str, organization: &str) -> String {
+    let roles: Vec<&str> = page.roles.iter().rev().copied().collect();
+    let (segments, says) = invite_roles(&roles, organization);
     format!(
         "<form class=\"invite\" id=\"invite\" method=\"post\" action=\"/ui/orgs/{org}/invitations\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><div class=\"field invite__email\"><label for=\"invite-email\">Invite by email</label><input id=\"invite-email\" type=\"email\" name=\"email\" required autocomplete=\"off\" inputmode=\"email\" placeholder=\"name@company.com\"></div><fieldset class=\"invite__role\"><legend>Role</legend><div class=\"seg\">{segments}</div></fieldset><button class=\"docs-button\" type=\"submit\">Send invitation</button><p class=\"invite__says\">{says} They get a mail whose link works once within 24 hours; the invitation stays open for a week.</p></form>"
     )
+}
+
+/// One person on a single server's People and roles page.
+pub(super) struct LocalPerson<'a> {
+    pub id: &'a str,
+    pub name: &'a str,
+    pub email: &'a str,
+    /// `admin`, `author` or `reader`.
+    pub role: &'a str,
+    pub disabled: bool,
+    pub me: bool,
+    /// The day their account was created.
+    pub joined: &'a str,
+    /// Their CLI tokens: id and name.
+    pub tokens: &'a [(String, String)],
+}
+
+/// An invitation to a single server that nobody has accepted yet.
+pub(super) struct Invited<'a> {
+    pub email: &'a str,
+    pub role: &'a str,
+    /// Whole hours until it expires, rounded up.
+    pub hours: u64,
+}
+
+/// One event of the audit trail in the words the page shows.
+pub(super) struct AuditLine {
+    /// The stored timestamp, which the page script shows in the reader's own time zone.
+    pub time: String,
+    /// The same moment in words, in UTC.
+    pub when: String,
+    pub who: String,
+    /// The person's email, shown on hover. Empty for a caller who is not a person.
+    pub email: String,
+    /// What happened, in words, after the name of who did it.
+    pub what: String,
+}
+
+pub(super) struct PeoplePage<'a> {
+    pub csrf: &'a str,
+    pub organization: &'a str,
+    pub notice: &'a str,
+    /// Whether the invitation form is open.
+    pub inviting: bool,
+    /// Whether the server can mail an invitation.
+    pub mail: bool,
+    pub people: &'a [LocalPerson<'a>],
+    pub invited: &'a [Invited<'a>],
+    pub audit: &'a [AuditLine],
+}
+
+/// The roles a single server's administrator gives, least first.
+const SINGLE_ROLES: [&str; 3] = ["reader", "author", "admin"];
+
+/// An entry of a menu with what it does underneath.
+fn menu_entry(attributes: &str, label: &str, said: &str) -> String {
+    format!(
+        "<button class=\"pick__item pick__item--plain\" type=\"submit\"{attributes}><span>{label}<span>{said}</span></span></button>"
+    )
+}
+
+/// What an administrator may do to one other person: one menu, the destructive step last and
+/// behind a confirmation.
+fn person_menu(person: &LocalPerson<'_>, hidden: &str) -> String {
+    let (id, name, email) = (escape(person.id), escape(person.name), escape(person.email));
+    let roles: String = SINGLE_ROLES
+        .iter()
+        .rev()
+        .map(|role| {
+            format!(
+                "<button class=\"pick__item\" type=\"submit\" name=\"role\" value=\"{role}\" aria-pressed=\"{}\">{}<span><strong>{}</strong><span>{}</span></span></button>",
+                *role == person.role,
+                icon("check"),
+                role_label(role),
+                role_detail(role)
+            )
+        })
+        .collect();
+    let standing = if person.disabled {
+        menu_entry(
+            " name=\"action\" value=\"enable\"",
+            "Enable",
+            "They can sign in again.",
+        )
+    } else {
+        menu_entry(
+            " name=\"action\" value=\"disable\"",
+            "Disable",
+            "Signs them out and blocks sign-in until you enable them.",
+        )
+    };
+    let link = if person.disabled {
+        String::new()
+    } else {
+        format!(
+            "<form method=\"post\" action=\"/ui/governance/users/{id}/sign-in-link\">{hidden}{}</form>",
+            menu_entry(
+                "",
+                "Send a new sign-in link",
+                "They choose a new password. Their sessions and CLI tokens end only when they do.",
+            )
+        )
+    };
+    let tokens: String = person
+        .tokens
+        .iter()
+        .map(|(token, label)| {
+            format!(
+                "<form method=\"post\" action=\"/ui/governance/users/{id}/tokens/{}/revoke\">{hidden}{}</form>",
+                escape(token),
+                menu_entry(
+                    "",
+                    "Revoke CLI token",
+                    &format!("{}. Whatever publishes with it stops at once.", escape(label)),
+                )
+            )
+        })
+        .collect();
+    let remove = confirm(
+        " confirm--item",
+        "Remove…",
+        &format!("Keep {name}"),
+        &format!(
+            "{name} can no longer sign in, and their CLI tokens stop working. Their reports stay, owned by the server."
+        ),
+        &format!(
+            "<form method=\"post\" action=\"/ui/governance/users/{id}/delete\">{hidden}<button class=\"docs-button docs-button--danger-solid\" type=\"submit\">Remove {name}</button></form>"
+        ),
+    );
+    menu(
+        " pick--more",
+        &icon("more"),
+        &format!(" aria-label=\"More for {name}\""),
+        &format!(
+            "<div class=\"pick__menu\"><p class=\"pick__head\"><strong>{name}</strong> {email}</p><form method=\"post\" action=\"/ui/governance/users/{id}\">{hidden}<input type=\"hidden\" name=\"action\" value=\"role\">{roles}</form><form method=\"post\" action=\"/ui/governance/users/{id}\">{hidden}{standing}</form>{link}{tokens}{remove}</div>"
+        ),
+    )
+}
+
+/// An open invitation's menu. The link itself is kept only as a digest, so copying it again
+/// makes a new one.
+fn invited_menu(invite: &Invited<'_>, left: &str, hidden: &str) -> String {
+    let email = escape(invite.email);
+    menu(
+        " pick--more",
+        &icon("more"),
+        &format!(" aria-label=\"More for the invitation to {email}\""),
+        &format!(
+            "<div class=\"pick__menu\"><p class=\"pick__head\"><strong>{email}</strong> {left}</p><form method=\"post\" action=\"/ui/governance/users\">{hidden}<input type=\"hidden\" name=\"email\" value=\"{email}\"><input type=\"hidden\" name=\"role\" value=\"{}\">{}</form><form method=\"post\" action=\"/ui/governance/invitations/withdraw\">{hidden}<input type=\"hidden\" name=\"email\" value=\"{email}\"><button class=\"pick__item pick__item--plain pick__item--danger\" type=\"submit\">Withdraw</button></form></div>",
+            escape(invite.role),
+            menu_entry(
+                "",
+                "Copy link again",
+                "Makes a new link. The one you sent stops working.",
+            )
+        ),
+    )
+}
+
+fn audit_trail(lines: &[AuditLine]) -> String {
+    let mut body = String::from(
+        "<section class=\"audit\" aria-labelledby=\"audit-title\"><h2 id=\"audit-title\">Audit trail</h2>",
+    );
+    if lines.is_empty() {
+        body.push_str("<p>Nothing has happened yet.</p>");
+    } else {
+        body.push_str("<ul class=\"rows\">");
+        for line in lines {
+            let who = if line.email.is_empty() {
+                format!("<strong>{}</strong>", escape(&line.who))
+            } else {
+                format!(
+                    "<strong title=\"{}\">{}</strong>",
+                    escape(&line.email),
+                    escape(&line.who)
+                )
+            };
+            body.push_str(&format!(
+                "<li><div class=\"who\">{who}<span class=\"quiet\">{}</span></div><div class=\"cells\"><time datetime=\"{}\" data-local-time>{}</time></div></li>",
+                escape(&line.what),
+                escape(&line.time),
+                escape(&line.when)
+            ));
+        }
+        body.push_str("</ul>");
+    }
+    body.push_str("</section>");
+    body
+}
+
+/// The people of a single server, its open invitations and its audit trail, without the
+/// app's chrome. One filled button: inviting people, or sending the invitation once its form
+/// is open.
+pub(super) fn people(page: &PeoplePage<'_>) -> String {
+    let csrf = escape(page.csrf);
+    let organization = escape(page.organization);
+    let hidden = format!("<input type=\"hidden\" name=\"csrf\" value=\"{csrf}\">");
+    let mut lede = format!(
+        "{} in {organization}",
+        plural(page.people.len(), "person", "people")
+    );
+    if !page.invited.is_empty() {
+        lede.push_str(&format!(
+            " · {} open",
+            plural(page.invited.len(), "invitation", "invitations")
+        ));
+    }
+    let action = if page.inviting {
+        "<a class=\"docs-button docs-button--secondary\" href=\"/governance\">Cancel</a>"
+    } else {
+        "<a class=\"docs-button\" href=\"/governance?invite=1\">Invite people</a>"
+    };
+    let mut body = format!(
+        "<div class=\"members\"><div class=\"page-head\"><div><h1>People and roles</h1><p class=\"lede\">{lede}</p></div>{action}</div>{}<div class=\"people\">",
+        note(page.notice)
+    );
+    if page.inviting {
+        let (segments, says) = invite_roles(&SINGLE_ROLES, &organization);
+        let mail = if page.mail {
+            "<label class=\"invite__mail\"><input type=\"checkbox\" name=\"mail\" value=\"yes\"> Email the invitation</label>"
+        } else {
+            ""
+        };
+        body.push_str(&format!(
+            "<form class=\"invite\" id=\"invite\" method=\"post\" action=\"/ui/governance/users\">{hidden}<div class=\"field invite__email\"><label for=\"invite-email\">Invite by email</label><input id=\"invite-email\" type=\"email\" name=\"email\" required autocomplete=\"off\" inputmode=\"email\" placeholder=\"name@company.com\"></div><fieldset class=\"invite__role\"><legend>Role</legend><div class=\"seg\">{segments}</div></fieldset><button class=\"docs-button\" type=\"submit\">Create invitation link</button><p class=\"invite__says\">{says} You get a link to send them yourself. It works once, within 24 hours.</p>{mail}</form>"
+        ));
+    }
+    body.push_str("<table class=\"people-table people-table--single\"><thead><tr><th scope=\"col\">Name</th><th scope=\"col\" class=\"p-role\">Role</th><th scope=\"col\" class=\"p-standing\">Standing</th><th scope=\"col\" class=\"p-joined\">Joined</th><th scope=\"col\" class=\"p-acts\"><span class=\"vh\">Actions</span></th></tr></thead><tbody>");
+    for person in page.people {
+        let more = if person.me {
+            String::new()
+        } else {
+            person_menu(person, &hidden)
+        };
+        body.push_str(&format!(
+            "<tr{}><td class=\"p-who\"><div>{}<div><strong>{}</strong>{}<span class=\"p-mail\">{}</span><span class=\"p-meta\">{}</span></div></div></td><td class=\"p-role\"><span class=\"p-role-text\">{}</span></td><td class=\"p-standing\">{}</td><td class=\"p-joined\">{}</td><td class=\"p-acts\">{more}</td></tr>",
+            if person.me { " class=\"is-me\"" } else { "" },
+            avatar(person.name, person.me),
+            escape(person.name),
+            if person.me { " <span class=\"tag\">You</span>" } else { "" },
+            escape(person.email),
+            if person.disabled { "Disabled" } else { "" },
+            role_label(person.role),
+            if person.disabled { "Disabled" } else { "Active" },
+            escape(person.joined)
+        ));
+    }
+    body.push_str("</tbody>");
+    if !page.invited.is_empty() {
+        body.push_str(&format!(
+            "<tbody class=\"p-invited\"><tr class=\"p-group\"><th scope=\"rowgroup\" colspan=\"5\">Invited <span>{}</span></th></tr>",
+            page.invited.len()
+        ));
+        for invite in page.invited {
+            let left = if invite.hours <= 1 {
+                "Expires within the hour".to_owned()
+            } else {
+                format!("Expires in {} h", invite.hours)
+            };
+            body.push_str(&format!(
+                "<tr class=\"p-open\"><td class=\"p-who\"><div><span class=\"avatar avatar--invite\" aria-hidden=\"true\">{}</span><div><strong>{}</strong><span class=\"p-mail\">{left}</span></div></div></td><td class=\"p-role\"><span class=\"p-role-text\">{}</span></td><td class=\"p-standing\"></td><td class=\"p-joined\"></td><td class=\"p-acts\">{}</td></tr>",
+                icon("mail"),
+                escape(invite.email),
+                role_label(invite.role),
+                invited_menu(invite, &left, &hidden)
+            ));
+        }
+        body.push_str("</tbody>");
+    }
+    body.push_str("</table></div>");
+    body.push_str(&audit_trail(page.audit));
+    body.push_str("</div>");
+    body
 }
 
 /// The people of the current organization, its open invitations and its settings.
@@ -1363,6 +1829,10 @@ pub(super) fn members(page: &MembersPage<'_>) -> String {
     body
 }
 
+/// Where the hosted service's organizations ask for more room than their limits (Daniel, 29 Nov:
+/// "if you need more space, just ping me"). Only the hosted service shows usage, so only it says this.
+const MORE_ROOM: &str = "daniel@richview.ai";
+
 /// The organization's own settings, one click from its people: its name, its usage and leaving it.
 fn organization_settings(
     page: &MembersPage<'_>,
@@ -1381,7 +1851,7 @@ fn organization_settings(
     };
     let usage = page.usage.map_or_else(String::new, |usage| {
         format!(
-            "<div class=\"setting\"><div class=\"setting__about\"><h3>Usage</h3><p>Every member’s reports count toward the organization’s limits.</p></div>{}</div>",
+            "<div class=\"setting\"><div class=\"setting__about\"><h3>Usage</h3><p>Every member’s reports count toward the organization’s limits.</p><p class=\"setting__ask\">Need more space? Write to <a href=\"mailto:{MORE_ROOM}\">{MORE_ROOM}</a>.</p></div>{}</div>",
             meters(usage)
         )
     });
@@ -1560,6 +2030,36 @@ pub(super) fn accept_invite(page: &InvitePage<'_>) -> String {
 }
 
 pub(super) fn sign_in(notice: &str, next: Option<&str>, offers: &[Offer]) -> String {
+    sign_in_form(notice, next, offers, true, false)
+}
+
+pub(super) fn sign_in_form(
+    notice: &str,
+    next: Option<&str>,
+    offers: &[Offer],
+    hosted: bool,
+    oidc: bool,
+) -> String {
+    let forgot = if hosted {
+        r#"<a class="field__aside" href="/forgot">Forgot password?</a>"#
+    } else {
+        ""
+    };
+    let signup = if hosted {
+        r#"<p class="ways"><span>New to RichView? <a href="/sign-up">Create account</a></span></p>"#
+    } else {
+        ""
+    };
+    let sso = if oidc {
+        let query = next.map_or_else(String::new, |next| {
+            format!("?next={}", super::encode_value(next))
+        });
+        format!(
+            r#"<p><a class="act" href="/oidc/sign-in{query}">Sign in with your organization</a></p>"#
+        )
+    } else {
+        String::new()
+    };
     let providers = provider_links(offers, "Continue", next);
     let next = next.map_or_else(String::new, |value| {
         format!(
@@ -1568,7 +2068,7 @@ pub(super) fn sign_in(notice: &str, next: Option<&str>, offers: &[Offer]) -> Str
         )
     });
     format!(
-        r#"<div class="cowork-auth"><h1>Sign in to RichView</h1>{}{}{providers}<form class="panel" method="post" action="/ui/sign-in">{next}<div class="field"><label for="email">Email</label><input id="email" type="email" name="email" required autocomplete="username"></div><div class="field field--password"><label for="password">Password</label><input id="password" type="password" name="password" required autocomplete="current-password"><a class="field__aside" href="/forgot">Forgot password?</a></div><button type="submit">Sign in</button></form><p class="ways"><span>New to RichView? <a href="/sign-up">Create account</a></span></p></div>"#,
+        r#"<div class="cowork-auth"><h1>Sign in to RichView</h1>{}{}{providers}{sso}<form class="panel" method="post" action="/ui/sign-in">{next}<div class="field"><label for="email">Email</label><input id="email" type="email" name="email" required autocomplete="username"></div><div class="field field--password"><label for="password">Password</label><input id="password" type="password" name="password" required autocomplete="current-password">{forgot}</div><button type="submit">Sign in</button></form>{signup}</div>"#,
         // Someone sent here to open a report needs the reason, not the author's pitch.
         if notice == "Sign in to open this report."
             || notice.starts_with("Accepted. Sign in to open")
@@ -1919,15 +2419,26 @@ fn sign_in_section(nav: &Nav<'_>, options: &SignInOptions<'_>) -> String {
     )
 }
 
+/// What the Account page shows beyond the person's name, address and sign-in.
+#[derive(Clone, Copy, Default)]
+pub(super) struct AccountExtras {
+    /// A link to the staff access history.
+    pub staff_history: bool,
+    /// Editing reports in the browser is switched on.
+    pub editing: bool,
+    /// Seconds left of the person's verification for a deletion, when they verified.
+    pub deletion_verified_for: Option<u64>,
+}
+
 pub(super) fn account(
     nav: &Nav<'_>,
     email: &str,
     usage: Option<&AccountUsage>,
     sign_in: Option<&SignInOptions<'_>>,
     notice: &str,
-    staff_history: bool,
+    extras: AccountExtras,
 ) -> String {
-    let history = if staff_history {
+    let history = if extras.staff_history {
         "<p><a href=\"/account?view=staff-access\">Staff access history</a></p>"
     } else {
         ""
@@ -1957,10 +2468,23 @@ pub(super) fn account(
     );
     let notice = format!("{}{unsent}", note(notice));
     format!(
-        "{}<div class=\"page-head\"><div><h1>Account</h1></div></div>{notice}<dl class=\"facts narrow\"><dt>Name</dt><dd>{}</dd><dt>Email</dt><dd>{}</dd><dt>Password</dt><dd>{password}</dd></dl>{history}{providers}<section class=\"narrow\"><h2>Usage</h2>{usage}</section><section class=\"danger-zone narrow\"><div><h2>Delete account</h2><p>To delete your account and its reports, write to the address in the <a href=\"https://richview.ai/impressum\">Impressum</a>.</p></div></section>",
+        "{}<div class=\"page-head\"><div><h1>Account</h1></div></div>{notice}<dl class=\"facts narrow\"><dt>Name</dt><dd>{}</dd><dt>Email</dt><dd>{}</dd><dt>Password</dt><dd>{password}</dd></dl>{history}{providers}{}<section class=\"narrow\"><h2>Usage</h2>{usage}</section>{}",
         navigation(nav, "account"),
         escape(nav.name),
-        escape(email)
+        escape(email),
+        editing_switch(nav.csrf, extras.editing),
+        super::hosted_deletion_pages::hub(extras.deletion_verified_for)
+    )
+}
+
+/// The switch for editing reports in the browser: an experiment, off until the person turns it
+/// on (Daniel, 29 Nov: "by default you should just open the report"). It is a form, so it works
+/// without script, and its button says what it is now and what pressing it does.
+pub(super) fn editing_switch(csrf: &str, on: bool) -> String {
+    let (now, next) = if on { ("On", "off") } else { ("Off", "on") };
+    format!(
+        "<section class=\"narrow editing\" id=\"editing\"><h2 id=\"editing-title\">Edit in the browser {EXPERIMENTAL}</h2><form class=\"editing__form\" method=\"post\" action=\"/ui/account/editing\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><p id=\"editing-about\">A source editor beside the report, for a quick fix to a report you may change. It is a backup: your agent stays the way to write and change reports. While it is off, reports open as reports and nothing offers the editor.</p><button class=\"switch\" type=\"submit\" name=\"editing\" value=\"{next}\" role=\"switch\" aria-checked=\"{on}\" aria-labelledby=\"editing-title\" aria-describedby=\"editing-about\"><span class=\"switch__track\" aria-hidden=\"true\"></span><span class=\"switch__now\">{now}</span></button></form></section>",
+        escape(csrf)
     )
 }
 
@@ -2131,19 +2655,41 @@ mod report_tests {
             }),
             None,
             "",
-            true,
+            AccountExtras {
+                staff_history: true,
+                ..AccountExtras::default()
+            },
         );
         assert!(html.contains("Staff access history"));
+        // Editing in the browser is a switch that is off until the person turns it on; pressing it
+        // turns it on, and the page says what it is now.
+        assert!(html.contains("action=\"/ui/account/editing\""));
+        assert!(
+            html.contains("name=\"editing\" value=\"on\" role=\"switch\" aria-checked=\"false\"")
+        );
+        assert!(html.contains("<span class=\"switch__now\">Off</span>"));
+        let on = editing_switch("csrf", true);
+        assert!(on.contains("value=\"off\" role=\"switch\" aria-checked=\"true\""));
         assert!(html.contains("Usage of Acme: 2 of 50 reports · 1.2 MiB of 50 MiB"));
         assert!(html.contains("<progress max=\"50\" value=\"2\" aria-label=\"Reports used\">"));
         assert!(html.contains("<progress max=\"100\" value=\"2\" aria-label=\"Storage used\">"));
         assert!(html.contains("href=\"/forgot\">Change password</a>"));
-        assert!(html.contains("href=\"https://richview.ai/impressum\">Impressum</a>"));
+        // The two deletions are on the page, and the old line that sent people to the Impressum is not.
+        assert!(html.contains("href=\"/account/delete-data\""));
+        assert!(html.contains("href=\"/account/delete-account\""));
+        assert!(!html.contains("write to the address in the"));
         assert_eq!(mebibytes(0), "0 MiB");
         assert_eq!(mebibytes(1), "<0.1 MiB");
         assert!(
-            account(&nav, "a@example.test", None, None, "", false)
-                .contains("Usage is temporarily unavailable.")
+            account(
+                &nav,
+                "a@example.test",
+                None,
+                None,
+                "",
+                AccountExtras::default()
+            )
+            .contains("Usage is temporarily unavailable.")
         );
     }
 
@@ -2217,15 +2763,20 @@ mod report_tests {
     }
 
     #[test]
-    fn the_title_opens_the_editor_only_for_someone_who_may_edit() {
+    fn the_title_opens_the_report_and_edit_shows_only_with_editing_turned_on() {
         let nav = test_nav("Alex", "csrf");
+        // Editing in the browser turned on, and the edit right: the row still opens the report, and
+        // Edit is a link of its own beside it and in the menu.
         let html = reports(&list(&nav, &[row()], 1));
         assert!(html.contains(
-            "<h2 class=\"lib__title\"><a href=\"/reports/ab123456/report/edit\">&lt;Revenue&gt;</a></h2>"
+            "<h2 class=\"lib__title\"><a href=\"/r/ab123456/report\">&lt;Revenue&gt;</a></h2>"
         ));
+        assert!(html.contains("</svg>Open</span>"));
         assert!(html.contains(
-            "<span class=\"lib__edit\" aria-hidden=\"true\"><svg class=\"ic\" aria-hidden=\"true\"><use href=\"#i-pencil\"/></svg>Edit</span>"
+            "<a class=\"lib__edit lib__edit--act\" href=\"/reports/ab123456/report/edit\" aria-label=\"Edit &lt;Revenue&gt; in the browser\">"
         ));
+        assert!(html.contains("</svg>Edit in the browser</a>"));
+        // Editing off, or no edit right: nothing in the list leads to the editor.
         let reader = [Report {
             can_edit: false,
             can_share: false,
@@ -2234,10 +2785,58 @@ mod report_tests {
         }];
         let html = reports(&list(&nav, &reader, 1));
         assert!(html.contains(
-            "<h2 class=\"lib__title\"><a href=\"/reports/ab123456/report\">&lt;Revenue&gt;</a></h2>"
+            "<h2 class=\"lib__title\"><a href=\"/r/ab123456/report\">&lt;Revenue&gt;</a></h2>"
         ));
         assert!(html.contains("</svg>Open</span>"));
-        assert!(!html.contains("report/edit") && !html.contains("</svg>Edit</span>"));
+        assert!(!html.contains("/edit") && !html.contains("</svg>Edit"));
+    }
+
+    #[test]
+    fn a_report_page_gives_its_editor_the_agent_words_and_the_browser_only_when_turned_on() {
+        let nav = test_nav("Alex", "csrf");
+        let notice = format!(
+            "{EDITING_OFF} Ask your agent to change the report, as below, or turn editing on in Account."
+        );
+        let mut page = page_for(&nav, &[], "private", true, "");
+        page.change = Some(Change {
+            slug: "report",
+            server: "https://app.example/",
+            editing: false,
+        });
+        let html = report(&page);
+        assert!(
+            html.contains("<section class=\"change\" id=\"change\"><h2>Change this report</h2>")
+        );
+        // The words follow the publishing docs: the same address, a higher version, the app's server.
+        assert!(html.contains(
+            "Change my RichView report “&lt;Revenue&gt;” (https://example.test/r/ab123456/report): [say what to change]."
+        ));
+        assert!(html.contains("raise its version above 1.0.0"));
+        assert!(html.contains(
+            "richview publish &lt;that folder&gt; <span class=\"nb\">--slug</span> report <span class=\"nb\">--server</span> https://app.example</code>"
+        ));
+        assert!(html.contains(CHANGE_DOCS));
+        assert!(!html.contains("/edit\""));
+        assert!(html.contains("turn on in <a href=\"/account#editing\">Account</a>"));
+        // Sent here from an editor address, the notice says it once; the line under the words goes.
+        page.notice = &notice;
+        let html = report(&page);
+        assert!(!html.contains("/account#editing"));
+        assert!(html.contains("Editing in the browser is off."));
+        page.notice = "";
+        page.change = Some(Change {
+            slug: "report",
+            server: "",
+            editing: true,
+        });
+        let html = report(&page);
+        assert!(html.contains("href=\"/reports/ab123456/report/edit\""));
+        assert!(html.contains("Edit in the browser</a><span class=\"exp\">Experimental</span>"));
+        assert!(html.contains("<span class=\"nb\">--slug</span> report</code>"));
+        // A reader gets neither.
+        page.change = None;
+        let html = report(&page);
+        assert!(!html.contains("Change this report") && !html.contains("/edit\""));
     }
 
     #[test]
@@ -2380,6 +2979,7 @@ mod report_tests {
                 people,
             }),
             can_delete: sharing,
+            change: None,
             notice,
         }
     }
@@ -2692,5 +3292,100 @@ mod auth_page_tests {
         assert!(html.contains("note--error\" role=\"alert"));
         assert!(html.contains("Wrong &lt;password&gt;"));
         assert!(note("").is_empty());
+    }
+
+    #[test]
+    fn people_and_roles_has_one_filled_action_and_no_password_or_token_fields() {
+        let laptop = [("t1".to_owned(), "laptop".to_owned())];
+        fn person<'a>(
+            id: &'a str,
+            name: &'a str,
+            role: &'a str,
+            standing: (bool, bool),
+            tokens: &'a [(String, String)],
+        ) -> LocalPerson<'a> {
+            LocalPerson {
+                id,
+                name,
+                email: "person@example.test",
+                role,
+                disabled: standing.0,
+                me: standing.1,
+                joined: "29 Nov 2026",
+                tokens,
+            }
+        }
+        let people_rows = [
+            person("u-me", "Morgan Ellis", "admin", (false, true), &[]),
+            person("u-alex", "Alex <Rivera>", "reader", (false, false), &laptop),
+            person("u-sam", "Sam Okafor", "author", (true, false), &[]),
+        ];
+        let invited = [Invited {
+            email: "new@example.test",
+            role: "author",
+            hours: 23,
+        }];
+        let audit = [AuditLine {
+            time: "2026-11-29T00:18:31.515Z".into(),
+            when: "29 Nov 2026, 00:18 UTC".into(),
+            who: "Morgan Ellis".into(),
+            email: "morgan@example.test".into(),
+            what: "Invited new@example.test as Author".into(),
+        }];
+        let page = |inviting| {
+            people(&PeoplePage {
+                csrf: "c",
+                organization: "Northline",
+                notice: "",
+                inviting,
+                mail: false,
+                people: &people_rows,
+                invited: &invited,
+                audit: &audit,
+            })
+        };
+        let closed = page(false);
+        // The page renderer fills every button without a class, so none is left bare.
+        assert!(!closed.contains("<button type="));
+        assert_eq!(closed.matches("class=\"docs-button\"").count(), 1);
+        assert!(
+            closed.contains(
+                "<a class=\"docs-button\" href=\"/governance?invite=1\">Invite people</a>"
+            )
+        );
+        assert!(closed.contains("3 people in Northline · 1 invitation open"));
+        assert!(!closed.contains("type=\"password\"") && !closed.contains("/tokens\""));
+        // The person looking has no menu on their own row.
+        assert_eq!(closed.matches("aria-label=\"More for ").count(), 3);
+        assert!(!closed.contains("/ui/governance/users/u-me"));
+        assert!(closed.contains("Alex &lt;Rivera&gt;") && !closed.contains("<Rivera>"));
+        assert!(closed.contains("action=\"/ui/governance/users/u-alex/sign-in-link\""));
+        assert!(closed.contains("Their sessions and CLI tokens end only when they do."));
+        assert!(closed.contains("action=\"/ui/governance/users/u-alex/tokens/t1/revoke\""));
+        assert!(closed.contains("name=\"role\" value=\"reader\" aria-pressed=\"true\""));
+        // Someone disabled can be enabled, and gets no sign-in link until then.
+        assert!(closed.contains("<td class=\"p-standing\">Disabled</td>"));
+        assert!(closed.contains("name=\"action\" value=\"enable\""));
+        assert!(!closed.contains("/ui/governance/users/u-sam/sign-in-link"));
+        assert!(closed.contains("Invited <span>1</span>") && closed.contains("Expires in 23 h"));
+        assert!(closed.contains("Copy link again") && closed.contains(">Withdraw</button>"));
+        assert!(closed.contains(
+            "<strong title=\"morgan@example.test\">Morgan Ellis</strong><span class=\"quiet\">Invited new@example.test as Author</span>"
+        ));
+        assert!(closed.contains(
+            "<time datetime=\"2026-11-29T00:18:31.515Z\" data-local-time>29 Nov 2026, 00:18 UTC</time>"
+        ));
+        assert_eq!(closed.matches("<h1>").count(), 1);
+        assert!(closed.contains("<section class=\"audit\""));
+
+        // With the form open, sending the invitation is the one filled action.
+        let open = page(true);
+        assert_eq!(open.matches("class=\"docs-button\"").count(), 1);
+        assert!(open.contains(
+            "<button class=\"docs-button\" type=\"submit\">Create invitation link</button>"
+        ));
+        assert!(open.contains("href=\"/governance\">Cancel</a>"));
+        assert!(!open.contains("Invite people</a>") && !open.contains("name=\"mail\""));
+        assert!(open.contains("id=\"invite-role-reader\" name=\"role\" value=\"reader\" checked"));
     }
 }

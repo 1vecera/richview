@@ -6,7 +6,9 @@ use super::super::{document, window};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use wasm_bindgen::JsCast;
-use web_sys::{CanvasRenderingContext2d, CssStyleDeclaration, Element, HtmlCanvasElement};
+use web_sys::{
+    CanvasRenderingContext2d, ContextAttributes2d, CssStyleDeclaration, Element, HtmlCanvasElement,
+};
 
 thread_local! {
     static METRICS: RefCell<(Option<CanvasRenderingContext2d>, BTreeMap<String, f64>)> =
@@ -70,7 +72,14 @@ fn bearing(family: &str, weight: &str, size: f64, text: &str) -> Option<f64> {
         if m.0.is_none() {
             let canvas: HtmlCanvasElement =
                 document().create_element("canvas").ok()?.unchecked_into();
-            m.0 = canvas.get_context("2d").ok()??.dyn_into().ok();
+            // This canvas is used only for the synchronous alpha readback below.
+            let options = ContextAttributes2d::new();
+            options.set_will_read_frequently(true);
+            m.0 = canvas
+                .get_context_with_context_options("2d", &options)
+                .ok()??
+                .dyn_into()
+                .ok();
         }
         let context = m.0.clone()?;
         context.set_font(&font);

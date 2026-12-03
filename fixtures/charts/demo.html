@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RichView Charts demo</title>
+  <style>body { max-width: 800px; margin: 2rem auto; padding: 0 1rem; }</style>
+</head>
+<body>
+  <main id="chart"></main>
+  <script type="module">
+    // The browser host imports the generated Wasm module and supplies its own element and rows.
+    import init, { mount, preloadChartFonts } from "./richview_charts.js";
+    const rows = [
+      { month: "Feb", tickets: 76 }, { month: "Mar", tickets: 92 }, { month: "Apr", tickets: 135 }
+    ];
+    const spec = {
+      v: 1, type: "bar", title: "April leads ticket sales",
+      encoding: { x: "month", y: "tickets" },
+      highlight: { by: "month", include: ["Apr"] },
+      annotations: [{ kind: "line", at: { y: 100 }, text: "Target" }],
+      theme: { preset: "air", corners: "large" },
+    };
+    preloadChartFonts(spec);
+    await init();
+    const chart = mount(document.getElementById("chart"), spec, rows);
+    await chart.settled();
+    document.getElementById("chart").dataset.ready = "true";
+    window.demoChart = chart;
+  </script>
+</body>
+</html>

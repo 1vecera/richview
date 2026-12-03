@@ -72,7 +72,12 @@ pub fn parse_decimal(text: &str) -> Option<Result<f64, ()>> {
 
 /// Read a numeric channel.
 pub fn num(row: &Value, field: &str) -> Num {
-    match cell(row, field) {
+    num_value(cell(row, field))
+}
+
+/// Read a numeric cell independently of its row representation.
+pub fn num_value(value: &Value) -> Num {
+    match value {
         Value::Number(n) => match n.as_f64() {
             Some(v) if v.is_finite() => Num::Value(v),
             _ => Num::Invalid(n.to_string()),
@@ -91,7 +96,12 @@ pub fn num(row: &Value, field: &str) -> Num {
 
 /// Category text as the source wrote it; `None` when missing.
 pub fn text(row: &Value, field: &str) -> Option<String> {
-    match cell(row, field) {
+    text_value(cell(row, field))
+}
+
+/// Read a text cell independently of its row representation.
+pub fn text_value(value: &Value) -> Option<String> {
+    match value {
         v if is_missing(v) => None,
         Value::String(s) => Some(s.trim().to_owned()),
         Value::Number(n) => Some(n.to_string()),

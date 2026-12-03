@@ -1,0 +1,54 @@
+{
+  "id": "drafts-style-pills-narrow",
+  "title": "Draft card: the style pills on the narrowest phones",
+  "status": "draft",
+  "summary": "A draft card proposing that the home page's row of five style pills stands in two rows, centred, on screens narrower than 360 px, so that all five show. It is written under DEL-06 because it amends the 'one row' clause of STY-08, which has no accepted answer. DRAFT-45 belongs in part 06 beside STY-08; it is not in a part file yet.",
+  "items": [
+    {
+      "id": "DRAFT-45",
+      "part": "06-styles",
+      "kind": "style",
+      "importance": "detail",
+      "refId": "S-STYLE-SELECTOR",
+      "group": "Catalogue and default",
+      "title": "The style pills on the narrowest phones",
+      "question": "How do the five style pills stand on a screen too narrow for one row?",
+      "why": "STY-08 proposes one row of five pills. On the home page's demo the row fits from about 360 px, set tighter than on a desktop. At 320 px it needs 311 px of the 274 free, and the row scrolled sideways with nothing to say so, so the last pill, Hand-drawn, was cut at the edge (\"Hand-d\"), which the visual audit marked as a defect to fix. A fade at the edge kept the cut pill in sight and was turned down: the pill was still cut.",
+      "proposed": "**On screens narrower than 360 px the five pills stand in two rows, centred, in the order of STY-07, and all five show.**\n\n- **At 360 px and wider** the row stays one row, as STY-08 says, scrolling sideways only for a reader whose text is larger than the page expects.\n- **Under 360 px** the first four pills stand in the first row and the fifth, Hand-drawn, in the second, centred, the pills' size and spacing unchanged, so the bar grows by one line.\n- **What does not change.** The label, the checked pill, the keyboard radio group and the order are as STY-08 has them.\n\nThis replaces \"one row\" in STY-08 for screens narrower than 360 px only.",
+      "options": [
+        {
+          "label": "Two rows, centred, under 360 px",
+          "detail": "Every style is on screen and nothing hides behind a scroll. The bar is one line taller on the narrowest phones, which are a small share of readers."
+        },
+        {
+          "label": "One row that scrolls, its right edge fading",
+          "detail": "Keeps STY-08's one row, but a pill is still cut at the edge and its name unread, which the audit marked as a defect."
+        },
+        {
+          "label": "One row, set smaller until it fits",
+          "detail": "Needs the pills' text below 10 px at 320 px, too small to read."
+        }
+      ],
+      "recommendation": "Two rows, centred, under 360 px: the lead's decision on the crops, in answer to the audit's complaint that the pill is cut.",
+      "confidence": "inferred",
+      "sources": [
+        {
+          "label": "The visual audit's defect 21, the home demo's style row cut at \"Hand-d\" at 320 px, marked to fix",
+          "ref": "tmp/team/launch/d16/launch/next27/audit-defects-all.md",
+          "date": "2026-11-29"
+        },
+        {
+          "label": "The lead on the crops: take the two-row wrap at 320 px, all five shown, Hand-drawn centred on the second row; the fade still shows the cut pill",
+          "ref": "lead message, 30 Nov 2026 11:50",
+          "date": "2026-11-30"
+        },
+        {
+          "label": "One row of five pills",
+          "ref": "STY-08",
+          "date": "2026-10-26"
+        }
+      ],
+      "conflicts": "STY-08 says the five appear as one row; this card makes that two rows under 360 px."
+    }
+  ]
+}

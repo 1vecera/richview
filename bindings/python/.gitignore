@@ -1,0 +1,6 @@
+/dist/
+/target/
+/.venv/
+/src/richview_charts/assets/
+/src/richview_charts/_native*.so
+/src/richview_charts/_native*.pyd

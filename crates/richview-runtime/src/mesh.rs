@@ -9,6 +9,7 @@
 use richview_chart::geometry::{
     Cap, Cmd, Fill, Geometry, Hatch, Item, Panel, Path, Rect, Rgba, Role, Shape, Stroke,
 };
+use richview_chart::vector::AREA_HATCH_OPACITY as AREA_HATCH;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use std::sync::OnceLock;
 
@@ -113,6 +114,9 @@ pub enum Focus {
     /// legend, `richview_chart::interaction::outlines_from_legend`): nothing dims, so the mesh
     /// draws the chart as it stands.
     Outline(usize),
+    /// One series a legend entry picks out: marks of every other series dim, as for
+    /// [`Focus::Series`], and the host outlines the picked series' own marks (FEA-CH-33).
+    Pick(usize),
 }
 
 impl Focus {
@@ -124,7 +128,7 @@ impl Focus {
     pub(crate) fn keeps(&self, panel: usize, item: &Item) -> bool {
         match self {
             Focus::Outline(_) => true,
-            Focus::Series(s) => item.series().is_none_or(|k| k == *s),
+            Focus::Series(s) | Focus::Pick(s) => item.series().is_none_or(|k| k == *s),
             Focus::SeriesSet(series) => item.series().is_none_or(|k| series.contains(&k)),
             Focus::SeriesOf {
                 series,
@@ -594,7 +598,16 @@ impl Builder {
     }
 
     /// A polygon by stencil: fan from its first point, then a cover quad over its bounds.
-    fn stencil(&mut self, rings: &[Vec<[f64; 2]>], fill: &Fill, paint: &Paint, clip: Option<Rect>) {
+    /// `hatch_strength` scales the hatch ink's alpha as the vector export does: 1 for a rect's
+    /// hatch, [`AREA_HATCH`] for an area's, drawn over the fill rather than at the fill's alpha.
+    fn stencil(
+        &mut self,
+        rings: &[Vec<[f64; 2]>],
+        fill: &Fill,
+        paint: &Paint,
+        clip: Option<Rect>,
+        hatch_strength: f64,
+    ) {
         self.close();
         let first = self.count();
         let mut bounds: Option<Rect> = None;
@@ -625,7 +638,16 @@ impl Builder {
         let hatch = fill.hatch.map(|h| {
             (
                 h,
-                fill.hatch_ink.unwrap_or(Rgba([1.0, 1.0, 1.0, 1.0])),
+                {
+                    // A dimmed mark dims its hatch by the same factor as its fill.
+                    let ink = fill.hatch_ink.unwrap_or(Rgba([1.0, 1.0, 1.0, 1.0]));
+                    let dim = if fill.color.alpha() > 0.0 {
+                        f64::from(paint.color[3]) / fill.color.alpha()
+                    } else {
+                        1.0
+                    };
+                    ink.with_alpha(ink.alpha() * hatch_strength * dim.clamp(0.0, 1.0))
+                },
                 fill.hatch_scale as f32,
             )
         });
@@ -1042,7 +1064,7 @@ fn push_item(
                 );
             } else {
                 let ring = rounded_ring(rect, *radius, tol);
-                b.stencil(&[ring], fill, &paint, clip);
+                b.stencil(&[ring], fill, &paint, clip, 1.0);
             }
             if let Some(s) = stroke {
                 let ring = rounded_ring(rect, *radius, tol);
@@ -1078,7 +1100,7 @@ fn push_item(
                 motion,
                 delay,
             };
-            b.stencil(&path.flatten(tol), fill, &paint, clip);
+            b.stencil(&path.flatten(tol), fill, &paint, clip, AREA_HATCH);
         }
         Item::Point {
             center,
@@ -1120,10 +1142,16 @@ fn push_item(
                     motion,
                     delay,
                 };
-                b.tris(clip);
-                let o = ring[0];
-                for w in ring[1..].windows(2) {
-                    b.tri(o, w[0], w[1], &paint);
+                // A hatched dot, such as a bubble in a style of greys, carries its series' hatch
+                // as a bar does, so the plot shows what its legend swatch shows.
+                if f.hatch.is_some() {
+                    b.stencil(std::slice::from_ref(&ring), f, &paint, clip, 1.0);
+                } else {
+                    b.tris(clip);
+                    let o = ring[0];
+                    for w in ring[1..].windows(2) {
+                        b.tri(o, w[0], w[1], &paint);
+                    }
                 }
             }
             if let Some(s) = stroke {
@@ -2358,6 +2386,21 @@ mod tests {
                 .map(|series| layer_top(panel, series, o.at[0]).expect("the layer's edge"))
                 .collect();
             assert!((tops[0] - tops[1]).abs() > 10.0, "{tops:?}");
+            // The observation lists a dot on each layer's edge, where the chart draws it, and
+            // the stack's top is its anchor: the readout keeps every dot clear.
+            let dots: Vec<[f64; 2]> = o.dots.iter().map(|dot| dot.at).collect();
+            assert_eq!(dots.len(), 2);
+            for (dot, top) in dots.iter().zip(&tops) {
+                assert!(
+                    (dot[0] - o.at[0]).abs() < 1e-6 && (dot[1] - top).abs() < 1e-6,
+                    "{dots:?} against {tops:?}"
+                );
+            }
+            assert!(
+                (o.at[1] - tops[1]).abs() < 1e-6,
+                "{:?} against {tops:?}",
+                o.at
+            );
             // Just under its edge the layer is there; just over it, another layer or none.
             // The first and last observations lie on the layers' sides, so step inside.
             let x = o.at[0].clamp(first + 1.0, last - 1.0);
@@ -2484,6 +2527,71 @@ mod tests {
         };
         assert!((1.0 - dark_flow.dim_of(0, &node) - 0.32).abs() < 1e-6);
         assert!((wedge_alphas(&dark_flow)[0] - 0.16).abs() < 1e-6);
+    }
+
+    /// Hatches draw as the vector export draws them: an area's at [`AREA_HATCH`] over its fill
+    /// and a bar's or bubble's at full strength, so a translucent area (a venn set, a radar
+    /// polygon) shows the hatch its legend swatch shows. A bubble's hatch is drawn at all.
+    #[test]
+    fn hatches_keep_the_strength_the_export_gives_them() {
+        let decals = ChartTheme {
+            decals: true,
+            ..ChartTheme::default()
+        };
+        let draw = |spec: serde_json::Value, rows: &[serde_json::Value]| {
+            layout(
+                &ChartBlock::from_value(&spec).unwrap(),
+                rows,
+                &decals,
+                &Options {
+                    width: 640.0,
+                    ..Options::default()
+                },
+            )
+        };
+        let inks = |g: &Geometry| -> Vec<f32> {
+            build(g, &State::default(), 1.0)
+                .ops
+                .iter()
+                .filter_map(|o| match o {
+                    Op::Stencil {
+                        hatch: Some((_, ink, _)),
+                        ..
+                    } => Some(ink.0[3]),
+                    _ => None,
+                })
+                .collect()
+        };
+        let venn = draw(
+            json!({"type": "venn", "title": "T", "encoding": {"sets": "s", "y": "n"}}),
+            &[
+                json!({"s": "A", "n": 10}),
+                json!({"s": "B", "n": 8}),
+                json!({"s": "A & B", "n": 3}),
+            ],
+        );
+        let set_inks = inks(&venn);
+        assert!(!set_inks.is_empty(), "the sets carry their hatch");
+        assert!(
+            set_inks
+                .iter()
+                .all(|a| (a - AREA_HATCH as f32).abs() < 1e-6),
+            "{set_inks:?}"
+        );
+        let bubbles = draw(
+            json!({"type": "packed-bubble", "title": "T", "encoding": {"label": "name", "y": "v", "color": "g"}}),
+            &[
+                json!({"name": "a", "v": 5, "g": "X"}),
+                json!({"name": "b", "v": 3, "g": "Y"}),
+                json!({"name": "c", "v": 2, "g": "Z"}),
+            ],
+        );
+        let bubble_inks = inks(&bubbles);
+        assert_eq!(bubble_inks.len(), 3, "every bubble draws its hatch");
+        assert!(
+            bubble_inks.iter().all(|a| (a - 1.0).abs() < 1e-6),
+            "{bubble_inks:?}"
+        );
     }
 
     #[test]

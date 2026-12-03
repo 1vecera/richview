@@ -387,3 +387,23 @@ fn readout_names_the_centre_once() {
         assert_eq!(o.readout.lines[0].name, "Observations");
     }
 }
+
+#[test]
+fn values_on_one_side_of_zero_have_no_baseline_through_the_bottom_row() {
+    // Sixty points from 7 to 92 up the page: the plot reaches below zero only for the room of a
+    // hexagon, so the zero line is a gridline, not a baseline through the lowest hexagons.
+    let points: Vec<(f64, f64)> = (0..60)
+        .map(|i| (2.0 + f64::from(i % 10) * 3.0, 7.0 + f64::from(i / 10) * 17.0))
+        .collect();
+    let g = draw(&spec(), &pairs(&points));
+    assert!(
+        !g.panels[0].items.iter().any(|i| matches!(
+            i,
+            Item::Line {
+                role: Role::Baseline,
+                ..
+            }
+        )),
+        "no baseline where every value is above zero"
+    );
+}

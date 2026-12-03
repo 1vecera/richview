@@ -35,9 +35,17 @@ fn hash(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
+/// File name for the chart-feature runtime in a `--wasm-from` folder.
+pub const CHART_WASM_FROM_FILE: &str = "richview_charts.wasm";
+
 /// The raw Cargo Wasm modules a build binds: `--wasm-from` takes exactly these instead of building
 /// them, so one platform's build can embed the Wasm another platform built.
-pub const RAW_WASM: [&str; 3] = ["docs.wasm", "richview_runtime.wasm", "richview_site.wasm"];
+pub const RAW_WASM: [&str; 4] = [
+    "docs.wasm",
+    CHART_WASM_FROM_FILE,
+    "richview_runtime.wasm",
+    "richview_site.wasm",
+];
 
 /// Checks that `dir` holds exactly the raw Wasm modules a build binds, each a regular Wasm file,
 /// and returns its canonical path. Any other, missing or extra file refuses the folder, so a build
@@ -263,39 +271,41 @@ mod tests {
     }
 
     #[test]
-    fn wasm_from_takes_only_a_folder_of_exactly_the_three_raw_modules() {
-        let three = [
+    fn wasm_from_takes_only_a_folder_of_exactly_the_four_raw_modules() {
+        let four = [
             ("docs.wasm", MODULE),
             ("richview_runtime.wasm", MODULE),
             ("richview_site.wasm", MODULE),
+            (CHART_WASM_FROM_FILE, MODULE),
         ];
-        let folder = wasm_folder("exact", &three);
+        let folder = wasm_folder("exact", &four);
         assert_eq!(wasm_from(&folder).unwrap(), folder.canonicalize().unwrap());
         fs::remove_dir_all(folder).unwrap();
 
         let refused: [(&str, Files, &str); 5] = [
             (
                 "missing",
-                three[..2].to_vec(),
+                four[..3].to_vec(),
                 "it holds docs.wasm, richview_runtime.wasm",
             ),
             (
                 "extra",
-                [&three[..], &[("richview_runtime_bg.wasm", MODULE)]].concat(),
+                [&four[..], &[("richview_runtime_bg.wasm", MODULE)]].concat(),
                 "richview_runtime_bg.wasm",
             ),
             (
                 "renamed",
-                vec![three[0], three[1], ("richview_site_bg.wasm", MODULE)],
-                "it holds docs.wasm, richview_runtime.wasm, richview_site_bg.wasm",
+                vec![four[0], four[1], four[2], ("richview_site_bg.wasm", MODULE)],
+                "richview_site_bg.wasm",
             ),
             ("empty", vec![], "it holds nothing"),
             (
                 "not-wasm",
                 vec![
-                    three[0],
+                    four[0],
                     ("richview_runtime.wasm", &b"\x1f\x8b\x08"[..]),
-                    three[2],
+                    four[2],
+                    four[3],
                 ],
                 "richview_runtime.wasm is not a regular Wasm module",
             ),
@@ -322,6 +332,7 @@ mod tests {
                 ("docs.wasm", MODULE),
                 ("richview_runtime.wasm", &b"\0asm\x01\0\0\0runtime"[..]),
                 ("richview_site.wasm", MODULE),
+                (CHART_WASM_FROM_FILE, MODULE),
             ],
         );
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -332,6 +343,7 @@ mod tests {
                 "docs.wasm": module,
                 "richview_runtime.wasm": {"bytes": 15, "sha256": "f952c231e01c8e682b08f85d85870c3315470a644f4dc9a2aba58e02a61b50be"},
                 "richview_site.wasm": module,
+                "richview_charts.wasm": module,
             })
         );
         assert!(

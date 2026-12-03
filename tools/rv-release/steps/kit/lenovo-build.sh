@@ -73,7 +73,7 @@ if [[ -d "$go5" ]]; then mv "$go5" "$go5-prior-$(date +%s)"; fi
 [[ $(git -C "$private" rev-parse HEAD) == "$final" ]]
 [[ -z $(git -C "$private" status --porcelain --untracked-files=normal) ]]
 mkdir -p "$go5" "$private/tmp/wasm-from"
-for module in docs.wasm richview_runtime.wasm richview_site.wasm; do
+for module in docs.wasm richview_charts.wasm richview_runtime.wasm richview_site.wasm; do
   cp "$seed/wasm/$module" "$private/tmp/wasm-from/"
 done
 date '+Linux private started %F %T %Z' > "$go5/build.log"
@@ -111,7 +111,7 @@ const path = require('node:path');
 const [commit, wasm] = process.argv.slice(2);
 const { inputs } = JSON.parse(fs.readFileSync('manifest.json', 'utf8'));
 if (inputs?.commit !== commit || inputs.dirty !== false) throw Error('private build provenance differs');
-for (const name of ['docs.wasm', 'richview_runtime.wasm', 'richview_site.wasm']) {
+for (const name of ['docs.wasm', 'richview_charts.wasm', 'richview_runtime.wasm', 'richview_site.wasm']) {
   const bytes = fs.readFileSync(path.join(wasm, name));
   const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
   if (inputs.wasm_from?.[name]?.sha256 !== sha256 || inputs.wasm_from?.[name]?.bytes !== bytes.length) {

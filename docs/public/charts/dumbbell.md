@@ -8,17 +8,19 @@ Use a dumbbell chart to compare a start and an end value for each category, wher
 
 ```chart
 type: dumbbell
-title: Three of four teams scored higher after training
-subtitle: Score per team; hollow dot before, filled dot after
+title: Reading scores rose in every school, most where they started lowest
+subtitle: Pupils reading at the expected level; hollow dot 2023, filled dot 2025
 data:
   inline:
-    - {team: Alpha, before: 62, after: 78}
-    - {team: Beta, before: 55, after: 51}
-    - {team: Gamma, before: 70, after: 88}
-    - {team: Delta, before: 48, after: 66}
-encoding: {x: team, lower: before, upper: after}
+    - { school: Elm Park, before: 48, after: 66 }
+    - { school: Mill Lane, before: 52, after: 67 }
+    - { school: St Anne's, before: 61, after: 70 }
+    - { school: Kingsway, before: 68, after: 73 }
+    - { school: Oakfield, before: 74, after: 77 }
+encoding: { x: school, lower: before, upper: after }
+auto_annotations: false
 axes:
-  y: {label: Score}
+  y: { label: At the expected level, unit: "%" }
 ```
 
 ## Source
@@ -26,17 +28,19 @@ axes:
 ````rmd
 ```chart
 type: dumbbell
-title: Three of four teams scored higher after training
-subtitle: Score per team; hollow dot before, filled dot after
+title: Reading scores rose in every school, most where they started lowest
+subtitle: Pupils reading at the expected level; hollow dot 2023, filled dot 2025
 data:
   inline:
-    - {team: Alpha, before: 62, after: 78}
-    - {team: Beta, before: 55, after: 51}
-    - {team: Gamma, before: 70, after: 88}
-    - {team: Delta, before: 48, after: 66}
-encoding: {x: team, lower: before, upper: after}
+    - { school: Elm Park, before: 48, after: 66 }
+    - { school: Mill Lane, before: 52, after: 67 }
+    - { school: St Anne's, before: 61, after: 70 }
+    - { school: Kingsway, before: 68, after: 73 }
+    - { school: Oakfield, before: 74, after: 77 }
+encoding: { x: school, lower: before, upper: after }
+auto_annotations: false
 axes:
-  y: {label: Score}
+  y: { label: At the expected level, unit: "%" }
 ```
 ````
 
@@ -51,6 +55,6 @@ axes:
 
 ## Interactions
 
-- Hover or focus a dumbbell to read its start, end and signed change. A dark ring marks the dumbbell's dots under the pointer.
+- Hover or focus a dumbbell to read its start, end and signed change. A dark outline marks the dumbbell's dots under the pointer.
 - Click a legend entry to toggle a series when the chart has several.
 - Open the Table view, Download PNG or CSV, or Expand the chart.

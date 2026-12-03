@@ -425,8 +425,7 @@ fn signing_out_of_a_self_hosted_server_says_its_token_still_works() {
         String::from_utf8_lossy(&signed_in.stderr)
     );
 
-    // A self-hosted server has no command-line revocation, and the command line says what that
-    // leaves in true words.
+    // A configured service credential outlives the CLI's local sign-in.
     let bearer = format!("Bearer {service}");
     let (status, _, _) = server.send(
         "DELETE",
@@ -434,15 +433,15 @@ fn signing_out_of_a_self_hosted_server_says_its_token_still_works() {
         &[("authorization", &bearer)],
         "",
     );
-    assert_eq!(status, 404);
+    assert_eq!(status, 200);
     let signed_out = richview(desk.path()).arg("logout").output().unwrap();
     let said = String::from_utf8_lossy(&signed_out.stdout).into_owned();
     assert_eq!(signed_out.status.code(), Some(0), "{said}");
     assert!(
         said.contains(&format!("Signed out of {} on this computer.", server.base))
-            && said
-                .contains("does not revoke tokens from the command line, so the token still works")
-            && said.contains("if it is the server's own token, changed in its settings")
+            && said.contains(
+                "service token stays active until its administrator changes it in server settings"
+            )
             && !said.contains("no longer knew")
             && !said.contains("CLI tokens page")
             && !said.contains(service),

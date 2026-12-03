@@ -21,7 +21,7 @@
 // (cross-style), its own charts in the PDF check (pdf). Missing or vacuous evidence stays `none` with a note.
 //
 // The chart type list is the registry of richview-core (`--registry`, default
-// crates/richview-core/src/registry.rs), united with every type a step reports.
+// crates/richview-chart-spec/src/registry.rs), united with every type a step reports.
 //
 // Usage: node tools/rv-gate/type-evidence.mts [--run <run folder>] --out <dir>
 //        [--registry <registry.rs>] [--require <item,item,...>] [--lab <benchmarks/compare run folder>]
@@ -110,7 +110,7 @@ function listDir(path: PathLike) {
 	}
 }
 
-/** Read the chart type names out of the text of core's registry. */
+/** Read the chart type names out of the chart specification registry. */
 export function parseRegistry(text: string) {
 	return [...text.matchAll(/ChartType\s*\{\s*name:\s*"([^"]+)"/g)].map((match) => match[1]);
 }
@@ -829,7 +829,7 @@ export function main(argv: string[]) {
 	if (!options.out) throw new Error("Usage: type-evidence.mjs [--run <run folder>] --out <dir> [--registry <registry.rs>] [--require <items>]");
 	const run = options.run ? resolve(options.run) : newestReleaseRun();
 	if (!run || !existsSync(run)) throw new Error(`No release run folder: ${run ?? "none in the evidence store"}`);
-	const registryPath = options.registry ?? join(HERE, "../../crates/richview-core/src/registry.rs");
+	const registryPath = options.registry ?? join(HERE, "../../crates/richview-chart-spec/src/registry.rs");
 	const registryText = readText(registryPath);
 	if (registryText === undefined) throw new Error(`No chart type registry at ${registryPath}`);
 	const require = options.require?.split(",").map((item: string) => item.trim()).filter(Boolean);

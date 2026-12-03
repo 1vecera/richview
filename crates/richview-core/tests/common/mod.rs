@@ -22,7 +22,22 @@ pub fn geometry(value: &Value, width: f64) -> Geometry {
         colors: payload.colors.clone(),
         ..Options::default()
     };
-    let mut geometry = layout(&block, &payload.objects(), &payload.theme, &options);
+    let mut geometry =
+        if let Some(columns) = payload.decode_columns().expect("valid compact payload") {
+            let view = payload
+                .column_view(&columns, false, None)
+                .expect("column view");
+            richview_chart::layout::layout_columns_prepared_reusing(
+                &block,
+                &view,
+                &payload.theme,
+                &options,
+                &richview_chart::layout::Prepared::default(),
+                Vec::new(),
+            )
+        } else {
+            layout(&block, &payload.objects(), &payload.theme, &options)
+        };
     // What the runtime shows: the readouts and labels the exact rows wrote, never a number
     // formatted from the grid (TYP-36).
     for entry in payload.text.iter().filter(|t| t.state.is_empty()) {

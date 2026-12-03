@@ -24,6 +24,10 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
+        Self::with_secret(Some("private"))
+    }
+
+    fn with_secret(visibility: Option<&str>) -> Self {
         let temp = std::env::current_dir().unwrap().join("tmp");
         fs::create_dir_all(&temp).unwrap();
         let dir = tempfile::Builder::new()
@@ -33,7 +37,7 @@ impl Fixture {
         let root = dir.path().to_path_buf();
         fs::create_dir_all(root.join(".access")).unwrap();
         let hash = |token: &str| format!("{:x}", Sha256::digest(token.as_bytes()));
-        let state = json!({"schema":2,"tenancy":"hosted",
+        let mut state = json!({"schema":2,"tenancy":"hosted",
             "organizations":[{"id":"aaaa0001","name":"A","created":"now","suspended":false,"limits":{}},{"id":"bbbb0002","name":"B","created":"now","suspended":false,"limits":{}}],
             "memberships":[{"person":"a","org":"aaaa0001","role":"owner","created":"now"},{"person":"b","org":"bbbb0002","role":"owner","created":"now"},{"person":"reader","org":"aaaa0001","role":"reader","created":"now"}],
             "users":[{"id":"a","name":"A","email":"a@example.test","created":"now","verified":"now","tokens":[{"id":"ta","name":"CLI","created":"now","sha256":hash("token-a"),"org":"aaaa0001"}]},
@@ -41,6 +45,14 @@ impl Fixture {
                      {"id":"reader","name":"Reader","email":"reader@example.test","created":"now","verified":"now","tokens":[{"id":"tr","name":"CLI","created":"now","sha256":hash("token-reader"),"org":"aaaa0001"}]}],
             "sessions":[{"sha256":hash("session-b"),"csrf":"csrf-b","user":"b","expires":4102444800u64,"scope":""},{"sha256":hash("session-reader"),"csrf":"csrf-reader","user":"reader","expires":4102444800u64,"scope":""}],
             "acls":{"aaaa0001/secret":{"org":"aaaa0001","owner":"a","visibility":"private","grants":[]},"aaaa0001/orgonly":{"org":"aaaa0001","owner":"a","visibility":"org","grants":[]},"aaaa0001/public":{"org":"aaaa0001","owner":"a","visibility":"public","grants":[]}}});
+        if let Some(visibility) = visibility {
+            state["acls"]["aaaa0001/secret"]["visibility"] = json!(visibility);
+        } else {
+            state["acls"]
+                .as_object_mut()
+                .unwrap()
+                .remove("aaaa0001/secret");
+        }
         fs::write(
             root.join(".access/state.json"),
             serde_json::to_vec(&state).unwrap(),
@@ -49,6 +61,9 @@ impl Fixture {
         let access = Access::open_hosted(&root).unwrap();
         let storage = FsStorage::new(&root).unwrap().with_hosted(true);
         for slug in ["secret", "orgonly", "public"] {
+            if slug == "secret" && visibility.is_none() {
+                continue;
+            }
             storage
                 .put_version(StoredReport {
                     slug: format!("aaaa0001/{slug}"),
@@ -76,6 +91,217 @@ impl Fixture {
             _dir: dir,
             app: build_app(state.clone()),
             reports: build_report_app(state),
+        }
+    }
+}
+
+#[tokio::test]
+async fn account_deletion_routes_follow_their_hosted_rules() {
+    let fixture = Fixture::new();
+    let expected = [
+        ("GET", "/api/account/deletion", Rule::BrowserSession),
+        ("POST", "/api/account/deletion", Rule::BrowserSession),
+        ("POST", "/api/account/deletion/verify", Rule::BrowserSession),
+        (
+            "POST",
+            "/api/account/deletion/verify/{provider}",
+            Rule::BrowserSession,
+        ),
+        (
+            "POST",
+            "/ui/account/deletion/verify-email",
+            Rule::BrowserSession,
+        ),
+        ("GET", "/api/account/data-deletion", Rule::BrowserSession),
+        ("POST", "/api/account/data-deletion", Rule::BrowserSession),
+        ("GET", "/api/account/deletion/status", Rule::DeletionStatus),
+        (
+            "GET",
+            "/api/account/deletion/status/{job}",
+            Rule::DeletionStatus,
+        ),
+    ];
+    let actual: Vec<_> = hosted_specs()
+        .into_iter()
+        .filter(|spec| {
+            spec.path.starts_with("/api/account/deletion")
+                || spec.path.starts_with("/api/account/data-deletion")
+                || spec.path == "/ui/account/deletion/verify-email"
+        })
+        .collect();
+    assert_eq!(actual.len(), expected.len());
+    for (method, path, rule) in expected {
+        let spec = actual
+            .iter()
+            .find(|spec| spec.method == method && spec.path == path)
+            .unwrap_or_else(|| panic!("missing {method} {path}"));
+        assert_eq!(spec.rule, rule, "{method} {path}");
+        let concrete = path
+            .replace("{provider}", "github")
+            .replace("{job}", &"0".repeat(64));
+        let form = path.starts_with("/ui/");
+        let send = |cookie: bool, bearer: Option<&str>, csrf: &str| {
+            let mut builder = Request::builder()
+                .method(method)
+                .uri(concrete.as_str())
+                .header(header::HOST, "app.test")
+                .header(
+                    header::CONTENT_TYPE,
+                    if form {
+                        "application/x-www-form-urlencoded"
+                    } else {
+                        "application/json"
+                    },
+                );
+            if cookie {
+                builder = builder.header(header::COOKIE, "rv_session=session-b");
+            }
+            if let Some(bearer) = bearer {
+                builder = builder.header(header::AUTHORIZATION, format!("Bearer {bearer}"));
+            }
+            if !form && !csrf.is_empty() {
+                builder = builder.header("x-richview-csrf", csrf);
+            }
+            let body = if form {
+                format!("csrf={csrf}&token=invalid")
+            } else {
+                "{}".into()
+            };
+            builder.body(Body::from(body)).unwrap()
+        };
+        let anonymous = fixture
+            .app
+            .clone()
+            .oneshot(send(false, None, ""))
+            .await
+            .unwrap()
+            .status();
+        if rule == Rule::DeletionStatus {
+            assert_eq!(anonymous, StatusCode::UNAUTHORIZED, "{method} {path}");
+            let ordinary = fixture
+                .app
+                .clone()
+                .oneshot(send(false, Some("token-b"), ""))
+                .await
+                .unwrap()
+                .status();
+            assert!(
+                matches!(ordinary, StatusCode::NOT_FOUND | StatusCode::UNAUTHORIZED),
+                "{method} {path}: {ordinary}"
+            );
+            continue;
+        }
+        assert_eq!(
+            anonymous,
+            if form {
+                StatusCode::SEE_OTHER
+            } else {
+                StatusCode::UNAUTHORIZED
+            },
+            "{method} {path}"
+        );
+        let token = fixture
+            .app
+            .clone()
+            .oneshot(send(false, Some("token-b"), ""))
+            .await
+            .unwrap()
+            .status();
+        assert_eq!(
+            token,
+            if form {
+                StatusCode::FORBIDDEN
+            } else {
+                StatusCode::UNAUTHORIZED
+            },
+            "{method} {path}"
+        );
+        if method == "POST" {
+            let without_csrf = fixture
+                .app
+                .clone()
+                .oneshot(send(true, None, "wrong"))
+                .await
+                .unwrap()
+                .status();
+            assert_eq!(without_csrf, StatusCode::FORBIDDEN, "{method} {path}");
+        } else {
+            let response = fixture
+                .app
+                .clone()
+                .oneshot(send(true, None, ""))
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "{method} {path}");
+            let body = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+            let body = String::from_utf8_lossy(&body);
+            assert!(
+                !body.contains("aaaa0001"),
+                "{method} {path} leaked another organization"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn signed_out_report_pages_give_identical_responses_for_private_public_and_missing() {
+    let fixtures = [
+        Fixture::with_secret(Some("private")),
+        Fixture::with_secret(Some("public")),
+        Fixture::with_secret(None),
+    ];
+    for suffix in ["", "/edit"] {
+        for cross_site in [false, true] {
+            let mut responses = Vec::new();
+            for fixture in &fixtures {
+                let mut request = Request::builder()
+                    .uri(format!("/reports/aaaa0001/secret{suffix}"))
+                    .header(header::HOST, "app.test");
+                if cross_site {
+                    request = request
+                        .header("sec-fetch-site", "cross-site")
+                        .header("sec-fetch-dest", "document");
+                }
+                let response = fixture
+                    .app
+                    .clone()
+                    .oneshot(request.body(Body::empty()).unwrap())
+                    .await
+                    .unwrap();
+                let (parts, body) = response.into_parts();
+                responses.push((
+                    parts.status,
+                    parts.headers,
+                    to_bytes(body, 4 * 1024 * 1024).await.unwrap(),
+                ));
+            }
+            assert_eq!(
+                responses[0], responses[1],
+                "public {suffix} cross-site={cross_site}"
+            );
+            assert_eq!(
+                responses[0], responses[2],
+                "missing {suffix} cross-site={cross_site}"
+            );
+            let expected = if suffix == "/edit" && cross_site {
+                StatusCode::OK
+            } else {
+                StatusCode::SEE_OTHER
+            };
+            assert_eq!(responses[0].0, expected, "{suffix} cross-site={cross_site}");
+            if suffix == "/edit" && cross_site {
+                assert!(
+                    String::from_utf8_lossy(&responses[0].2)
+                        .contains("/reports/aaaa0001/secret/edit")
+                );
+            } else {
+                assert!(
+                    responses[0].1[header::LOCATION]
+                        .to_str()
+                        .unwrap()
+                        .starts_with("/?")
+                );
+            }
         }
     }
 }
@@ -184,7 +410,13 @@ async fn foreign_organization_gets_the_same_answer_for_private_and_missing_repor
             && s.path.contains("{slug}")
             && matches!(
                 s.rule,
-                Rule::View | Rule::Edit | Rule::Manage | Rule::Share | Rule::Delete | Rule::Session
+                Rule::View
+                    | Rule::Edit
+                    | Rule::EditPage
+                    | Rule::Manage
+                    | Rule::Share
+                    | Rule::Delete
+                    | Rule::Session
             )
     }) {
         let concrete = |slug: &str| {
@@ -243,6 +475,14 @@ async fn foreign_organization_gets_the_same_answer_for_private_and_missing_repor
                 "{label} got {} at {} {}",
                 existing.0, spec.method, spec.path
             );
+            if spec.rule == Rule::EditPage && label != "anonymous" {
+                assert_eq!(
+                    existing.0,
+                    StatusCode::NOT_FOUND,
+                    "{label} on {}",
+                    spec.path
+                );
+            }
         }
         checked += 1;
     }

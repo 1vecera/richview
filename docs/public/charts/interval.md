@@ -8,16 +8,17 @@ Use an interval chart to show a range per category, such as a forecast, a confid
 
 ```chart
 type: interval
-title: Quarterly revenue forecast range
-subtitle: Authored lower/upper bounds; dots show the point estimate
+title: Only the library has majority support beyond the margin of error
+subtitle: Residents backing each proposal, more than one allowed; bars span the 95% interval
 data:
   inline:
-    - { quarter: "Q1", lower: 1.2, upper: 1.6, estimate: 1.4 }
-    - { quarter: "Q2", lower: 1.5, upper: 2.0, estimate: 1.75 }
-    - { quarter: "Q3", lower: 1.7, upper: 2.4, estimate: 2.05 }
-    - { quarter: "Q4", lower: 2.0, upper: 2.9, estimate: 2.45 }
-encoding: { x: quarter, lower: lower, upper: upper, y: estimate }
-axes: { y: { label: Revenue (CZK m) } }
+    - { proposal: Library, low: 54, high: 62, share: 58 }
+    - { proposal: Sports hall, low: 43, high: 51, share: 47 }
+    - { proposal: Car park, low: 27, high: 35, share: 31 }
+encoding: { x: proposal, lower: low, upper: high, y: share }
+annotations:
+  - { kind: line, at: { y: 50 }, text: Majority }
+axes: { y: { label: In favour, unit: "%" } }
 ```
 
 ## Source
@@ -25,16 +26,17 @@ axes: { y: { label: Revenue (CZK m) } }
 ````rmd
 ```chart
 type: interval
-title: Quarterly revenue forecast range
-subtitle: Authored lower/upper bounds; dots show the point estimate
+title: Only the library has majority support beyond the margin of error
+subtitle: Residents backing each proposal, more than one allowed; bars span the 95% interval
 data:
   inline:
-    - { quarter: "Q1", lower: 1.2, upper: 1.6, estimate: 1.4 }
-    - { quarter: "Q2", lower: 1.5, upper: 2.0, estimate: 1.75 }
-    - { quarter: "Q3", lower: 1.7, upper: 2.4, estimate: 2.05 }
-    - { quarter: "Q4", lower: 2.0, upper: 2.9, estimate: 2.45 }
-encoding: { x: quarter, lower: lower, upper: upper, y: estimate }
-axes: { y: { label: Revenue (CZK m) } }
+    - { proposal: Library, low: 54, high: 62, share: 58 }
+    - { proposal: Sports hall, low: 43, high: 51, share: 47 }
+    - { proposal: Car park, low: 27, high: 35, share: 31 }
+encoding: { x: proposal, lower: low, upper: high, y: share }
+annotations:
+  - { kind: line, at: { y: 50 }, text: Majority }
+axes: { y: { label: In favour, unit: "%" } }
 ```
 ````
 
@@ -46,6 +48,7 @@ axes: { y: { label: Revenue (CZK m) } }
 - `encoding.color` and `encoding.facet` split groups and panels
 - `axes.y.label`, `format` and `unit` describe the value axis
 - `style.orientation` is `auto` (default), `vertical` or `horizontal`
+- `annotations` add a rule at a value, such as a threshold, whichever way the chart lies
 - Each category and color pair supplies exactly one interval; lower must not exceed upper
 
 ## Interactions

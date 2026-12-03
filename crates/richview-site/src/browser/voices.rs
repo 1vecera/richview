@@ -6,10 +6,10 @@
 //! `prod` serves until Daniel accepts the scroll story (STY-44), nothing moves: the five pages
 //! stand side by side, each shown once its report has drawn, and the page keeps its own style.
 use super::homepage::report_state;
-use super::{document, now, on, query, style, window};
+use super::{LISTENERS, document, now, on, query, style, window};
 use std::cell::RefCell;
 use wasm_bindgen::{JsCast, prelude::*};
-use web_sys::{Element, HtmlIFrameElement};
+use web_sys::{Element, Event, HtmlIFrameElement};
 
 /// The share of each style's stretch of scroll in which it holds still before the next rises.
 const HOLD: f64 = 0.4;
@@ -117,6 +117,7 @@ pub(crate) fn start() {
         .ok()
         .flatten()
         .is_some_and(|query| query.matches());
+    show_views_when_loaded(&section);
     if static_landing || reduced {
         load_strip_near(&section);
         return;
@@ -280,6 +281,7 @@ fn watch_ready(
     drawn: u8,
 ) {
     let next = Closure::once_into_js(move || {
+        show_view(&frame);
         let (running, charts) = report_state(&frame);
         let started = started.or_else(|| running.then(now));
         let drawn = if charts { drawn.saturating_add(1) } else { 0 };
@@ -291,6 +293,50 @@ fn watch_ready(
         watch_ready(sheet, frame, inserted, started, drawn);
     });
     let _ = window().request_animation_frame(next.unchecked_ref());
+}
+
+/// Scrolls a page's own frame, and nothing around it, to the element its holder names as the view
+/// (`data-view`, the report's first chart). An address ending in that element's id opens there too,
+/// but a browser following a fragment brings the frame into view as well: it scrolled the styles
+/// row to its last page and the home page down to the row as each report loaded, under a reader
+/// still a screen above it. A page is checked every frame until it shows, so its view holds while
+/// the report above it takes shape.
+fn show_view(frame: &HtmlIFrameElement) {
+    let view = frame
+        .parent_element()
+        .and_then(|holder| holder.get_attribute("data-view"));
+    let (Some(view), Some(report), Some(inner)) =
+        (view, frame.content_document(), frame.content_window())
+    else {
+        return;
+    };
+    let Some(target) = report.get_element_by_id(&view) else {
+        return;
+    };
+    let above = target.get_bounding_client_rect().top();
+    if above.abs() >= 1.0 {
+        inner.scroll_to_with_x_and_y(0.0, inner.scroll_y().unwrap_or(0.0) + above);
+    }
+}
+
+/// Shows a page's view once more when its frame has loaded: a cover photo or a face that arrives
+/// after the charts have drawn can move them. `load` does not bubble, so the section hears each
+/// frame's on its way down, and one listener serves every frame the scene ever makes.
+fn show_views_when_loaded(section: &Element) {
+    let loaded = Closure::wrap(Box::new(|event: Event| {
+        let frame = event
+            .target()
+            .and_then(|target| target.dyn_into::<HtmlIFrameElement>().ok());
+        if let Some(frame) = frame {
+            show_view(&frame);
+        }
+    }) as Box<dyn FnMut(Event)>);
+    let _ = section.add_event_listener_with_callback_and_bool(
+        "load",
+        loaded.as_ref().unchecked_ref(),
+        true,
+    );
+    LISTENERS.with(|listeners| listeners.borrow_mut().push(loaded));
 }
 
 fn all(parent: &Element, selector: &str) -> Vec<Element> {
@@ -440,6 +486,7 @@ impl Page {
         if self.ready {
             return false;
         }
+        show_view(frame);
         let (running, drawn) = report_state(frame);
         if running && self.started_at.is_none() {
             self.started_at = Some(now());

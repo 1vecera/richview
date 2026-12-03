@@ -29,7 +29,9 @@ if [[ $network = yes ]]; then
 else wait_for 'refs not read (--no-network)'; fi
 check "prod ($OLD8) is an ancestor of FINAL" git merge-base --is-ancestor "$OLD" "$FINAL"
 check "full receipt $RFULL passed on FINAL and this tree" jq -e --arg c "$FINAL" --arg t "$TREE" --arg r "$RFULL" '.kind=="full" and .result=="pass" and .cancelled!=true and .commit==$c and .tree==$t and .id==$r and .prod=="'"$OLD"'"' "$E/receipts/$RFULL.json"
-check "promotion receipt names FINAL, this tree and base $OLD8" jq -e --arg c "$FINAL" --arg t "$TREE" --arg r "$RFULL" '.receipt==$r and .commit==$c and .tree==$t and .base=="'"$OLD"'"' "$E/receipts/$RFULL.promotion.json"
+# The promotion covers every commit since prod: pre-prod may have moved through earlier passing fulls since the last release, so
+# `base` is the pre-prod it replaced and `coveredBase` with `commits` is the range from prod the gate recorded (lib/pre-prod.mts).
+check "promotion receipt names FINAL, this tree and covers every commit since $OLD8" bash -c "jq -e --arg c '$FINAL' --arg t '$TREE' --arg r '$RFULL' --arg o '$OLD' '.receipt==\$r and .commit==\$c and .tree==\$t and ((.coveredBase // .base)==\$o)' '$E/receipts/$RFULL.promotion.json' >/dev/null && diff <(jq -r '.commits[]?' '$E/receipts/$RFULL.promotion.json' | sort) <(git rev-list '$OLD..$FINAL' | sort) >/dev/null"
 check 'the gate would select this receipt for FINAL' node --input-type=module -e "
 import {listReceipts} from './tools/rv-gate/lib/store.mjs';
 const r=listReceipts().filter(r=>r.commit==='$FINAL'&&['full','affected'].includes(r.kind)).at(-1);

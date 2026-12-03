@@ -8,33 +8,34 @@ Use a ribbon chart to show how groups rank within each category, such as month, 
 
 ```chart
 type: ribbon
-title: South overtakes North in March and East follows in April
-subtitle: Sales per month and region, ranked in each month
+title: Padel climbed from last to first in four years while squash fell to last
+subtitle: Court hours booked at the club per year, in hundreds, ranked in each year
 data:
   inline:
-    - {month: Jan, region: North, sales: 50}
-    - {month: Feb, region: North, sales: 48}
-    - {month: Mar, region: North, sales: 44}
-    - {month: Apr, region: North, sales: 39}
-    - {month: May, region: North, sales: 35}
-    - {month: Jan, region: South, sales: 42}
-    - {month: Feb, region: South, sales: 47}
-    - {month: Mar, region: South, sales: 51}
-    - {month: Apr, region: South, sales: 55}
-    - {month: May, region: South, sales: 58}
-    - {month: Jan, region: East, sales: 35}
-    - {month: Feb, region: East, sales: 33}
-    - {month: Mar, region: East, sales: 38}
-    - {month: Apr, region: East, sales: 46}
-    - {month: May, region: East, sales: 52}
-    - {month: Jan, region: West, sales: 20}
-    - {month: Feb, region: West, sales: 28}
-    - {month: Mar, region: West, sales: 30}
-    - {month: Apr, region: West, sales: 32}
-    - {month: May, region: West, sales: 41}
-encoding: {x: month, y: sales, color: region}
+    - { year: "2021", sport: Tennis, hours: 48 }
+    - { year: "2022", sport: Tennis, hours: 46 }
+    - { year: "2023", sport: Tennis, hours: 45 }
+    - { year: "2024", sport: Tennis, hours: 43 }
+    - { year: "2025", sport: Tennis, hours: 41 }
+    - { year: "2021", sport: Badminton, hours: 30 }
+    - { year: "2022", sport: Badminton, hours: 29 }
+    - { year: "2023", sport: Badminton, hours: 27 }
+    - { year: "2024", sport: Badminton, hours: 28 }
+    - { year: "2025", sport: Badminton, hours: 26 }
+    - { year: "2021", sport: Squash, hours: 22 }
+    - { year: "2022", sport: Squash, hours: 19 }
+    - { year: "2023", sport: Squash, hours: 15 }
+    - { year: "2024", sport: Squash, hours: 12 }
+    - { year: "2025", sport: Squash, hours: 9 }
+    - { year: "2021", sport: Padel, hours: 6 }
+    - { year: "2022", sport: Padel, hours: 14 }
+    - { year: "2023", sport: Padel, hours: 25 }
+    - { year: "2024", sport: Padel, hours: 38 }
+    - { year: "2025", sport: Padel, hours: 52 }
+encoding: { x: year, y: hours, color: sport }
+auto_annotations: false
 axes:
-  y: {label: Sales}
+  y: { label: Court hours (hundreds) }
 ```
 
 ## Source
@@ -42,33 +43,34 @@ axes:
 ````rmd
 ```chart
 type: ribbon
-title: South overtakes North in March and East follows in April
-subtitle: Sales per month and region, ranked in each month
+title: Padel climbed from last to first in four years while squash fell to last
+subtitle: Court hours booked at the club per year, in hundreds, ranked in each year
 data:
   inline:
-    - {month: Jan, region: North, sales: 50}
-    - {month: Feb, region: North, sales: 48}
-    - {month: Mar, region: North, sales: 44}
-    - {month: Apr, region: North, sales: 39}
-    - {month: May, region: North, sales: 35}
-    - {month: Jan, region: South, sales: 42}
-    - {month: Feb, region: South, sales: 47}
-    - {month: Mar, region: South, sales: 51}
-    - {month: Apr, region: South, sales: 55}
-    - {month: May, region: South, sales: 58}
-    - {month: Jan, region: East, sales: 35}
-    - {month: Feb, region: East, sales: 33}
-    - {month: Mar, region: East, sales: 38}
-    - {month: Apr, region: East, sales: 46}
-    - {month: May, region: East, sales: 52}
-    - {month: Jan, region: West, sales: 20}
-    - {month: Feb, region: West, sales: 28}
-    - {month: Mar, region: West, sales: 30}
-    - {month: Apr, region: West, sales: 32}
-    - {month: May, region: West, sales: 41}
-encoding: {x: month, y: sales, color: region}
+    - { year: "2021", sport: Tennis, hours: 48 }
+    - { year: "2022", sport: Tennis, hours: 46 }
+    - { year: "2023", sport: Tennis, hours: 45 }
+    - { year: "2024", sport: Tennis, hours: 43 }
+    - { year: "2025", sport: Tennis, hours: 41 }
+    - { year: "2021", sport: Badminton, hours: 30 }
+    - { year: "2022", sport: Badminton, hours: 29 }
+    - { year: "2023", sport: Badminton, hours: 27 }
+    - { year: "2024", sport: Badminton, hours: 28 }
+    - { year: "2025", sport: Badminton, hours: 26 }
+    - { year: "2021", sport: Squash, hours: 22 }
+    - { year: "2022", sport: Squash, hours: 19 }
+    - { year: "2023", sport: Squash, hours: 15 }
+    - { year: "2024", sport: Squash, hours: 12 }
+    - { year: "2025", sport: Squash, hours: 9 }
+    - { year: "2021", sport: Padel, hours: 6 }
+    - { year: "2022", sport: Padel, hours: 14 }
+    - { year: "2023", sport: Padel, hours: 25 }
+    - { year: "2024", sport: Padel, hours: 38 }
+    - { year: "2025", sport: Padel, hours: 52 }
+encoding: { x: year, y: hours, color: sport }
+auto_annotations: false
 axes:
-  y: {label: Sales}
+  y: { label: Court hours (hundreds) }
 ```
 ````
 
@@ -83,6 +85,6 @@ axes:
 
 ## Interactions
 
-- Hover or focus a segment to read its value, rank and share.
+- Hover or focus a segment to read its value, rank and share. A dark outline marks the segment.
 - Click a legend entry to remove a group from the stack and back.
 - Open the Table view, Download PNG or CSV, or Expand the chart.

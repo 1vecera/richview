@@ -198,7 +198,7 @@ pub fn fonts(style: &ResolvedStyle) -> Vec<Diagnostic> {
 
 /// Code points each bundled family embeds, one `<family>\t<ranges>` line per family; generated
 /// from the font manifest by `scripts/fonts/build.py`.
-const COVERAGE: &str = include_str!("../../assets/font-coverage.txt");
+const COVERAGE: &str = crate::font_assets::COVERAGE;
 
 /// A stretch of report text to scan: where it starts, which font role sets it (`text` or
 /// `display`) and whether it is Markdown, whose code is set in the mono face and skipped.

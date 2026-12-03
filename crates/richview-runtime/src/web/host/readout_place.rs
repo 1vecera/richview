@@ -1400,6 +1400,37 @@ pub(super) fn place_whole(
     }
 }
 
+/// The narrowest a readout is narrowed to: under this its rows read as a column of words.
+const NARROWEST: f64 = 96.0;
+
+/// Whether a readout at `r` lies on the mark itself; its halo does not count.
+pub(super) fn on_mark(mark: &MarkShape<'_>, r: Rect) -> bool {
+    intersects(mark, r)
+}
+
+/// The width a phone's readout narrows to when the place found at its natural width lies on its
+/// own mark: the wider of the two rooms beside the mark, clear of its 4 px halo and 8 px inside
+/// the visible figure, where its rows wrap, each value under its name. A node as tall as the
+/// plot leaves a wide readout no other place off it. `None` where the readout already clears
+/// its mark and where neither side has room for a readout. Only a mark that is one box narrows
+/// its readout: a shared line's dots, a wedge, and a mark of several parts or of painted
+/// outlines keep the place that hides least of them. So does a bar of any kind, the mark with a
+/// value end: its readout stays with the bar (P13), and beside a combo's column the taller box
+/// of wrapped rows hides more of the other bars than the place it left.
+pub(super) fn narrowed(mark: &MarkShape<'_>, r: Rect, visible: Rect) -> Option<f64> {
+    let MarkShape::Rect { rect: b, end: None } = mark else {
+        return None;
+    };
+    if !on_mark(mark, r) {
+        return None;
+    }
+    let (left, right) = (visible.x + 8.0, visible.right() - 8.0);
+    let side = (b.x - 4.0 - left).max(right - b.right() - 4.0);
+    // Whole pixels, and one in hand: the place beside the mark then clears the halo exactly.
+    let width = (side - 1.0).floor();
+    (width >= NARROWEST && width < r.w).then_some(width)
+}
+
 /// Place a readout as `place` does, then keep every entry of a legend it stands in for whole on
 /// a phone (P1c): a readout over half an entry reads as a collision. It first slides a little, to
 /// an entry's edges, where that gives up nothing more and lies on no further label. If an entry
@@ -3332,6 +3363,176 @@ mod tests {
             boxed_on_ink > 0,
             "no mark the box left without a clear place"
         );
+    }
+
+    /// A stacked area of three sources over thirteen hours, as the docs page draws one, laid out
+    /// at a 390 px phone's figure width.
+    fn phone_stack() -> richview_chart::geometry::Geometry {
+        let mw = [
+            ("Wind", [22, 24, 23, 21, 17, 13, 11, 12, 14, 24, 28, 28, 24]),
+            ("Solar", [0, 0, 0, 3, 18, 36, 46, 42, 27, 6, 0, 0, 0]),
+            (
+                "Diesel",
+                [20, 14, 14, 23, 25, 20, 17, 18, 29, 53, 44, 32, 21],
+            ),
+        ];
+        let rows: Vec<serde_json::Value> = mw
+            .iter()
+            .flat_map(|(source, values)| {
+                values.iter().enumerate().map(
+                    move |(i, v)| serde_json::json!({"hour": 2 * i, "source": source, "mw": v}),
+                )
+            })
+            .collect();
+        let spec = serde_json::json!({
+            "type": "area", "title": "T", "stack": true,
+            "encoding": {"x": "hour", "y": "mw", "color": "source"}
+        });
+        richview_chart::layout::layout(
+            &richview_chart::block::ChartBlock::from_value(&spec).unwrap(),
+            &rows,
+            &richview_chart::layout::ChartTheme::default(),
+            &richview_chart::layout::Options {
+                width: 358.0,
+                ..Default::default()
+            },
+        )
+    }
+
+    #[test]
+    fn a_phone_readout_clears_the_dot_on_every_layer_of_a_stacked_area() {
+        // The docs page's stacked area on a phone (f2c161a3): a readout of a heading, three
+        // sources and their total is too tall for either dock, so it goes into the plot. A
+        // stack's observations list a dot on each layer's upper edge, where the chart draws it.
+        let g = phone_stack();
+        let panel = &g.panels[0];
+        let size = [150.0, 96.0];
+        let chart = [358.0, g.height];
+        let visible = Rect::new(0.0, 0.0, 358.0, g.height);
+        let text: Vec<_> = panel
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                Item::Text(text) => Some(text.bounds),
+                _ => None,
+            })
+            .collect();
+        let keep = Keep {
+            text: &text,
+            ..Keep::default()
+        };
+        let mut under_a_band = 0;
+        for (i, o) in panel.observations.iter().enumerate() {
+            let dots: Vec<[f64; 2]> = o.dots.iter().map(|dot| dot.at).collect();
+            assert_eq!(dots.len(), 3, "{i}: a dot on each of the three layers");
+            for (series, dot) in dots.iter().enumerate() {
+                let edge = crate::mesh::layer_top(panel, series, o.x).expect("the layer's edge");
+                assert!(
+                    (dot[1] - edge).abs() < 1e-6,
+                    "{i}: {dot:?} against the edge {edge}"
+                );
+            }
+            // The anchor is the stack's top, where the highest layer's dot stands.
+            let top = dots.iter().map(|p| p[1]).fold(f64::INFINITY, f64::min);
+            assert!(
+                (o.at[1] - top).abs() < 1e-6,
+                "{i}: {:?} against {top}",
+                o.at
+            );
+            let mark = MarkShape::NearestX {
+                x: o.x,
+                dots: &dots,
+                lines: &[],
+            };
+            let (r, side) = place(mark, size, chart, panel.plot, visible, &keep, true, None);
+            assert!(
+                !matches!(side, Side::Top | Side::Bottom),
+                "{i}: the fixture must leave no room for a dock"
+            );
+            assert!(r.inside(&visible, 0.0), "{i}: outside the figure at {r:?}");
+            assert!(
+                !touches(&mark, r),
+                "{i}: on a layer's dot at {r:?} ({side:?}), dots {dots:?}"
+            );
+            assert!(!r.contains(o.at), "{i}: on its own anchor at {r:?}");
+            // Without the layers' dots the same readout has nothing to keep clear.
+            let bare = MarkShape::NearestX {
+                x: o.x,
+                dots: &[],
+                lines: &[],
+            };
+            let (old, _) = place(bare, size, chart, panel.plot, visible, &keep, true, None);
+            if touches(&mark, old) {
+                under_a_band += 1;
+            }
+        }
+        assert!(
+            under_a_band > 0,
+            "no observation whose dots a readout without them would cover"
+        );
+    }
+
+    #[test]
+    fn a_phone_readout_on_its_own_node_narrows_to_the_room_beside_it() {
+        // The docs page's sankey in Scientific on a phone (f2c161a3): the first node is as tall
+        // as the plot, and its readout, 269 px of a 358 px figure, has no place off it.
+        let chart = [358.0, 201.4];
+        let visible = Rect::new(0.0, 0.0, 358.0, 201.4);
+        let plot = Rect::new(0.0, 3.0, 358.0, 185.0);
+        let node = Rect::new(75.8, 4.9, 10.0, 181.4);
+        let mark = MarkShape::Rect {
+            rect: node,
+            end: None,
+        };
+        let keep = Keep::default();
+        let at = |mark: MarkShape<'static>, size: [f64; 2]| {
+            place(mark, size, chart, plot, visible, &keep, true, None).0
+        };
+        let wide = at(mark, [269.0, 30.2]);
+        assert!(
+            on_mark(&mark, wide),
+            "the fixture leaves a place at {wide:?}"
+        );
+        let width = narrowed(&mark, wide, visible).expect("room beside the node");
+        assert!((NARROWEST..269.0).contains(&width), "{width}");
+        // Its rows wrapped, it is taller, and stands beside the node, clear of its halo.
+        let r = at(mark, [width, 52.4]);
+        assert!(!touches(&mark, r), "on the node at {r:?}");
+        assert!(
+            r.inside(&visible.inflate(-8.0), 0.0),
+            "out of its room at {r:?}"
+        );
+        // A readout that clears its mark at its natural width keeps that width.
+        let clear = at(mark, [150.0, 30.2]);
+        assert!(!on_mark(&mark, clear));
+        assert_eq!(narrowed(&mark, clear, visible), None);
+        // No side has room for a readout: it stays as wide as it is.
+        let broad = MarkShape::Rect {
+            rect: Rect::new(100.0, 4.9, 200.0, 181.4),
+            end: None,
+        };
+        let over = Rect::new(8.0, 60.0, 200.0, 66.6);
+        assert!(on_mark(&broad, over));
+        assert_eq!(narrowed(&broad, over, visible), None);
+        // A bar keeps its width: a combo's column, as tall as the plot, holds a bar and a line
+        // point, and a readout taller for its wrapped rows hides more of the bars beside it.
+        let column = MarkShape::Rect {
+            rect: Rect::new(185.4, 28.4, 25.7, 148.8),
+            end: Some(Side::Up),
+        };
+        let on_column = Rect::new(8.0, 160.4, 200.0, 66.6);
+        assert!(on_mark(&column, on_column));
+        assert_eq!(narrowed(&column, on_column, visible), None);
+        // A shared line's dots are no box: its readout keeps the place that hides least of them.
+        let dots = [[179.0, 100.0]];
+        let line = MarkShape::NearestX {
+            x: 179.0,
+            dots: &dots,
+            lines: &[],
+        };
+        let on_dot = Rect::new(100.0, 80.0, 200.0, 66.6);
+        assert!(on_mark(&line, on_dot));
+        assert_eq!(narrowed(&line, on_dot, visible), None);
     }
 
     fn covers_any(rects: &[Rect], r: Rect) -> bool {

@@ -644,7 +644,7 @@ body[data-homepage] .prompt__text code {
 		display: none;
 	}
 	#demo-pending:not([hidden]) + #demo-status {
-		display: flex;
+		display: grid;
 	}
 }
 
@@ -720,14 +720,33 @@ html:not(.js) .code__input {
 	padding: 0.7rem 1rem 0.2rem 1.1rem;
 	border-top: 1px solid color-mix(in srgb, var(--rule) 70%, transparent);
 }
+/* The line keeps the room of its longest ordinary text, in the foot's state before the editor starts as in its
+   live state: the text stands in the second column and a hidden copy of the live line stands in the same cell,
+   so the foot is as tall before the editor starts as after, at whatever width the lines wrap, and nothing
+   below it moves when the line changes. */
 .demo-status {
-	display: flex;
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
 	align-items: center;
-	gap: 0.55rem;
+	gap: 0 0.55rem;
 	margin: 0;
 	min-height: 1.6em;
 	font-size: 0.84rem;
 	color: var(--soft);
+}
+.demo-status > i {
+	grid-column: 1;
+	grid-row: 1;
+}
+.demo-status > span {
+	grid-column: 2;
+	grid-row: 1;
+}
+.demo-status::after {
+	content: "Live \00b7  rendered from this exact source in 100 ms.";
+	grid-column: 2;
+	grid-row: 1;
+	visibility: hidden;
 }
 .demo-status i {
 	flex: none;
@@ -825,12 +844,16 @@ html:not(.js) .tools {
 	white-space: nowrap;
 }
 .tools__select {
+	/* A width of its own, whatever the list holds: the list is narrowed to the types that fit when the editor
+	   starts, and a picker that widened then pushed the buttons beside it onto a second row. The picker and
+	   the six buttons together fit one row of the editor's sheet at 1280 px. */
+	inline-size: 7rem;
 	font: 600 0.78rem / 1 var(--font-ui);
 	color: var(--ink);
 	background: transparent;
 	border: 1px solid var(--rule);
 	border-radius: 999px;
-	padding: 0.38rem 0.45rem;
+	padding: 0.38rem 0.3rem;
 	cursor: pointer;
 }
 .tools__select:disabled,
@@ -867,7 +890,7 @@ html:not(.js) .tools {
 	background: none;
 	border: 1px solid transparent;
 	border-radius: 999px;
-	padding: 0.4rem 0.38rem;
+	padding: 0.4rem 0.22rem;
 	cursor: pointer;
 	white-space: nowrap;
 	transition: background 150ms var(--ease-out), color 150ms var(--ease-out);
@@ -969,8 +992,12 @@ html:not(.js) .themes {
 	display: none;
 }
 @media (scripting: enabled) {
-	/* The editor and report appear independently. Reserve the controls' rows in both sheets. */
-	html[data-landing="static"]:not(.js) .tools:not([hidden]),
+	/* The editor and report appear independently. The editor's tools stand in their sheet from the first
+	   paint, switched off until the editor starts, so the page looks as it will; the report's style row keeps
+	   its room, unseen, until the page's script comes. */
+	html[data-landing="static"]:not(.js) .tools:not([hidden]) {
+		display: flex;
+	}
 	html[data-landing="static"]:not(.js) .themes {
 		display: flex;
 		visibility: hidden;
@@ -1181,6 +1208,23 @@ body[data-homepage] .btn--primary:hover {
 		font-size: 0.68rem;
 	}
 }
+/* Under 360 px the five pills no longer fit one row, and a row that scrolls cut the last pill at the edge:
+   they stand in two rows, centred, and all five show. */
+@media (max-width: 359px) {
+	.themes {
+		overflow: visible;
+		margin: 0;
+		padding: 0;
+	}
+	.themes,
+	.themes__group {
+		flex-wrap: wrap;
+		justify-content: center;
+	}
+	.themes__group button {
+		padding-inline: 0.5rem;
+	}
+}
 
 /* ------------------------------------------------------------------ voices (scene 3) */
 
@@ -1246,9 +1290,9 @@ html:root:is([data-voice="scientific"], [data-voice="brutalist"]) {
 	transform-origin: 0 0;
 	pointer-events: none;
 }
-/* Each page is opened at the report's first chart (the page's address ends in its id, see chrome.rs), so a
-   tile shows the whole chart and not only the header photo. The frame stands 30 px (10 px drawn) lower,
-   so the chart's title has a little paper above it; the page's paper fills the strip. */
+/* Each page is opened at the report's first chart (the holder names it and the runtime scrolls the frame
+   there, see voices.rs), so a tile shows the whole chart and not only the header photo. The frame stands
+   30 px (10 px drawn) lower, so the chart's title has a little paper above it; the page's paper fills the strip. */
 .voices:not([data-mode="pinned"]) .voices__page iframe {
 	margin-top: 24px;
 }
@@ -2010,12 +2054,26 @@ body[data-homepage] .voices__label {
 .element--colour { grid-column: span 5; }
 .element--more { grid-column: span 7; }
 
-/* Charts: the example's four regions, 1950 to 2019, in Vee's four paints. */
+/* Charts: the example's four regions, 1950 to 2019, in Vee's four paints. The build draws the chart
+   twice, for a wide column and for a phone's, because the page scales a drawing to its column: one
+   drawing scaled to a phone would set its labels at about 5 px. A column shows the one drawn for it. */
 .spec-chart {
 	display: block;
 	width: 100%;
 	height: auto;
 	overflow: visible;
+}
+.spec-chart--phone {
+	display: none;
+	max-width: 23rem;
+}
+@media (max-width: 640px) {
+	.spec-chart--wide {
+		display: none;
+	}
+	.spec-chart--phone {
+		display: block;
+	}
 }
 .spec-chart .grid {
 	stroke: var(--rule);
@@ -2038,6 +2096,13 @@ body[data-homepage] .voices__label {
 .spec-chart .note {
 	fill: var(--soft);
 	font: 400 11px / 1 var(--font-ui);
+}
+.spec-chart--phone .tick,
+.spec-chart--phone .note {
+	font-size: 12px;
+}
+.spec-chart--phone .name {
+	font-size: 13px;
 }
 .spec-chart .series--europe { stroke: #d4553a; }
 .spec-chart .series--americas { stroke: #b4649a; }
@@ -2718,6 +2783,12 @@ body[data-homepage] .close h2 {
 	color: var(--blue-ink);
 	font-weight: 600;
 }
+/* Nothing to say: the status line takes no room, so the note above and the licence line below stand
+   the same gap apart as the rest of the close; the line makes room for itself when it speaks. */
+#interest-status:empty {
+	min-height: 0;
+	margin: 0;
+}
 body[data-homepage] .foot {
 	max-width: var(--measure);
 	margin: 0 auto;
@@ -2846,5 +2917,13 @@ html:not(.js) .rv-field {
 @media (max-width: 480px) {
 	.close .prompt__text {
 		font-size: 1.22rem;
+	}
+	/* A phone's close keeps one even rhythm to its last line: the licence line a line's space under the
+	   note, and no more under it than between the close's other parts. */
+	.close {
+		padding-bottom: 2.5rem;
+	}
+	.close__open {
+		margin-top: 1.5rem;
 	}
 }

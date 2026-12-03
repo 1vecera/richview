@@ -123,7 +123,7 @@
       "title": "Where JavaScript is allowed",
       "question": "Where exactly may handwritten JavaScript exist, given that Rust owns all product behaviour?",
       "why": "INT-52 (part 01) keeps RichView in Rust and leaves the exact JavaScript boundary to this part. The answer decides whether siblings such as Publish and Dashboards may keep product logic in JavaScript, what reviews must reject and what counts as tooling. On `main`, product JavaScript is the 326-line VS Code adapter and the 65-line signup Worker, whose consent and validation rules exist only in JavaScript; tooling adds 60 Node and TypeScript files and eight Python scripts in `scripts/`, Node, Python and R harnesses in `benchmarks/` and 29 evidence scripts in `docs/evidence/`. PR #70, merged into `main` as it is on 2026-10-26 (97ac0d0, INT-52), added about 4,000 lines of JavaScript.",
-      "proposed": "Rust owns parsing, validation, rendering, diagnostics, interaction state, authoring logic, storage, access, publication and signup rules. Handwritten JavaScript is allowed only in:\n\n- the VS Code adapter: activation, commands, webview wiring; behaviour comes from the editor service;\n- Cloudflare Worker adapters: routing, bindings and identity hand-off; rules, including the signup endpoint's consent and validation (ARC-55), run in Rust compiled to Wasm;\n- an embedded VS Code-style source editor on RichView server pages (Publish, Cowork), loaded only for a signed-in author editing their own item (INT-26, FEA-BR-27): a third-party editor library, such as Monaco or CodeMirror (the choice is open), with handwritten mounting glue. It edits and highlights source only; validation and rendering before save run on the server in Rust. No report or report runtime ever loads it;\n- generated wasm-bindgen glue and worker bootstraps;\n- a narrow landing-page animation layer, where JavaScript is the correct repair; it never re-implements shared Rust behaviour;\n- development tooling that never ships with the product: tests, verification, benchmarks, evidence and review tools such as the lockdown app (ARC-63 to ARC-65), which may also use Python, R or shell.\n\n#70's JavaScript, merged as it is (INT-52), stays outside this allowlist until the rewrite reaches Publish and ports it to Rust; how the gate's check treats it until then is open. Tooling reaches the product only through its binaries and generated APIs and holds no product rule. Each handwritten JavaScript file in a product path names its host reason in its header, and a gate checks product paths against this allowlist. Custom TypeScript components embedded in a report are a possible later extension (INT-28) that would come with their own validation, sandboxing and skills; they are not part of the rewrite, and this allowlist gains an entry for them only when that extension is decided.",
+      "proposed": "Rust owns parsing, validation, rendering, diagnostics, interaction state, authoring logic, storage, access, publication and signup rules. Handwritten JavaScript is allowed only in:\n\n- the VS Code adapter: activation, commands, webview wiring; behaviour comes from the editor service;\n- Cloudflare Worker adapters: routing, bindings and identity hand-off; rules, including the signup endpoint's consent and validation (ARC-55), run in Rust compiled to Wasm;\n- an embedded VS Code-style source editor on RichView server pages (Publish, Cowork), loaded only for a signed-in author editing their own item (INT-26, FEA-BR-27): a third-party editor library, such as Monaco or CodeMirror (the choice is open), with handwritten mounting glue. It edits and highlights source only; validation and rendering before save run on the server in Rust. No report or report runtime ever loads it;\n- generated wasm-bindgen glue and worker bootstraps;\n- RichView Charts' host adapters (INT-32): the npm browser, React and SVG entries and the notebook glue, which mount and wire the Rust engine and never re-implement its behaviour; and one docs module, `assets/docs/charts-demo.js`, on the RichView Charts page only, that mounts the package's browser entry for the live demo and shows the notice when WebGL 2 is missing. That page also loads the package's chart-only Wasm (`richview_charts.wasm`), lazily after its content; other docs pages and report output never load it;\n- a narrow landing-page animation layer, where JavaScript is the correct repair; it never re-implements shared Rust behaviour;\n- development tooling that never ships with the product: tests, verification, benchmarks, evidence and review tools such as the lockdown app (ARC-63 to ARC-65), which may also use Python, R or shell.\n\n#70's JavaScript, merged as it is (INT-52), stays outside this allowlist until the rewrite reaches Publish and ports it to Rust; how the gate's check treats it until then is open. Tooling reaches the product only through its binaries and generated APIs and holds no product rule. Each handwritten JavaScript file in a product path names its host reason in its header, and a gate checks product paths against this allowlist. Custom TypeScript components embedded in a report are a possible later extension (INT-28) that would come with their own validation, sandboxing and skills; they are not part of the rewrite, and this allowlist gains an entry for them only when that extension is decided.",
       "options": [
         {
           "label": "Rust plus thin adapters",
@@ -209,6 +209,10 @@
           "label": "Tooling: 60 Node and TypeScript files and eight Python scripts in `scripts/`; Node, Python and R harnesses in `benchmarks/`",
           "ref": "https://github.com/1vecera/richview/tree/b4db233/scripts",
           "date": "2026-10-16"
+        },
+        {
+          "label": "Daniel's go for RichView Charts as a published package (30 Nov 2026) and his 2 Dec ruling that its docs are part of RichView's docs",
+          "date": "2026-12-02"
         }
       ],
       "conflicts": "PR #70 (live as news.richview.ai) keeps role, access and editorial rules in its JavaScript gateway and editor (`cloudflare/publish/policy.mjs`, `worker.mjs`); since its merge on 2026-10-26 they are on `main` and so on `dev`, and Daniel's INT-52 answer ports them when the rewrite reaches Publish (ARC-57). PR #64's 347-line handwritten browser UI leaves with the voice demo, which lives outside this repository (Daniel's INT-34 answer, ARC-58), so the allowlist does not cover it. INT-52 paraphrases the animation condition as \"only if Rust/Wasm cannot meet the motion budget\"; this card uses Daniel's 2026-10-18 wording and owns the boundary."
@@ -2756,7 +2760,7 @@
       "title": "Documentation site",
       "question": "Keep `/docs/` as guides written as RichView reports, with reference tables generated from core?",
       "why": "The docs are both documentation and a demonstration; they currently state outdated facts.",
-      "proposed": "**Keep, change.** Responsibility: the `/docs/` guides and the chart gallery, written as RichView reports and rendered by RichView with the report runtime. Path: `docs/public/`, `crates/richview-build/src/documentation.rs`, `assets/docs/docs.css`. Changes: reference tables generated from core (ARC-09); the guides follow FEA-SF-41 and the gallery FEA-SF-43 (every supported chart type live with its source); page chrome (top bar, sidebar, contents, pager) comes from one declared docs layout instead of string replacements in rendered HTML; code is highlighted once, by core's highlighter, not by a second `syntect` pass in the builder; stale statements removed.",
+      "proposed": "**Keep, change.** Responsibility: the `/docs/` guides and the chart gallery, written as RichView reports and rendered by RichView with the report runtime. Path: `docs/public/`, `crates/richview-build/src/documentation.rs`, `assets/docs/docs.css`. Changes: reference tables generated from core (ARC-09); the guides follow FEA-SF-41 and the gallery FEA-SF-43 (every supported chart type live with its source); a 'RichView Charts' group at the bottom of the sidebar documents the package (INT-32), and its overview page alone also mounts the package's browser entry for a live demo (`assets/docs/charts-demo.js`, ARC-03); page chrome (top bar, sidebar, contents, pager) comes from one declared docs layout instead of string replacements in rendered HTML; code is highlighted once, by core's highlighter, not by a second `syntect` pass in the builder; stale statements removed.",
       "confidence": "observed",
       "sources": [
         {
@@ -2797,6 +2801,10 @@
           "label": "FEA-SF-41 and FEA-SF-43 (drafts): docs guides; docs chart gallery",
           "ref": "docs/lockdown/parts/04c-features-surfaces.json",
           "date": "2026-10-21"
+        },
+        {
+          "label": "Daniel: package docs are part of RichView's docs, in their own sections at the bottom (13:00, confirmed by the chief of staff)",
+          "date": "2026-12-02"
         }
       ],
       "conflicts": "`docs/public/index.md:77` lists six chart types and `:26` clones the old repository; `docs/public/tools.md:82` says \"all six types\". The chart gallery (PR #69's `docs/public/charts.md`, 332 lines) exists only on unmerged PR #69 (at `5e69843`) and on live `/docs/charts`; `main` has six guides and no gallery. The builder edits rendered HTML with `replacen` and re-highlights code with `syntect` beside core's own highlighter (`documentation.rs:112-123`).",
@@ -2969,7 +2977,7 @@
       "title": "npm package @richview/core",
       "question": "Drop the generated `@richview/core` npm facade from the first cut?",
       "why": "Decides whether a JavaScript package is part of the first cut. It is a generated Node/browser facade over the Wasm core that was never published to npm, yet the gate leans on it: `verify-compat.mjs` and the CI type check of `verify-types.ts` import it (DEL-14), `verify-packaging.py` packs it, and 22 scripts plus three benchmark harnesses load its browser copy from `/bindings/core`, which the build stages and richview.ai serves publicly.",
-      "proposed": "**Drop from the first cut.** `packages/core/`, its build step and the `/bindings/core` staging are removed. In the same change, the scripts that import it move to the runtime APIs (ARC-36), and DEL-14's host check drops its Node-facade part. A generated JavaScript package returns only when an outside consumer needs one, generated from a runtime API (FEA-SF-49) and published only with Daniel's authorization (INT-41). Dropping it also serves INT-14's footprint goal; INT-32 rules out a standalone chart library.",
+      "proposed": "**Drop from the first cut.** `packages/core/`, its build step and the `/bindings/core` staging are removed. In the same change, the scripts that import it move to the runtime APIs (ARC-36), and DEL-14's host check drops its Node-facade part. A generated JavaScript package returns only when an outside consumer needs one, generated from a runtime API (FEA-SF-49) and published only with Daniel's authorization (INT-41). Dropping it also serves INT-14's footprint goal; The chart library INT-32 now offers is its own package, `@richviewai/richview-charts`, and does not need this facade.",
       "options": [
         {
           "label": "Drop now",
@@ -3017,6 +3025,10 @@
           "label": "DEL-14 (G-HOST) and PRF-17 (P-NODE-BOUNDARY), drafts",
           "ref": "docs/lockdown/parts/02-delivery.json",
           "date": "2026-10-21"
+        },
+        {
+          "label": "Daniel's go for RichView Charts as a published package (30 Nov 2026, 22:47) and the npm scope @richviewai (1 Dec 2026, 09:52: \"nope, use richviewai\"), relayed by the chief of staff",
+          "date": "2026-12-01"
         }
       ],
       "conflicts": "DEL-14 keeps `verify-compat.mjs` and `verify-types.ts` to prove that \"the Node facades and generated declarations hold\", and PRF-17 budgets the Node boundary only if a package remains; both change with this card."
@@ -3030,7 +3042,7 @@
       "title": "npm package @richview/charts",
       "question": "Drop the generated `@richview/charts` npm facade?",
       "why": "It re-exports chart functions from `@richview/core` and was never published (npm 404), but it is not unused: the CI type check of `scripts/verify-types.ts` imports it, five browser gates load it from `/bindings/charts`, which richview.ai serves publicly, and two engine diagnostic hints tell agents to use it (`rmd.rs:81`, `:125`).",
-      "proposed": "**Drop.** `packages/charts/`, its build step and `/bindings/charts` are removed; in the same change the gate scripts move to the runtime APIs (ARC-36) and the engine hints are reworded (ARC-25). Chart functions remain available through a runtime API if a package is ever generated (ARC-48, FEA-SF-49).",
+      "proposed": "**Drop.** The old generated `packages/charts/` facade, its build step and `/bindings/charts` are removed; in the same change the gate scripts move to the runtime APIs (ARC-36) and the engine hints are reworded (ARC-25). RichView Charts replaces it as the chart package: `@richviewai/richview-charts` in `packages/charts-js`, built from its own chart spec rather than re-exported from `@richview/core` (INT-32). The `@richview` npm scope belongs to someone else, so no package uses it.",
       "confidence": "observed",
       "sources": [
         {
@@ -3062,6 +3074,10 @@
           "label": "Engine hints: \"keep bar, scatter, pie and heatmap charts on @richview/charts\"",
           "ref": "https://github.com/1vecera/richview/blob/b4db233/richview-chart/src/rmd.rs#L81",
           "date": "2026-10-16"
+        },
+        {
+          "label": "Daniel's go for RichView Charts as a published package (30 Nov 2026, 22:47) and the npm scope @richviewai (1 Dec 2026, 09:52: \"nope, use richviewai\"), relayed by the chief of staff",
+          "date": "2026-12-01"
         }
       ],
       "conflicts": "DEL-14 type-checks `verify-types.ts`, which imports this package; the check changes with this card."

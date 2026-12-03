@@ -92,6 +92,16 @@ pub fn value_axis(spec: &ValueSpec) -> ValueAxis {
 /// axis that fits its data keeps `room` pixels clear beyond the first and last mark, so no disk
 /// crosses the axis line, and an axis from zero keeps `room` pixels above its largest value.
 pub fn value_axis_room(spec: &ValueSpec, room: f64) -> ValueAxis {
+    laid_out(spec, room, false)
+}
+
+/// [`value_axis`] for an axis of counts: its ticks stand at whole numbers, because half an
+/// observation cannot be counted, however short the axis is.
+pub fn count_axis(spec: &ValueSpec) -> ValueAxis {
+    laid_out(spec, 0.0, true)
+}
+
+fn laid_out(spec: &ValueSpec, room: f64, whole: bool) -> ValueAxis {
     // Public engine callers may pass non-finite authored bounds; treat them as absent
     // rather than letting one reach a scale or clamp as an invalid endpoint.
     let normalized = ValueSpec {
@@ -160,7 +170,7 @@ pub fn value_axis_room(spec: &ValueSpec, room: f64) -> ValueAxis {
         }
     }
     let spacing = if spec.horizontal { H_SPACING } else { V_SPACING };
-    let integer = spec.format.kind == Kind::Year;
+    let integer = whole || spec.format.kind == Kind::Year;
     let mut target = ((spec.length / spacing).floor() as usize).clamp(1, 12);
     if !spec.horizontal {
         // A short plot still needs steps a reader can estimate between: at least five, where the

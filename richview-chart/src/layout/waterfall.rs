@@ -522,6 +522,10 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
                 .into(),
             });
         }
+        // The author's annotations (FEA-CH-32): `x` names a step and `y` a level of the running
+        // sum, so a title's start, end or named step can carry its number.
+        let names: Vec<&str> = steps.iter().map(|step| step.name.as_str()).collect();
+        kit::category_annotations(ctx, &frame, &names, [x_field.as_str(), y_field.as_str()], &mut marks);
         panels.push(kit::panel(ctx, outer, frame, marks, observations, name));
     }
     ctx.summary = match texts.iter().flatten().last() {

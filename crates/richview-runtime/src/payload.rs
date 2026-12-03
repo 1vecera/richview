@@ -3,7 +3,8 @@
 use richview_chart::block::ChartBlock;
 use richview_chart::geometry::{Geometry, Observation, Readout, XScale, YSpan};
 use richview_chart::layout::{
-    ChartTheme, Options, Prepared, layout_prepared, layout_prepared_reusing,
+    ChartTheme, Options, Prepared, layout_columns_indexed, layout_columns_prepared_reusing,
+    layout_prepared_reusing,
 };
 pub use richview_chart::payload::{Payload, file_name};
 use richview_chart::payload::{Quant, StateDerived};
@@ -12,9 +13,26 @@ use serde_json::Value;
 use std::cell::RefCell;
 use std::rc::Rc;
 
+/// Runtime-created diagnostic codes and their fixed registry levels.
+#[cfg(any(test, target_arch = "wasm32"))]
+const RUNTIME_DIAGNOSTICS: &[(&str, &str)] = &[("chart.invalid", "error")];
+
+#[cfg(any(test, target_arch = "wasm32"))]
+pub(crate) fn unreadable_diagnostic(message: String, line: Option<usize>) -> Value {
+    let (code, level) = RUNTIME_DIAGNOSTICS[0];
+    let mut diagnostic = serde_json::json!({
+        "level": level, "code": code, "message": message, "path": "chart", "tag": "chart"
+    });
+    if let Some(line) = line {
+        diagnostic["line"] = serde_json::json!(line);
+    }
+    diagnostic
+}
+
 #[derive(Debug, Clone, PartialEq)]
 struct TextLayoutKey {
     width: f64,
+    draw_scale: Option<f64>,
     ratio: Option<f64>,
     hidden: Vec<String>,
     zoom: Option<[f64; 2]>,
@@ -56,6 +74,12 @@ struct EmbeddedReadouts {
     summary: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum DrawScale {
+    Effective(f64),
+    CanvasDpr(f64),
+}
+
 /// A parsed payload.
 #[derive(Debug, Clone)]
 pub struct Chart {
@@ -66,6 +90,8 @@ pub struct Chart {
     /// The same rows with every grid value at the author's precision, which the readouts and
     /// on-chart texts are laid out from, so no text is formatted from a grid value (TYP-36).
     shown_objects: Vec<Value>,
+    /// Decoded once, retained as typed columns for both position and shown-value views.
+    compact: Option<Rc<richview_chart::columns::Projected>>,
     /// The reader's controls and the state they are in (FEA-BR-01).
     pub controls: Controls,
     pub state: State,
@@ -79,6 +105,7 @@ pub struct Chart {
     /// The current state's preparations: a zoom or resize frame reads its rows and readouts from
     /// there (PRF-19).
     prepared: RefCell<Option<Preparations>>,
+    mount_layout: RefCell<Option<(f64, Geometry)>>,
     /// The screen's theme, kept while the chart draws for paper in the payload's print theme
     /// (FEA-CH-67).
     screen_theme: Option<ChartTheme>,
@@ -86,6 +113,7 @@ pub struct Chart {
     /// stage asked for in their place (FEA-RP-65).
     style_sizes: (f64, Option<f64>),
     text_size: Option<f64>,
+    draw_scale: Option<DrawScale>,
     /// A key the chart draws itself stands beside its plot: the expanded view in a short, wide
     /// window.
     pub aside: bool,
@@ -150,21 +178,108 @@ impl Chart {
     }
 
     pub fn from_payload(payload: Payload) -> Result<Chart, String> {
-        let block = ChartBlock::from_value(&payload.block).ok_or("Chart block is not valid")?;
-        let objects = payload.objects();
-        let shown_objects = Payload {
-            rows: payload.shown_rows(),
-            quant: Default::default(),
-            ..payload.clone()
+        let compact =
+            payload
+                .decode_columns()?
+                .zip(payload.compact.as_ref())
+                .map(|(data, encoded)| {
+                    Rc::new(richview_chart::columns::Projected {
+                        data,
+                        shown: encoded.shown.clone(),
+                        matches_exact: false,
+                    })
+                });
+        Self::from_parts(payload, compact)
+    }
+
+    /// Install a package's validated projection directly, with column storage for dense lines.
+    pub fn from_package_payload(mut payload: Payload) -> Result<Chart, String> {
+        let Some(columns) = richview_chart::columns::package_line_projection(&payload) else {
+            return Self::from_payload(payload);
+        };
+        payload.shown.clear();
+        payload.rows = Vec::new();
+        Self::from_parts(payload, Some(Rc::new(columns)))
+    }
+
+    /// Install typed values from the package spec's in-process preparation.
+    pub fn from_package_columns(
+        payload: Payload,
+        projected: Option<richview_chart::columns::Projected>,
+    ) -> Result<Chart, String> {
+        let Some(projected) = projected else {
+            return Self::from_package_payload(payload);
+        };
+        if payload.block["type"] != "line"
+            || payload.compact.is_some()
+            || !payload.rows.is_empty()
+            || !payload.shown.is_empty()
+            || projected.data.columns.len() != payload.columns.len() + projected.shown.len()
+            || projected
+                .data
+                .columns
+                .iter()
+                .any(|column| column.len() != projected.data.rows)
+        {
+            return Err("Chart payload has an unsupported compact column shape".into());
         }
-        .objects();
-        let controls = Controls::parse(&payload.block, &objects);
+        Self::from_parts(payload, Some(Rc::new(projected)))
+    }
+
+    /// Start another view from the same projected data, including an in-memory package mount.
+    pub fn for_expanded_view(&self) -> Result<Chart, String> {
+        Self::from_parts(self.payload.clone(), self.compact.clone())
+    }
+
+    fn from_parts(
+        payload: Payload,
+        compact: Option<Rc<richview_chart::columns::Projected>>,
+    ) -> Result<Chart, String> {
+        let block = ChartBlock::from_value(&payload.block).ok_or("Chart block is not valid")?;
+        let objects = if compact.is_some() {
+            Vec::new()
+        } else {
+            payload.objects()
+        };
+        let shown_objects = if compact.is_some() {
+            Vec::new()
+        } else {
+            Payload {
+                rows: payload.shown_rows(),
+                quant: Default::default(),
+                ..payload.clone()
+            }
+            .objects()
+        };
+        let controls = if let Some(columns) = &compact {
+            let view = richview_chart::columns::View {
+                names: &payload.columns,
+                data: &columns.data,
+                quant: &payload.quant,
+                shown: &columns.shown,
+                show_values: false,
+                kept: None,
+            };
+            let controls = Controls::parse_columns(&payload.block, &view);
+            if !controls.keeps_line_type()
+                || controls.views(&payload.block).iter().any(|view| {
+                    ChartBlock::from_value(view)
+                        .is_none_or(|block| block.kind != richview_chart::block::ChartType::Line)
+                })
+            {
+                return Err("Chart payload has a non-line compact view".into());
+            }
+            controls
+        } else {
+            Controls::parse(&payload.block, &objects)
+        };
         let style_sizes = (payload.theme.size, payload.print.as_ref().map(|p| p.size));
         let mut chart = Chart {
             payload,
             block,
             objects,
             shown_objects,
+            compact,
             state: controls.initial(),
             controls,
             shown: None,
@@ -172,9 +287,11 @@ impl Chart {
             text_cache: RefCell::default(),
             embedded_cache: RefCell::default(),
             prepared: RefCell::default(),
+            mount_layout: RefCell::default(),
             screen_theme: None,
             style_sizes,
             text_size: None,
+            draw_scale: None,
             aside: false,
             zoom_y: None,
             view: None,
@@ -184,6 +301,112 @@ impl Chart {
         let state = chart.state.clone();
         chart.set_state(state);
         Ok(chart)
+    }
+
+    pub fn row_count(&self) -> usize {
+        self.compact
+            .as_ref()
+            .map_or(self.payload.rows.len(), |columns| columns.data.rows)
+    }
+
+    /// Payload values for explicit model inspection; never the source rows or finer values.
+    pub fn inspection_data(&self) -> Value {
+        let Some(columns) = &self.compact else {
+            return serde_json::json!({"rows": &self.payload.rows, "shown": &self.payload.shown});
+        };
+        let rows: Vec<Vec<Value>> = (0..columns.data.rows)
+            .map(|row| {
+                columns.data.columns[..self.payload.columns.len()]
+                    .iter()
+                    .map(|column| column.cell(row).unwrap_or(Value::Null))
+                    .collect()
+            })
+            .collect();
+        let shown: std::collections::BTreeMap<&str, Vec<Value>> = columns
+            .shown
+            .iter()
+            .enumerate()
+            .map(|(i, name)| {
+                let column = &columns.data.columns[self.payload.columns.len() + i];
+                (
+                    name.as_str(),
+                    (0..columns.data.rows)
+                        .map(|row| column.cell(row).unwrap_or(Value::Null))
+                        .collect(),
+                )
+            })
+            .collect();
+        serde_json::json!({"rows": rows, "shown": shown})
+    }
+
+    /// Rows for explicit table and CSV export, at the author's chosen precision.
+    pub fn shown_rows(&self) -> Vec<Vec<Value>> {
+        let Some(view) = self.column_view(true, None) else {
+            return self.payload.shown_rows();
+        };
+        (0..view.len())
+            .map(|row| {
+                self.payload
+                    .columns
+                    .iter()
+                    .map(|name| view.cell(row, name))
+                    .collect()
+            })
+            .collect()
+    }
+
+    fn column_view<'a>(
+        &'a self,
+        shown: bool,
+        kept: Option<&'a [usize]>,
+    ) -> Option<richview_chart::columns::View<'a>> {
+        let columns = self.compact.as_ref()?;
+        Some(richview_chart::columns::View {
+            names: &self.payload.columns,
+            data: &columns.data,
+            quant: &self.payload.quant,
+            shown: &columns.shown,
+            show_values: shown,
+            kept,
+        })
+    }
+
+    fn layout_rows(
+        &self,
+        block: &ChartBlock,
+        rows: &[Value],
+        opts: &Options,
+        prepared: &Prepared,
+        observations: Vec<Vec<Observation>>,
+        shown: bool,
+    ) -> Geometry {
+        let resolved = if shown { &self.text_shown } else { &self.shown };
+        let kept = resolved.as_ref().map(|(state, _)| state.kept.as_slice());
+        if let Some(view) = self.column_view(shown, kept) {
+            if view.data.rows >= 512
+                && self.payload.text.is_empty()
+                && block.kind == richview_chart::block::ChartType::Line
+            {
+                return layout_columns_indexed(block, &view, &self.payload.theme, opts, prepared);
+            }
+            layout_columns_prepared_reusing(
+                block,
+                &view,
+                &self.payload.theme,
+                opts,
+                prepared,
+                observations,
+            )
+        } else {
+            layout_prepared_reusing(
+                block,
+                rows,
+                &self.payload.theme,
+                opts,
+                prepared,
+                observations,
+            )
+        }
     }
 
     /// Draw for paper, or for the screen again. Paper takes the light counterpart's theme the
@@ -251,6 +474,38 @@ impl Chart {
         let state = self.state.clone();
         self.set_state(state);
         true
+    }
+
+    /// Use an already resolved horizontal backing scale for subsequent line layouts.
+    pub fn set_draw_scale(&mut self, scale: f64) {
+        let scale = (scale.is_finite() && scale > 0.0 && scale != 1.0)
+            .then_some(DrawScale::Effective(scale));
+        self.update_draw_scale(scale);
+    }
+
+    /// Resolve the canvas's backing scale independently at each requested CSS width.
+    pub fn set_canvas_dpr(&mut self, dpr: f64) {
+        let scale = (dpr.is_finite() && dpr > 0.0).then_some(DrawScale::CanvasDpr(dpr));
+        self.update_draw_scale(scale);
+    }
+
+    fn update_draw_scale(&mut self, scale: Option<DrawScale>) {
+        if self.draw_scale != scale {
+            self.draw_scale = scale;
+            self.text_cache.get_mut().take();
+        }
+    }
+
+    fn draw_scale_at(&self, width: f64) -> Option<f64> {
+        self.draw_scale.map(|scale| match scale {
+            DrawScale::Effective(scale) => scale,
+            DrawScale::CanvasDpr(dpr) => richview_chart::layout::canvas_draw_scale(width, dpr),
+        })
+    }
+
+    /// Reuse a validated package layout on the first frame if width and backing scale match.
+    pub fn set_mount_layout(&mut self, layout: Option<Geometry>, draw_scale: f64) {
+        *self.mount_layout.get_mut() = layout.map(|geometry| (draw_scale, geometry));
     }
 
     /// Whether a reader turns this chart: it is one of the three-dimensional types.
@@ -353,6 +608,47 @@ impl Chart {
         }
         let same = self.shown.is_some()
             && self.controls.selectors(&state) == self.controls.selectors(&self.state);
+        if self.compact.is_some() {
+            let view = self
+                .column_view(false, None)
+                .expect("compact columns and payload travel together");
+            let text_view = self
+                .column_view(true, None)
+                .expect("compact columns and payload travel together");
+            let options = match (&self.shown, same) {
+                (Some((_, o)), true) => o.clone(),
+                _ => self.controls.options_columns(
+                    &self.payload.block,
+                    &view,
+                    &state,
+                    &self.payload.theme,
+                    &self.base(),
+                ),
+            };
+            let text_options = match (&self.text_shown, same) {
+                (Some((_, o)), true) => o.clone(),
+                _ => self.controls.options_columns(
+                    &self.payload.block,
+                    &text_view,
+                    &state,
+                    &self.payload.theme,
+                    &self.base(),
+                ),
+            };
+            let next = self
+                .controls
+                .chart_columns(&self.payload.block, &view, &state);
+            let text_next = self
+                .controls
+                .chart_columns(&self.payload.block, &text_view, &state);
+            self.shown = next.map(|r| (r, options));
+            self.text_shown = text_next.map(|r| (r, text_options));
+            self.text_cache.get_mut().take();
+            self.embedded_cache.get_mut().take();
+            self.prepared.get_mut().take();
+            self.state = state;
+            return;
+        }
         let options = match (&self.shown, same) {
             (Some((_, o)), true) => o.clone(),
             _ => self.controls.options(
@@ -503,7 +799,28 @@ impl Chart {
         hidden: &[String],
         zoom: Option<[f64; 2]>,
     ) -> Geometry {
-        self.geometry_with_observations(width, ratio, hidden, zoom, Vec::new())
+        self.geometry_with_observations(
+            width,
+            ratio,
+            hidden,
+            zoom,
+            Vec::new(),
+            self.draw_scale_at(width),
+        )
+    }
+
+    /// Lay out the same chart state at an independent output's backing ratio.
+    #[cfg(any(test, target_arch = "wasm32"))]
+    pub(crate) fn geometry_at_canvas_dpr(
+        &self,
+        width: f64,
+        ratio: Option<f64>,
+        hidden: &[String],
+        zoom: Option<[f64; 2]>,
+        dpr: f64,
+    ) -> Geometry {
+        let scale = richview_chart::layout::canvas_draw_scale(width, dpr);
+        self.geometry_with_observations(width, ratio, hidden, zoom, Vec::new(), Some(scale))
     }
 
     /// Lay out an ordinary zoom using outgoing panel buffers as storage only.
@@ -515,7 +832,14 @@ impl Chart {
         zoom: Option<[f64; 2]>,
         observations: Vec<Vec<Observation>>,
     ) -> Geometry {
-        self.geometry_with_observations(width, None, hidden, zoom, observations)
+        self.geometry_with_observations(
+            width,
+            None,
+            hidden,
+            zoom,
+            observations,
+            self.draw_scale_at(width),
+        )
     }
 
     fn geometry_with_observations(
@@ -525,7 +849,22 @@ impl Chart {
         hidden: &[String],
         zoom: Option<[f64; 2]>,
         observations: Vec<Vec<Observation>>,
+        draw_scale: Option<f64>,
     ) -> Geometry {
+        let mount = self.mount_layout.borrow_mut().take();
+        if let Some((scale, mut geometry)) = mount
+            && scale == draw_scale.unwrap_or(1.0)
+            && geometry.width == width
+            && ratio.is_none()
+            && hidden.is_empty()
+            && zoom.is_none()
+            && !self.paper
+            && self.text_size.is_none()
+            && !self.aside
+        {
+            geometry.restore_value_drop_text();
+            return geometry;
+        }
         let (block, rows, base) = match &self.shown {
             Some((r, o)) => (&r.block, r.rows.as_slice(), o.clone()),
             None => (&self.block, self.objects.as_slice(), self.base()),
@@ -537,6 +876,7 @@ impl Chart {
             && block.highlight.is_none();
         let mut opts = Options {
             width,
+            draw_scale,
             hidden: hidden.to_vec(),
             zoom,
             zoom_y: zoom.and(self.zoom_y),
@@ -566,14 +906,8 @@ impl Chart {
             if let Some(ratio) = ratio {
                 block.style.ratio = Some(ratio);
             }
-            let mut geometry = layout_prepared_reusing(
-                &block,
-                rows,
-                &self.payload.theme,
-                &opts,
-                &prepared,
-                observations,
-            );
+            let mut geometry =
+                self.layout_rows(&block, rows, &opts, &prepared, observations, false);
             let matched = if pristine {
                 self.apply_cached_readouts(&mut geometry, cached)
             } else {
@@ -590,7 +924,11 @@ impl Chart {
         // Every number the reader sees is a shown value, never a grid value (TYP-36): the
         // readouts and on-chart texts come from a layout over the rows at the author's
         // precision, with the same exact-state records as the marks.
-        let text = if self.draft {
+        let views_match = self
+            .compact
+            .as_ref()
+            .is_some_and(|columns| columns.matches_exact);
+        let text = if self.draft || views_match {
             None
         } else {
             self.text_layout(ratio, &opts)
@@ -604,13 +942,14 @@ impl Chart {
             Some(ratio) => {
                 let mut block = block.clone();
                 block.style.ratio = Some(ratio);
-                layout_prepared(&block, rows, &self.payload.theme, &opts, &prepared)
+                self.layout_rows(&block, rows, &opts, &prepared, Vec::new(), false)
             }
-            None => layout_prepared(block, rows, &self.payload.theme, &opts, &prepared),
+            None => self.layout_rows(block, rows, &opts, &prepared, Vec::new(), false),
         };
         // Save grid identities before the shown-value text replaces them. Only the common
         // line/area/scatter case without value labels can skip the second layout on resize.
         let cacheable = pristine
+            && !self.payload.text.is_empty()
             && matches!(
                 block.kind,
                 richview_chart::block::ChartType::Line
@@ -819,6 +1158,7 @@ impl Chart {
     fn text_layout(&self, ratio: Option<f64>, opts: &Options) -> Option<Rc<Geometry>> {
         let key = TextLayoutKey {
             width: opts.width,
+            draw_scale: opts.draw_scale,
             ratio,
             hidden: opts.hidden.clone(),
             zoom: opts.zoom,
@@ -847,6 +1187,7 @@ impl Chart {
         // axis never reads an extent the grid moved outward.
         let opts = Options {
             width: opts.width,
+            draw_scale: opts.draw_scale,
             hidden: opts.hidden.clone(),
             zoom: opts.zoom,
             zoom_y: opts.zoom_y,
@@ -856,13 +1197,7 @@ impl Chart {
             ..base
         };
         let prepared = self.preparations(&opts.hidden).shown;
-        let geometry = Rc::new(layout_prepared(
-            &block,
-            rows,
-            &self.payload.theme,
-            &opts,
-            &prepared,
-        ));
+        let geometry = Rc::new(self.layout_rows(&block, rows, &opts, &prepared, Vec::new(), true));
         *self.text_cache.borrow_mut() = Some((key, Rc::clone(&geometry)));
         Some(geometry)
     }
@@ -872,13 +1207,16 @@ impl Chart {
         let mut cache = self.prepared.borrow_mut();
         match &*cache {
             Some(held) if held.hidden == hidden => held.clone(),
-            _ => cache
-                .insert(Preparations {
-                    hidden: hidden.to_vec(),
-                    rows: Rc::default(),
-                    shown: Rc::default(),
-                })
-                .clone(),
+            _ => {
+                let (rows, shown) = Prepared::paired();
+                cache
+                    .insert(Preparations {
+                        hidden: hidden.to_vec(),
+                        rows: Rc::new(rows),
+                        shown: Rc::new(shown),
+                    })
+                    .clone()
+            }
         }
     }
 
@@ -903,6 +1241,30 @@ impl Chart {
 
     /// Readouts, summary and printed texts of the shown-rows layout, matched to the marks by id.
     fn show_text(geometry: &mut Geometry, text: &Geometry) {
+        // A value the shown-rows layout did not print at the same mark still prints its own
+        // readout line, which becomes the shown one below: never the grid's number (FEA-CH-37).
+        // Tracing the lines reads every mark's id, so only a figure with such a value does it.
+        let shown_texts = text.mark_texts();
+        let keys: std::collections::HashSet<(&str, u32)> = shown_texts
+            .iter()
+            .map(|t| (t.id.as_str(), t.slot))
+            .collect();
+        let unmatched = geometry
+            .mark_texts()
+            .iter()
+            .any(|t| !keys.contains(&(t.id.as_str(), t.slot)));
+        let lines = if unmatched {
+            geometry.value_text_lines()
+        } else {
+            Vec::new()
+        };
+        if geometry.indexed.iter().any(Option::is_some) {
+            // Indexed observations format their own stored shown values on demand; only the
+            // labels and summary need the shown-value layout's rendered text.
+            geometry.summary.clone_from(&text.summary);
+            geometry.set_mark_texts_or_lines(&shown_texts, &lines);
+            return;
+        }
         if Self::same_marks(geometry, text) {
             // Every observation has the id of the one at its place, so no id is needed.
             for (o, shown) in geometry
@@ -931,7 +1293,7 @@ impl Chart {
             }
         }
         geometry.summary.clone_from(&text.summary);
-        geometry.set_mark_texts(&text.mark_texts());
+        geometry.set_mark_texts_or_lines(&shown_texts, &lines);
     }
 
     /// Whether each observation of `geometry` has the mark id of the observation at its place in
@@ -1016,6 +1378,769 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn png_scale_two_reduces_the_line_in_two_x_columns() {
+        use richview_chart::geometry::{Item, Role};
+
+        let rows = (0..12_000)
+            .map(|i| vec![json!(i), json!(i % 31 + if i % 211 == 0 { 180 } else { 0 })])
+            .collect();
+        let mut chart = Chart::from_payload(Payload {
+            block: json!({
+                "type": "line", "title": "Dense PNG",
+                "encoding": {"x": "x", "y": "y"},
+                "style": {"curve": "linear"}
+            }),
+            columns: vec!["x".into(), "y".into()],
+            rows,
+            ..Payload::default()
+        })
+        .unwrap();
+        chart.set_canvas_dpr(1.0);
+        let screen_geometry = chart.geometry(883.0, &[], None);
+        let png_geometry = chart.geometry_at_canvas_dpr(883.0, None, &[], None, 2.0);
+        let line_vertices = |geometry: &Geometry| {
+            geometry.panels[0]
+                .items
+                .iter()
+                .find_map(|item| match item {
+                    Item::Line {
+                        path,
+                        role: Role::Mark,
+                        ..
+                    } => Some(path.cmds.len()),
+                    _ => None,
+                })
+                .expect("dense line mark")
+        };
+        assert!(
+            line_vertices(&png_geometry) > line_vertices(&screen_geometry),
+            "PNG geometry must retain witnesses selected by its 2× backing columns"
+        );
+    }
+
+    #[test]
+    fn runtime_diagnostic_codes_and_levels_match_the_registry() {
+        for &(code, level) in RUNTIME_DIAGNOSTICS {
+            let registered =
+                richview_core::registry::code(code).expect("runtime code is registered");
+            assert_eq!(registered.level.as_str(), level, "{code}");
+        }
+        let diagnostic = unreadable_diagnostic("unreadable".into(), Some(12));
+        assert_eq!(diagnostic["code"], RUNTIME_DIAGNOSTICS[0].0);
+        assert_eq!(diagnostic["level"], RUNTIME_DIAGNOSTICS[0].1);
+        assert_eq!(diagnostic["message"], "unreadable");
+        assert_eq!(diagnostic["path"], "chart");
+        assert_eq!(diagnostic["tag"], "chart");
+        assert_eq!(diagnostic["line"], 12);
+    }
+
+    #[test]
+    fn compact_lines_keep_geometry_readouts_and_mark_order() {
+        let rows: Vec<Vec<Value>> = (0..64)
+            .map(|i| {
+                vec![
+                    json!(i),
+                    if i % 11 == 0 {
+                        Value::Null
+                    } else if i % 13 == 0 {
+                        json!("NA")
+                    } else {
+                        json!(i * 3)
+                    },
+                    json!(if i % 2 == 0 { "a" } else { "b" }),
+                ]
+            })
+            .collect();
+        let shown: Vec<Value> = (0..64)
+            .map(|i| {
+                if i % 11 == 0 {
+                    Value::Null
+                } else if i % 13 == 0 {
+                    json!("NA")
+                } else {
+                    json!(i / 2)
+                }
+            })
+            .collect();
+        let old = Payload {
+            block: json!({"type":"line", "title":"Comparison", "encoding":{"x":"x", "y":"y", "color":"series"},
+                "controls":[{"kind":"filter", "field":"series", "options":["a", "b"]}]}),
+            columns: vec!["x".into(), "y".into(), "series".into()],
+            rows: rows.clone(),
+            quant: [(
+                "y".into(),
+                Quant {
+                    min: 0.0,
+                    max: 100.0,
+                    steps: 200,
+                    resolution: None,
+                },
+            )]
+            .into(),
+            shown: [("y".into(), shown.clone())].into(),
+            ..Payload::default()
+        };
+        let mut cells: Vec<Vec<Value>> = (0..3)
+            .map(|i| rows.iter().map(|r| r[i].clone()).collect())
+            .collect();
+        cells.push(shown);
+        let mut encoded = richview_chart::columns::encode(&cells).unwrap();
+        encoded.shown.push("y".into());
+        let new = Payload {
+            rows: Vec::new(),
+            shown: Default::default(),
+            compact: Some(encoded),
+            ..old.clone()
+        };
+        let mut old = Chart::from_payload(old).unwrap();
+        let mut new = Chart::from_payload(new).unwrap();
+        assert_eq!(old.shown_rows(), new.shown_rows());
+        assert_eq!(old.inspection_data(), new.inspection_data());
+        for state in [vec![0], vec![1]] {
+            old.set_state(state.clone());
+            new.set_state(state);
+            assert_eq!(old.kept(), new.kept());
+            for (width, zoom) in [(390.0, None), (900.0, None), (640.0, Some([10.0, 40.0]))] {
+                let a = old.geometry(width, &[], zoom);
+                let b = new.geometry(width, &[], zoom);
+                let order = richview_chart::hit::order(&a);
+                assert_eq!(order, richview_chart::hit::order(&b));
+                for target in order {
+                    assert_eq!(
+                        richview_chart::hit::announce(&a, target),
+                        richview_chart::hit::announce(&b, target)
+                    );
+                }
+                assert_eq!(a.mark_ids(), b.mark_ids());
+                assert_eq!(
+                    serde_json::to_value(a).unwrap(),
+                    serde_json::to_value(b).unwrap()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn indexed_stack_falls_back_for_short_derived_totals() {
+        let rows: Vec<Vec<Value>> = (0..600).map(|i| vec![json!(i), json!(i % 71)]).collect();
+        let shown: Vec<Value> = (0..600).map(|i| json!(f64::from(i % 71) / 2.0)).collect();
+        let mut compact = richview_chart::columns::encode(&[
+            rows.iter().map(|row| row[0].clone()).collect(),
+            rows.iter().map(|row| row[1].clone()).collect(),
+            shown.clone(),
+        ])
+        .unwrap();
+        compact.shown.push("y".into());
+        let eager = Payload {
+            block: json!({"type":"line", "title":"T", "stack":true, "encoding":{"x":"x", "y":"y"}}),
+            columns: vec!["x".into(), "y".into()],
+            rows,
+            quant: [(
+                "y".into(),
+                Quant {
+                    min: 0.0,
+                    max: 70.0,
+                    steps: 70,
+                    resolution: None,
+                },
+            )]
+            .into(),
+            shown: [("y".into(), shown)].into(),
+            derived: vec![StateDerived {
+                state: Vec::new(),
+                derived: vec![richview_chart::derived::Derived {
+                    panel: 0,
+                    key: "cartesian.totals.[]".into(),
+                    value: json!([]),
+                }],
+            }],
+            ..Payload::default()
+        };
+        let indexed = Payload {
+            rows: Vec::new(),
+            shown: Default::default(),
+            compact: Some(compact),
+            ..eager.clone()
+        };
+        let expected = Chart::from_payload(eager)
+            .unwrap()
+            .geometry(640.0, &[], None);
+        let actual = Chart::from_payload(indexed)
+            .unwrap()
+            .geometry(640.0, &[], None);
+        assert!(actual.indexed.first().is_some_and(Option::is_some));
+        let target = richview_chart::hit::Target {
+            panel: 0,
+            observation: 42,
+        };
+        assert_eq!(
+            richview_chart::hit::announce(&actual, target),
+            richview_chart::hit::announce(&expected, target)
+        );
+        assert!(
+            richview_chart::hit::announce(&actual, target)
+                .unwrap()
+                .contains("Total: 21")
+        );
+    }
+
+    #[test]
+    fn indexed_filter_with_small_result_keeps_every_readout() {
+        let rows: Vec<Vec<Value>> = (0..600)
+            .map(|i| {
+                vec![
+                    json!(i),
+                    json!(i % 29),
+                    json!(if i % 10 == 0 { "a" } else { "b" }),
+                ]
+            })
+            .collect();
+        let encoded = richview_chart::columns::encode(&[
+            rows.iter().map(|r| r[0].clone()).collect(),
+            rows.iter().map(|r| r[1].clone()).collect(),
+            rows.iter().map(|r| r[2].clone()).collect(),
+        ])
+        .unwrap();
+        let old = Payload {
+            block: json!({"type":"line", "title":"Filtered", "encoding":{"x":"x", "y":"y", "color":"series"},
+                "controls":[{"kind":"filter", "field":"series", "options":["a", "b"]}]}),
+            columns: vec!["x".into(), "y".into(), "series".into()],
+            rows,
+            ..Payload::default()
+        };
+        let compact = Payload {
+            rows: Vec::new(),
+            compact: Some(encoded),
+            ..old.clone()
+        };
+        let mut eager = Chart::from_payload(old).unwrap();
+        let mut indexed = Chart::from_payload(compact).unwrap();
+        eager.set_state(vec![0]);
+        indexed.set_state(vec![0]);
+        assert_eq!(eager.kept(), indexed.kept());
+        assert_eq!(
+            crate::data::table(&eager).rows,
+            crate::data::table(&indexed).rows
+        );
+        for zoom in [None, Some([100.0, 400.0])] {
+            let expected = eager.geometry(640.0, &[], zoom);
+            let mut actual = indexed.geometry(640.0, &[], zoom);
+            assert!(actual.indexed.first().is_some_and(Option::is_some));
+            let targets = richview_chart::hit::order(&expected);
+            assert_eq!(richview_chart::hit::order(&actual), targets);
+            for target in targets {
+                assert_eq!(
+                    richview_chart::hit::announce(&actual, target),
+                    richview_chart::hit::announce(&expected, target)
+                );
+            }
+            actual.expand_indexed();
+            assert_eq!(actual.panels[0].items, expected.panels[0].items);
+            assert_eq!(
+                actual.panels[0].observations,
+                expected.panels[0].observations
+            );
+        }
+    }
+
+    #[test]
+    fn equal_shown_x_keeps_both_positions_keyboard_stops_and_table_rows() {
+        let mut x = vec![json!(2), json!(4)];
+        let mut y = vec![json!(10), json!(20)];
+        let mut shown_x = vec![json!(1), json!(1)];
+        // The remaining rows are excluded from the line but keep this on the indexed path.
+        x.resize(600, Value::Null);
+        y.resize(600, Value::Null);
+        shown_x.resize(600, Value::Null);
+        let mut encoded = richview_chart::columns::encode(&[x, y, shown_x]).unwrap();
+        encoded.shown.push("x".into());
+        let chart = Chart::from_payload(Payload {
+            block: json!({"type":"line", "title":"T", "encoding":{"x":"x", "y":"y"}}),
+            columns: vec!["x".into(), "y".into()],
+            compact: Some(encoded),
+            quant: [(
+                "x".into(),
+                Quant {
+                    min: 1.0,
+                    max: 1.5,
+                    steps: 5,
+                    resolution: None,
+                },
+            )]
+            .into(),
+            ..Payload::default()
+        })
+        .unwrap();
+        // 1.2 and 1.4 draw at different grid positions, while their authored x precision shows 1.
+        let geometry = chart.geometry(640.0, &[], None);
+        assert!(geometry.indexed.first().is_some_and(Option::is_some));
+        let observations = &geometry.panels[0].observations;
+        assert_eq!(
+            observations.len(),
+            2,
+            "each source position has a keyboard stop"
+        );
+        assert_ne!(
+            observations[0].x, observations[1].x,
+            "the two source positions draw apart"
+        );
+        let path = geometry.panels[0]
+            .items
+            .iter()
+            .find_map(|item| match item {
+                richview_chart::geometry::Item::Line {
+                    path,
+                    role: richview_chart::geometry::Role::Mark,
+                    ..
+                } => Some(path),
+                _ => None,
+            })
+            .expect("the source line is drawn");
+        let endpoints: Vec<_> = path
+            .cmds
+            .iter()
+            .filter_map(|cmd| match cmd {
+                richview_chart::geometry::Cmd::M { p }
+                | richview_chart::geometry::Cmd::L { p }
+                | richview_chart::geometry::Cmd::C { p, .. } => Some(p[0]),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(endpoints.len(), 2);
+        assert_ne!(
+            endpoints[0], endpoints[1],
+            "the drawn line keeps both positions"
+        );
+        let order = richview_chart::hit::order(&geometry);
+        assert_eq!(order.len(), 2);
+        assert!(
+            richview_chart::hit::announce(&geometry, order[0])
+                .unwrap()
+                .contains("10")
+        );
+        assert!(
+            richview_chart::hit::announce(&geometry, order[1])
+                .unwrap()
+                .contains("20")
+        );
+        let rows = chart.shown_rows();
+        assert_eq!(rows.len(), 600);
+        assert_eq!(
+            &rows[..2],
+            &[vec![json!(1), json!(10)], vec![json!(1), json!(20)]]
+        );
+        let table = crate::data::table(&chart);
+        assert_eq!(table.rows.len(), 600);
+        assert_eq!(&table.rows[..2], &[vec!["1", "10"], vec!["1", "20"]]);
+    }
+
+    #[test]
+    fn indexed_compact_line_matches_eager_geometry_and_every_readout() {
+        let rows: Vec<Vec<Value>> = (0..600).map(|i| vec![json!(i), json!(i % 200)]).collect();
+        let shown: Vec<Value> = (0..600).map(|i| json!(f64::from(i % 200) / 2.0)).collect();
+        let eager_payload = Payload {
+            block: json!({"type":"line", "title":"T", "encoding":{"x":"x", "y":"y"}}),
+            columns: vec!["x".into(), "y".into()],
+            rows: rows.clone(),
+            quant: [(
+                "y".into(),
+                Quant {
+                    min: 0.0,
+                    max: 10.0,
+                    steps: 200,
+                    resolution: None,
+                },
+            )]
+            .into(),
+            shown: [("y".into(), shown.clone())].into(),
+            ..Payload::default()
+        };
+        let mut encoded = richview_chart::columns::encode(&[
+            rows.iter().map(|r| r[0].clone()).collect(),
+            rows.iter().map(|r| r[1].clone()).collect(),
+            shown,
+        ])
+        .unwrap();
+        encoded.shown.push("y".into());
+        let compact_payload = Payload {
+            rows: Vec::new(),
+            shown: Default::default(),
+            compact: Some(encoded),
+            ..eager_payload.clone()
+        };
+        let mut ambiguous = compact_payload.clone();
+        ambiguous.rows.clone_from(&eager_payload.rows);
+        assert_eq!(
+            Chart::from_package_payload(ambiguous).unwrap_err(),
+            "Chart payload has an unsupported compact column shape"
+        );
+        let prepared = Chart::from_package_payload(compact_payload.clone()).unwrap();
+        let package = Chart::from_package_payload(eager_payload.clone()).unwrap();
+        let eager = Chart::from_payload(eager_payload).unwrap();
+        let compact = Chart::from_payload(compact_payload).unwrap();
+        let expanded_package = package.for_expanded_view().unwrap();
+        assert!(package.objects.is_empty());
+        assert!(package.shown_objects.is_empty());
+        assert!(package.payload.rows.is_empty());
+        assert!(Rc::ptr_eq(
+            package.compact.as_ref().unwrap(),
+            expanded_package.compact.as_ref().unwrap(),
+        ));
+        assert_eq!(package.inspection_data(), compact.inspection_data());
+        assert_eq!(prepared.inspection_data(), compact.inspection_data());
+        assert_eq!(package.shown_rows(), eager.shown_rows());
+        assert_eq!(
+            crate::data::table(&package).rows,
+            crate::data::table(&eager).rows
+        );
+        assert_eq!(
+            crate::data::table(&compact).rows,
+            crate::data::table(&eager).rows
+        );
+        for zoom in [None, Some([100.0, 400.0])] {
+            let expected = eager.geometry(640.0, &[], zoom);
+            let indexed = compact.geometry(640.0, &[], zoom);
+            assert_eq!(package.geometry(640.0, &[], zoom), indexed);
+            assert_eq!(expanded_package.geometry(640.0, &[], zoom), indexed);
+            assert!(indexed.indexed.first().is_some_and(Option::is_some));
+            assert!(indexed.panels[0].observations.len() < 10);
+            assert_eq!(
+                richview_chart::hit::order(&indexed),
+                richview_chart::hit::order(&expected)
+            );
+            for target in richview_chart::hit::order(&expected) {
+                assert_eq!(
+                    richview_chart::hit::announce(&indexed, target),
+                    richview_chart::hit::announce(&expected, target)
+                );
+            }
+            let mut expanded = indexed;
+            expanded.expand_indexed();
+            assert_eq!(
+                expanded.panels[0].items, expected.panels[0].items,
+                "drawing and labels at {zoom:?}"
+            );
+            assert_eq!(
+                expanded.panels[0].observations, expected.panels[0].observations,
+                "readouts at {zoom:?}"
+            );
+            assert_eq!(
+                expanded.dropped, expected.dropped,
+                "dropped labels at {zoom:?}"
+            );
+            assert_eq!(expanded.summary, expected.summary, "summary at {zoom:?}");
+        }
+    }
+
+    #[cfg(feature = "chart")]
+    #[test]
+    fn typed_mount_preserves_calendar_and_numeric_positions_and_shown_cells() {
+        use richview_chart_spec::{
+            Column, ColumnValues, PrepareOptions, Table, prepare, prepare_mount,
+        };
+
+        let spec = json!({
+            "type": "line",
+            "title": "Hourly measurements",
+            "encoding": {"x": "hour", "y": "value"},
+            "readout_digits": 4,
+        });
+        let opts = PrepareOptions::default();
+        let start = richview_chart::time::ms_from_civil(2026, 1, 1);
+        for x in [
+            ColumnValues::TimestampMillis((0..600).map(|i| Some(start + i * 3_600_000)).collect()),
+            ColumnValues::Number((0..600).map(|i| Some(f64::from(i) / 5.0)).collect()),
+        ] {
+            let table = Table::from_columns(vec![
+                Column {
+                    name: "value".into(),
+                    values: ColumnValues::Number(
+                        (0..600)
+                            .map(|i| (i != 130).then_some(f64::from(i % 57) / 3.0))
+                            .collect(),
+                    ),
+                },
+                Column {
+                    name: "hour".into(),
+                    values: x,
+                },
+            ])
+            .unwrap();
+            let (mounted, projected) = prepare_mount(&spec, Some(&table), &opts).unwrap();
+            let eager = prepare(&spec, Some(&table), &opts).unwrap().prepared;
+            assert!(projected.is_some());
+            assert_eq!(mounted.diagnostics(), eager.diagnostics());
+            assert_eq!(mounted.payload().quant, eager.payload().quant);
+            assert_eq!(mounted.payload().derived, eager.payload().derived);
+            let mount =
+                Chart::from_package_columns(mounted.into_parts().unwrap().0, projected).unwrap();
+            let reference = Chart::from_package_payload(eager.into_parts().unwrap().0).unwrap();
+            assert_eq!(mount.inspection_data(), reference.inspection_data());
+            assert_eq!(mount.shown_rows(), reference.shown_rows());
+            assert_eq!(
+                mount.geometry(800.0, &[], None),
+                reference.geometry(800.0, &[], None)
+            );
+        }
+    }
+
+    #[cfg(feature = "chart")]
+    #[test]
+    fn an_exact_mount_layout_is_reused_at_the_same_width_and_scale() {
+        use richview_chart_spec::{
+            Column, ColumnValues, PrepareOptions, Table, check_mount, draw_mount, figure_inset,
+            prepare,
+        };
+
+        let spec = json!({
+            "type": "line",
+            "title": "Hourly measurements",
+            "encoding": {"x": "hour", "y": "value"},
+        });
+        let start = richview_chart::time::ms_from_civil(2026, 1, 1);
+        let table = Table::from_columns(vec![
+            Column {
+                name: "hour".into(),
+                values: ColumnValues::TimestampMillis(
+                    (0..600).map(|i| Some(start + i * 3_600_000)).collect(),
+                ),
+            },
+            Column {
+                name: "value".into(),
+                values: ColumnValues::Integer((0..600).map(|i| Some(i % 30)).collect()),
+            },
+        ])
+        .unwrap();
+        let opts = PrepareOptions::default();
+        let checked = check_mount(&spec, Some(&table), &opts).unwrap();
+        assert_eq!(checked.inset(), figure_inset(checked.shell()));
+        let shell = checked.shell().block.clone();
+        let dpr = 1.25;
+        let scale = richview_chart::layout::canvas_draw_scale(801.0, dpr);
+        let drawing = draw_mount(checked, &opts, 801.0, scale).unwrap();
+        assert_eq!(drawing.prepared.payload().block, shell);
+        let layout = drawing.layout.unwrap();
+        let width = layout.width;
+        assert_eq!(width, 801.0);
+        let mut mounted =
+            Chart::from_package_columns(drawing.prepared.into_parts().unwrap().0, drawing.columns)
+                .unwrap();
+        let mut reference = Chart::from_package_payload(
+            prepare(&spec, Some(&table), &opts)
+                .unwrap()
+                .prepared
+                .into_parts()
+                .unwrap()
+                .0,
+        )
+        .unwrap();
+        mounted.set_canvas_dpr(dpr);
+        reference.set_draw_scale(scale);
+        mounted.set_mount_layout(Some(layout.clone()), scale);
+        assert_eq!(
+            mounted.geometry(width, &[], None),
+            reference.geometry(width, &[], None)
+        );
+        assert!(mounted.prepared.borrow().is_none());
+
+        let changed_dpr = 2.0;
+        let changed_scale = richview_chart::layout::canvas_draw_scale(width, changed_dpr);
+        assert_ne!(scale, changed_scale);
+        mounted.set_canvas_dpr(changed_dpr);
+        reference.set_draw_scale(changed_scale);
+        mounted.set_mount_layout(Some(layout.clone()), scale);
+        assert_eq!(
+            mounted.geometry(width, &[], None),
+            reference.geometry(width, &[], None)
+        );
+        assert!(mounted.prepared.get_mut().take().is_some());
+        assert!(mounted.mount_layout.borrow().is_none());
+
+        let next_width = 802.0;
+        let next_scale = richview_chart::layout::canvas_draw_scale(next_width, dpr);
+        assert_ne!(scale, next_scale);
+        mounted.set_canvas_dpr(dpr);
+        assert_eq!(mounted.draw_scale_at(next_width), Some(next_scale));
+        reference.set_draw_scale(next_scale);
+        mounted.set_mount_layout(Some(layout), scale);
+        assert_eq!(
+            mounted.geometry(next_width, &[], None),
+            reference.geometry(next_width, &[], None)
+        );
+        assert!(mounted.prepared.borrow().is_some());
+        assert!(mounted.mount_layout.borrow().is_none());
+    }
+
+    #[test]
+    fn indexed_annotated_line_preserves_geometry_and_readouts() {
+        let rows: Vec<Vec<Value>> = (0..600).map(|i| vec![json!(i), json!(i % 80)]).collect();
+        let encoded = richview_chart::columns::encode(&[
+            rows.iter().map(|r| r[0].clone()).collect(),
+            rows.iter().map(|r| r[1].clone()).collect(),
+        ])
+        .unwrap();
+        let old = Payload {
+            block: json!({"type":"line", "title":"T", "encoding":{"x":"x", "y":"y"},
+                "annotations":[{"kind":"point", "at":{"x":300,"y":60}, "text":"A note"},
+                    {"kind":"line", "at":{"y":30}, "text":"Threshold"}]}),
+            columns: vec!["x".into(), "y".into()],
+            rows,
+            ..Payload::default()
+        };
+        let compact = Payload {
+            rows: Vec::new(),
+            compact: Some(encoded),
+            ..old.clone()
+        };
+        let eager = Chart::from_payload(old).unwrap();
+        let indexed = Chart::from_payload(compact).unwrap();
+        for zoom in [None, Some([100.0, 400.0])] {
+            let expected = eager.geometry(640.0, &[], zoom);
+            let mut actual = indexed.geometry(640.0, &[], zoom);
+            assert!(actual.indexed.first().is_some_and(Option::is_some));
+            assert!(actual.panels[0].observations.len() < 10);
+            assert_eq!(
+                richview_chart::hit::order(&actual),
+                richview_chart::hit::order(&expected)
+            );
+            actual.expand_indexed();
+            assert_eq!(
+                actual.panels[0].items, expected.panels[0].items,
+                "drawing {zoom:?}"
+            );
+            assert_eq!(
+                actual.panels[0].observations, expected.panels[0].observations,
+                "readouts {zoom:?}"
+            );
+            assert_eq!(actual.dropped, expected.dropped, "labels {zoom:?}");
+        }
+    }
+
+    #[test]
+    fn indexed_multi_series_keeps_gaps_spikes_ties_and_zoom_boundaries() {
+        let rows: Vec<Vec<Value>> = (0..620)
+            .rev()
+            .flat_map(|i| {
+                let mut group: Vec<_> = ["A", "B"]
+                    .map(move |series| {
+                        let y = if i % 73 == 0 {
+                            Value::Null
+                        } else {
+                            let value = if i == 310 { 199 } else { i % 180 };
+                            json!(if series == "B" && i % 3 == 0 {
+                                -value
+                            } else {
+                                value
+                            })
+                        };
+                        vec![json!(i), y, json!(series)]
+                    })
+                    .into();
+                if i % 157 == 0 {
+                    group.push(vec![json!(i), json!(42), json!("A")]);
+                }
+                group
+            })
+            .collect();
+        let shown: Vec<Value> = rows
+            .iter()
+            .map(|r| r[1].as_f64().map_or(Value::Null, |v| json!(v / 2.0)))
+            .collect();
+        let mut encoded = richview_chart::columns::encode(&[
+            rows.iter().map(|r| r[0].clone()).collect(),
+            rows.iter().map(|r| r[1].clone()).collect(),
+            rows.iter().map(|r| r[2].clone()).collect(),
+            shown.clone(),
+        ])
+        .unwrap();
+        encoded.shown.push("y".into());
+        for mode in [None, Some("m4"), Some("all"), Some("band"), Some("stack")] {
+            let mut block =
+                json!({"type":"line", "title":"T", "encoding":{"x":"x", "y":"y", "color":"s"}});
+            if let Some(mode) = mode.filter(|mode| *mode != "stack") {
+                block["style"] = json!({"points":mode});
+            }
+            if mode == Some("stack") {
+                block["stack"] = json!(true);
+            }
+            if mode == Some("band") {
+                block["highlight"] = json!({"by":"s", "include":["A"]});
+            }
+            let old = Payload {
+                block,
+                columns: vec!["x".into(), "y".into(), "s".into()],
+                rows: rows.clone(),
+                quant: [(
+                    "y".into(),
+                    Quant {
+                        min: 0.0,
+                        max: 100.0,
+                        steps: 200,
+                        resolution: None,
+                    },
+                )]
+                .into(),
+                shown: [("y".into(), shown.clone())].into(),
+                ..Payload::default()
+            };
+            let compact = Payload {
+                rows: Vec::new(),
+                shown: Default::default(),
+                compact: Some(encoded.clone()),
+                ..old.clone()
+            };
+            let eager = Chart::from_payload(old).unwrap();
+            let indexed = Chart::from_payload(compact).unwrap();
+            for hidden in [Vec::<String>::new(), vec!["B".into()]] {
+                for zoom in [None, Some([100.5, 400.5]), Some([309.5, 310.5])] {
+                    let expected = eager.geometry(640.0, &hidden, zoom);
+                    let actual = indexed.geometry(640.0, &hidden, zoom);
+                    assert!(
+                        actual.indexed.first().is_some_and(Option::is_some),
+                        "{mode:?} {hidden:?} {zoom:?}"
+                    );
+                    let targets = richview_chart::hit::order(&expected);
+                    assert_eq!(
+                        richview_chart::hit::order(&actual),
+                        targets,
+                        "keyboard {mode:?} {hidden:?} {zoom:?}"
+                    );
+                    for target in targets.iter().step_by((targets.len() / 7).max(1)) {
+                        let point =
+                            expected.panels[target.panel].observations[target.observation].at;
+                        assert_eq!(
+                            richview_chart::hit::at(&actual, point),
+                            richview_chart::hit::at(&expected, point),
+                            "pointer {mode:?} {hidden:?} {zoom:?}"
+                        );
+                    }
+                    for target in targets {
+                        assert_eq!(
+                            richview_chart::hit::announce(&actual, target),
+                            richview_chart::hit::announce(&expected, target),
+                            "readout {mode:?} {hidden:?} {zoom:?}"
+                        );
+                    }
+                    let mut expanded = actual;
+                    expanded.expand_indexed();
+                    assert_eq!(
+                        expanded.panels[0].items, expected.panels[0].items,
+                        "drawing {mode:?} {hidden:?} {zoom:?}"
+                    );
+                    assert_eq!(
+                        expanded.panels[0].observations, expected.panels[0].observations,
+                        "observations {mode:?} {hidden:?} {zoom:?}"
+                    );
+                    assert_eq!(
+                        expanded.dropped, expected.dropped,
+                        "labels {mode:?} {hidden:?} {zoom:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn rows_become_objects_in_source_column_order() {
         let payload = Payload {
             id: "c".into(),
@@ -1027,6 +2152,53 @@ mod tests {
         let chart = Chart::from_payload(payload).unwrap();
         assert_eq!(chart.objects[1], json!({"c": "B", "v": 5}));
         assert!(chart.geometry(640.0, &[], None).failure.is_none());
+    }
+
+    #[test]
+    fn corrupt_compact_payloads_return_a_diagnostic_message() {
+        let mut payload = Payload {
+            block: json!({"type":"line", "title":"T", "encoding":{"x":"x", "y":"y"}}),
+            columns: vec!["x".into(), "y".into()],
+            compact: richview_chart::columns::encode(&[vec![json!(1)], vec![json!(2)]]),
+            ..Payload::default()
+        };
+        payload.compact.as_mut().unwrap().version = 7;
+        let error = Chart::from_payload(payload).unwrap_err();
+        assert!(
+            error.contains("unsupported chart column version"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn inspected_compact_data_contains_only_projected_values() {
+        let rows: Vec<Value> = (0..600)
+            .map(|i| {
+                json!({"x":i, "y":12.3456789 + f64::from(i),
+            "private":"inspection-private-secret"})
+            })
+            .collect();
+        let block = json!({"type":"line", "title":"Projection", "readout_digits":4,
+            "encoding":{"x":"x", "y":"y"}, "data":{"inline":rows}});
+        let source = format!("```chart\n{block}\n```\n");
+        let options = richview_core::document::RenderOptions {
+            report_folder: Some(richview_core::document::ReportFolder {
+                root: "inspection".into(),
+                source: "report.rmd".into(),
+                files: vec!["report.rmd".into()],
+            }),
+            ..Default::default()
+        };
+        let report = richview_core::document::render(&source, &options).unwrap();
+        let payload: Payload = serde_json::from_value(report.charts[0].clone()).unwrap();
+        assert!(payload.compact.is_some());
+        let inspected = Chart::from_payload(payload)
+            .unwrap()
+            .inspection_data()
+            .to_string();
+        assert!(!inspected.contains("inspection-private-secret"));
+        assert!(!inspected.contains("12.3456789"));
+        assert!(inspected.contains("12.35"));
     }
 
     #[test]

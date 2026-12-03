@@ -8,7 +8,7 @@
 //! laying it out again with new angles from [`turn_by_pixels`] and [`turn_by_degrees`], so every
 //! angle goes through this one projection.
 
-use super::{Ctx, GRID_WIDTH, Style};
+use super::{Ctx, GRID_WIDTH, MIN_PLOT, Style};
 use crate::axis::{self, ValueSpec, Zero};
 use crate::block::ChartBlock;
 use crate::color::{self, Oklch};
@@ -51,6 +51,16 @@ const HALF_HIGH: f64 = 0.866_025_403_784_438_6;
 const FIT_MARGIN: f64 = 0.98;
 /// The smallest cube edge, in pixels, the fit gives a box.
 const MIN_SCALE: f64 = 12.0;
+/// A frame narrower than this is a phone's column, where the chart's frame is as tall as it is
+/// wide (see [`frame_height`]).
+const NARROW: f64 = 480.0;
+/// Px between the lowest tick label and the row of titles under the box.
+const ROW_GAP: f64 = 6.0;
+/// Px between two titles that share the row under the box.
+const ROW_BETWEEN: f64 = 16.0;
+/// The titles move into rows only where that makes the box at least this many times as large: next
+/// to its axis a title says most plainly which axis it names.
+const ROWS_GAIN: f64 = 1.2;
 
 /// The direction the chart is seen from.
 #[derive(Debug, Clone, Copy)]
@@ -169,12 +179,26 @@ impl View {
     }
 }
 
-/// A view placed on the page: the cube's edge in pixels and where its centre lands.
+/// Where the axis titles of a box stand.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Titles {
+    /// Beside their axes: the x and y titles out past the tick labels of their floor edges, and
+    /// the vertical axis's over its axis.
+    Beside,
+    /// In rows over and under the box, where a narrow frame has no room for them at the box's
+    /// sides: the vertical axis's over the box, the x and y titles under it on `lines` lines,
+    /// each under its edge as far as the frame's `sides` (its left and right, in px) let it.
+    Rows { lines: u8, sides: [f64; 2] },
+}
+
+/// A view placed on the page: the cube's edge in pixels, where its centre lands and where its axis
+/// titles stand.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Scene {
     pub view: View,
     pub s: f64,
     pub c: [f64; 2],
+    pub titles: Titles,
 }
 
 impl Scene {
@@ -208,6 +232,19 @@ impl Lin {
         let t = crate::scale::position(v, self.lo, self.hi);
         if t.is_finite() { t.clamp(0.0, 1.0) - 0.5 } else { 0.0 }
     }
+}
+
+/// The height of the frame a 3-D chart `width` px wide draws in: the author's ratio, or else
+/// `ratio` on a wide frame and a square on a phone's column. A box seen from an angle is taller
+/// than it is wide ([`HALF_HIGH`] against [`HALF_ACROSS`]), so in a frame flatter than a square
+/// its height, and not the column's width, would set its size.
+pub(super) fn frame_height(width: f64, authored: Option<f64>, ratio: f64) -> f64 {
+    let height = match authored {
+        Some(ratio) => width / ratio,
+        None if width < NARROW => width,
+        None => width / ratio,
+    };
+    height.max(MIN_PLOT)
 }
 
 /// About how long a cube edge is on the page in `frame`, which sets how many ticks an axis gets.
@@ -380,8 +417,16 @@ fn front_and_left(scene: &Scene) -> ([f64; 2], [f64; 2]) {
     (front, left)
 }
 
+/// The two floor edges that carry the x and y labels: those that meet at the `front` corner.
+fn floor_edges(front: [f64; 2]) -> [([f64; 3], [f64; 3]); 2] {
+    let (fx, fy) = (front[0], front[1]);
+    [([-0.5, fy, -0.5], [0.5, fy, -0.5]), ([fx, -0.5, -0.5], [fx, 0.5, -0.5])]
+}
+
 /// The axis titles and tick labels of the box seen as `scene` has it, and the tick marks that go
-/// with the labels kept. With a `frame`, labels that would leave it are dropped.
+/// with the labels kept. With a `frame`, labels that would leave it are dropped. Without one, as
+/// the fit measures the box, titles that stand in rows are left out: [`extent`] gives them their
+/// room.
 fn labels(
     ctx: &Ctx,
     scene: &Scene,
@@ -390,28 +435,28 @@ fn labels(
     front: [f64; 2],
     left: [f64; 2],
 ) -> (Vec<Item>, Placer) {
-    let edge = Stroke::solid(Style::rgba(ctx.style.ink_faint), 1.0);
-    let ink = ctx.style.ink;
-    let soft = ctx.style.ink_soft;
-    let lh = ctx.line_height();
-    let (fx, fy) = (front[0], front[1]);
     let mut placer = Placer {
         frame,
         kept: Vec::new(),
         items: Vec::new(),
         dropped: Vec::new(),
     };
-    // Floor edges that carry the x and y labels.
-    let x_edge = ([-0.5, fy, -0.5], [0.5, fy, -0.5]);
-    let y_edge = ([fx, -0.5, -0.5], [fx, 0.5, -0.5]);
-    let widest = |axis: &Axis3| {
-        axis.ticks
-            .iter()
-            .map(|(_, l)| ctx.style.figures.width(l, ctx.size()))
-            .fold(0.0, f64::max)
-    };
-    // Titles first, so a tick label gives way to them and not the reverse.
-    let mut tick_ink: Vec<Item> = Vec::new();
+    // Titles beside their axes first, so a tick label gives way to them and not the reverse.
+    if scene.titles == Titles::Beside {
+        titles_beside(ctx, scene, axes, front, left, &mut placer);
+    }
+    let tick_ink = tick_labels(ctx, scene, axes, front, left, &mut placer);
+    // Titles in rows last: they stand clear of the tick labels the box kept.
+    if let (Titles::Rows { lines, sides }, Some(_)) = (scene.titles, frame) {
+        titles_in_rows(ctx, scene, axes, front, left, lines, sides, &mut placer);
+    }
+    (tick_ink, placer)
+}
+
+/// The axis titles beside their axes ([`Titles::Beside`]).
+fn titles_beside(ctx: &Ctx, scene: &Scene, axes: &[Axis3; 3], front: [f64; 2], left: [f64; 2], placer: &mut Placer) {
+    let soft = ctx.style.ink_soft;
+    let lh = ctx.line_height();
     // The vertical axis's title first: it stands over the axis, and the x and y titles give way to it.
     if !axes[2].title.is_empty() {
         let top = scene.at([left[0], left[1], 0.5]);
@@ -426,7 +471,7 @@ fn labels(
         );
         placer.put(title);
     }
-    for (k, (a, b)) in [x_edge, y_edge].into_iter().enumerate() {
+    for (k, (a, b)) in floor_edges(front).into_iter().enumerate() {
         let axis = &axes[k];
         if axis.title.is_empty() {
             continue;
@@ -469,6 +514,123 @@ fn labels(
         }
         placer.put(title);
     }
+}
+
+/// The centre line of the vertical axis's title where titles stand in rows: over the box, whose
+/// top is at `top`, clear of the axis's highest tick label.
+fn row_over(ctx: &Ctx, top: f64) -> f64 {
+    top - ctx.line_height() * 1.3
+}
+
+/// The centre line of the first row of titles under a box that reaches down to `bottom` with its
+/// tick labels.
+fn row_under(ctx: &Ctx, bottom: f64) -> f64 {
+    bottom + ROW_GAP + ctx.line_height() / 2.0
+}
+
+/// From one line of titles under the box to the next: a line and the clear space the placer asks
+/// between two labels.
+fn row_pitch(ctx: &Ctx) -> f64 {
+    ctx.line_height() + 3.0
+}
+
+/// The axis titles in rows ([`Titles::Rows`]). The vertical axis's ends at its axis, or where the
+/// frame's left side stops it. The x and y titles stand under the middles of their edges, as far
+/// as the frame's sides let them; where the two would touch they stand side by side about the
+/// point between them, or on a narrower frame the y title takes the line under the x title's.
+#[allow(clippy::too_many_arguments)]
+fn titles_in_rows(
+    ctx: &Ctx,
+    scene: &Scene,
+    axes: &[Axis3; 3],
+    front: [f64; 2],
+    left: [f64; 2],
+    lines: u8,
+    sides: [f64; 2],
+    placer: &mut Placer,
+) {
+    let soft = ctx.style.ink_soft;
+    let cube = cube_bounds(scene);
+    if !axes[2].title.is_empty() {
+        let top = scene.at([left[0], left[1], 0.5]);
+        let width = ctx.text_width(&axes[2].title);
+        let end = top.x.max(sides[0] + width).min(sides[1]);
+        let title = ctx.text_mid(
+            &axes[2].title,
+            end,
+            row_over(ctx, cube.y),
+            Anchor::End,
+            Face::Data,
+            Role::AxisTitle,
+            soft,
+        );
+        placer.put(title);
+    }
+    // Each title's axis, the x of its middle and its width.
+    let mut wanted: Vec<(usize, f64, f64)> = Vec::new();
+    for (k, (a, b)) in floor_edges(front).into_iter().enumerate() {
+        if axes[k].title.is_empty() {
+            continue;
+        }
+        let mid = scene.at([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, -0.5]);
+        let width = ctx.text_width(&axes[k].title);
+        let middle = mid.x.max(sides[0] + width / 2.0).min(sides[1] - width / 2.0);
+        wanted.push((k, middle, width));
+    }
+    let mut stacked = false;
+    if let [first, second] = wanted.as_mut_slice() {
+        let (near, far) = if first.1 <= second.1 {
+            (first, second)
+        } else {
+            (second, first)
+        };
+        if near.1 + near.2 / 2.0 + ROW_BETWEEN > far.1 - far.2 / 2.0 {
+            if lines > 1 {
+                stacked = true;
+            } else {
+                let both = near.2 + ROW_BETWEEN + far.2;
+                let start = ((near.1 + far.1 - both) / 2.0).max(sides[0]).min(sides[1] - both);
+                near.1 = start + near.2 / 2.0;
+                far.1 = start + near.2 + ROW_BETWEEN + far.2 / 2.0;
+            }
+        }
+    }
+    let bottom = placer.kept.iter().map(Rect::bottom).fold(cube.bottom(), f64::max);
+    let line = row_under(ctx, bottom);
+    for (k, middle, _) in wanted {
+        let lower = if stacked && k == 1 { row_pitch(ctx) } else { 0.0 };
+        let title = ctx.text_mid(
+            &axes[k].title,
+            middle,
+            line + lower,
+            Anchor::Middle,
+            Face::Data,
+            Role::AxisTitle,
+            soft,
+        );
+        placer.put(title);
+    }
+}
+
+/// The tick labels of the three axes that `placer` has room for, and the tick marks that go with
+/// them.
+fn tick_labels(
+    ctx: &Ctx,
+    scene: &Scene,
+    axes: &[Axis3; 3],
+    front: [f64; 2],
+    left: [f64; 2],
+    placer: &mut Placer,
+) -> Vec<Item> {
+    let edge = Stroke::solid(Style::rgba(ctx.style.ink_faint), 1.0);
+    let ink = ctx.style.ink;
+    let widest = |axis: &Axis3| {
+        axis.ticks
+            .iter()
+            .map(|(_, l)| ctx.style.figures.width(l, ctx.size()))
+            .fold(0.0, f64::max)
+    };
+    let mut tick_ink: Vec<Item> = Vec::new();
     // Tick labels. Seen from high above, the vertical axis is short and the surface's corner meets
     // its foot, so its labels stand further out the higher the view.
     let z_axis = &axes[2];
@@ -494,7 +656,7 @@ fn labels(
             });
         }
     }
-    for (k, (a, b)) in [x_edge, y_edge].into_iter().enumerate() {
+    for (k, (a, b)) in floor_edges(front).into_iter().enumerate() {
         let axis = &axes[k];
         let n = outward(scene, a, b);
         let every = thin(axis.ticks.len(), widest(axis), span(scene, a, b));
@@ -516,7 +678,7 @@ fn labels(
             }
         }
     }
-    (tick_ink, placer)
+    tick_ink
 }
 
 /// Draw the box of `axes` (x, y, z): grid on the floor and the two back walls, the edges, tick
@@ -605,10 +767,8 @@ fn fit_views() -> Vec<View> {
     views
 }
 
-/// Where the box seen from `view`, with its tick labels and titles, reaches when its edge is `s`
-/// px and its centre is at the origin.
-fn extent(ctx: &Ctx, view: View, axes: &[Axis3; 3], s: f64) -> Rect {
-    let scene = Scene { view, s, c: [0.0, 0.0] };
+/// Where the cube's eight corners reach on the page.
+fn cube_bounds(scene: &Scene) -> Rect {
     let mut corners = Vec::with_capacity(8);
     for x in [-0.5, 0.5] {
         for y in [-0.5, 0.5] {
@@ -617,11 +777,39 @@ fn extent(ctx: &Ctx, view: View, axes: &[Axis3; 3], s: f64) -> Rect {
             }
         }
     }
-    let mut all = bounds_of(&corners);
+    bounds_of(&corners)
+}
+
+/// Where the box seen from `view`, with its tick labels and titles, reaches when its edge is `s`
+/// px and its centre is at the origin. Titles in rows take their lines over and under the box and
+/// nothing at its sides, where the frame holds them.
+fn extent(ctx: &Ctx, view: View, axes: &[Axis3; 3], s: f64, titles: Titles) -> Rect {
+    let scene = Scene {
+        view,
+        s,
+        c: [0.0, 0.0],
+        titles,
+    };
+    let cube = cube_bounds(&scene);
+    let mut all = cube;
     let (front, left) = front_and_left(&scene);
     let (ink, placer) = labels(ctx, &scene, axes, None, front, left);
     for b in ink.iter().chain(&placer.items).filter_map(Item::bounds) {
         all = all.union(&b);
+    }
+    if let Titles::Rows { lines, .. } = titles {
+        let lh = ctx.line_height();
+        let top = if axes[2].title.is_empty() {
+            all.y
+        } else {
+            all.y.min(row_over(ctx, cube.y) - lh / 2.0)
+        };
+        let bottom = if axes[0].title.is_empty() && axes[1].title.is_empty() {
+            all.bottom()
+        } else {
+            row_under(ctx, all.bottom()) + lh / 2.0 + row_pitch(ctx) * f64::from(lines - 1)
+        };
+        all = Rect::new(all.x, top, all.w, bottom - top);
     }
     all
 }
@@ -633,7 +821,7 @@ fn extent(ctx: &Ctx, view: View, axes: &[Axis3; 3], s: f64) -> Rect {
 const FITTED_KEPT: usize = 32;
 
 thread_local! {
-    static FITTED: RefCell<Vec<(String, f64)>> = const { RefCell::new(Vec::new()) };
+    static FITTED: RefCell<Vec<(String, (f64, Titles))>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Everything the size of a box depends on, as text: the frame and padding, the text size, how wide
@@ -649,52 +837,89 @@ fn fit_key(ctx: &Ctx, axes: &[Axis3; 3], frame: Rect, pad: f64) -> String {
     )
 }
 
+/// The largest edge from [`MIN_SCALE`] to `ceiling` px that `used` gives at most 1, the share of
+/// the frame a box of that edge takes with its labels.
+fn largest_fit(used: impl Fn(f64) -> f64, ceiling: f64) -> f64 {
+    let top_use = used(ceiling);
+    if top_use <= 1.0 {
+        return ceiling;
+    }
+    let low_use = used(MIN_SCALE);
+    if low_use > 1.0 {
+        // Nothing fits: the labels that leave the frame are dropped.
+        return MIN_SCALE;
+    }
+    // The use grows with the size almost in a line, so a few steps between the smallest size and
+    // the ceiling find the largest size that fits.
+    let (mut fits, mut over) = ((MIN_SCALE, low_use), (ceiling, top_use));
+    for _ in 0..6 {
+        let s = fits.0 + (1.0 - fits.1) / (over.1 - fits.1) * (over.0 - fits.0);
+        let r = used(s);
+        if r <= 1.0 {
+            fits = (s, r);
+            if r > 0.985 {
+                break;
+            }
+        } else {
+            over = (s, r);
+        }
+    }
+    // Where the labels take most of the frame the use bends, and every one of those steps can
+    // land just over: the rest is halved, so a box that fits is never left at its smallest.
+    if fits.0 <= MIN_SCALE {
+        for _ in 0..8 {
+            let s = (fits.0 + over.0) / 2.0;
+            let r = used(s);
+            if r <= 1.0 {
+                fits = (s, r);
+            } else {
+                over = (s, r);
+            }
+        }
+    }
+    fits.0
+}
+
 /// The largest edge, in pixels, at which every angle the fit tries fits `frame` with its labels and
-/// `pad` px round them, with a little to spare for the angles between.
-fn size_for(ctx: &Ctx, axes: &[Axis3; 3], frame: Rect, pad: f64) -> f64 {
+/// `pad` px round them, with a little to spare for the angles between, and where the titles stand
+/// at that size. The box alone, without its labels, is the ceiling; the labels' room comes off it.
+/// Titles beside their axes cost their whole width at the angles that turn them to the box's
+/// sides, which on a phone's column leaves the box a fraction of the frame: there the titles stand
+/// in rows ([`Titles::Rows`]).
+fn size_for(ctx: &Ctx, axes: &[Axis3; 3], frame: Rect, pad: f64) -> (f64, Titles) {
     let views = fit_views();
-    // How much of the frame the worst of the views takes at edge `s`; at most 1 fits.
-    let used = |s: f64| {
-        views
-            .iter()
-            .map(|v| {
-                let r = extent(ctx, *v, axes, s).inflate(pad);
-                (r.w / frame.w.max(1e-9)).max(r.h / frame.h.max(1e-9))
-            })
-            .fold(0.0, f64::max)
-    };
-    // The box alone, without its labels, is the ceiling; the labels' room comes off it. The use
-    // grows with the size almost in a line, so a few steps between the smallest size and the
-    // ceiling find the largest size that fits.
     let ceiling = ((frame.w - 2.0 * pad) / (2.0 * HALF_ACROSS))
         .min((frame.h - 2.0 * pad) / (2.0 * HALF_HIGH))
         .max(MIN_SCALE);
-    let top_use = used(ceiling);
-    let s = if top_use <= 1.0 {
-        ceiling
-    } else {
-        let low_use = used(MIN_SCALE);
-        if low_use > 1.0 {
-            // Nothing fits: the labels that leave the frame are dropped.
-            MIN_SCALE
-        } else {
-            let (mut fits, mut over) = ((MIN_SCALE, low_use), (ceiling, top_use));
-            for _ in 0..6 {
-                let s = fits.0 + (1.0 - fits.1) / (over.1 - fits.1) * (over.0 - fits.0);
-                let r = used(s);
-                if r <= 1.0 {
-                    fits = (s, r);
-                    if r > 0.985 {
-                        break;
-                    }
-                } else {
-                    over = (s, r);
-                }
-            }
-            fits.0
-        }
+    let largest = |titles: Titles| {
+        // How much of the frame the worst of the views takes at edge `s`; at most 1 fits.
+        let used = |s: f64| {
+            views
+                .iter()
+                .map(|v| {
+                    let r = extent(ctx, *v, axes, s, titles).inflate(pad);
+                    (r.w / frame.w.max(1e-9)).max(r.h / frame.h.max(1e-9))
+                })
+                .fold(0.0, f64::max)
+        };
+        (largest_fit(used, ceiling) * FIT_MARGIN).max(MIN_SCALE)
     };
-    (s * FIT_MARGIN).max(MIN_SCALE)
+    let beside = largest(Titles::Beside);
+    // The largest box there is would not be that much larger: the titles stay beside their axes.
+    if beside * ROWS_GAIN > ceiling * FIT_MARGIN {
+        return (beside, Titles::Beside);
+    }
+    let pair = ctx.text_width(&axes[0].title) + ROW_BETWEEN + ctx.text_width(&axes[1].title);
+    let rows = Titles::Rows {
+        lines: if pair <= frame.w { 1 } else { 2 },
+        sides: [frame.x, frame.right()],
+    };
+    let in_rows = largest(rows);
+    if in_rows >= beside * ROWS_GAIN {
+        (in_rows, rows)
+    } else {
+        (beside, Titles::Beside)
+    }
 }
 
 /// The scene that shows the box with its labels, with `pad` px round them, in `frame` at every
@@ -703,24 +928,25 @@ fn size_for(ctx: &Ctx, axes: &[Axis3; 3], frame: Rect, pad: f64) -> f64 {
 /// centred in it, so the box moves a little as its labels move from side to side and never leaves.
 pub(super) fn fit(ctx: &Ctx, view: View, axes: &[Axis3; 3], frame: Rect, pad: f64) -> Scene {
     let key = fit_key(ctx, axes, frame, pad);
-    let known = FITTED.with(|kept| kept.borrow().iter().find(|(k, _)| *k == key).map(|(_, s)| *s));
-    let s = known.unwrap_or_else(|| {
-        let s = size_for(ctx, axes, frame, pad);
+    let known = FITTED.with(|kept| kept.borrow().iter().find(|(k, _)| *k == key).map(|(_, fit)| *fit));
+    let (s, titles) = known.unwrap_or_else(|| {
+        let fitted = size_for(ctx, axes, frame, pad);
         FITTED.with(|kept| {
             let mut kept = kept.borrow_mut();
             if kept.len() >= FITTED_KEPT {
                 kept.remove(0);
             }
-            kept.push((key, s));
+            kept.push((key, fitted));
         });
-        s
+        fitted
     });
-    let r = extent(ctx, view, axes, s).inflate(pad);
+    let r = extent(ctx, view, axes, s, titles).inflate(pad);
     let (centre, mid) = (frame.center(), r.center());
     Scene {
         view,
         s,
         c: [centre[0] - mid[0], centre[1] - mid[1]],
+        titles,
     }
 }
 

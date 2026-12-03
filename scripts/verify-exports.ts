@@ -63,7 +63,7 @@ const isolated = spawnSync('unshare', ['-rn', 'true']).status === 0;
 const magick = has('magick');
 const norm = (text: string) => text.toLowerCase().replace(/[\s­]+/g, '');
 const skipped = new Set(['research', 'Rendered', 'tmp', 'node_modules', '__pycache__']);
-const shippedFontFaces: { catalog: string; postscript: string }[] = JSON.parse(readFileSync(join(root, 'crates/richview-core/assets/font-manifest.json'), 'utf8')).faces;
+const shippedFontFaces: { catalog: string; family: string; postscript: string }[] = JSON.parse(readFileSync(join(root, 'crates/richview-chart-spec/assets/font-manifest.json'), 'utf8')).faces;
 const shippedPostscript = new Set(shippedFontFaces.map(face => face.postscript));
 const mathPostscript = new Set(shippedFontFaces.filter(face => face.catalog === 'fonts-math.css').map(face => face.postscript));
 const mathFamilies = [...new Set([...mathPostscript].map(name => name.split('-')[0]))];
@@ -471,16 +471,19 @@ function analyze(
   return { result: { ...result, failures }, text };
 }
 
-// A theme's four font families as PDF font names spell them. The subset faces of Adobe's and
-// IBM's families carry RichView names (decision D15). Every style prints and exports in its own
-// faces, Sleek on Air's paper (STY-21 as assumed, 0967230a), so both the PDF export and the browser
-// print are held to the theme's own families.
+// A theme's font families as PDF font names spell them: its four text families and its chart
+// family (`chart.font-family`, such as Hand-drawn's figures face, STY-39). The subset faces of
+// Adobe's and IBM's families carry RichView names (decision D15), and a family the font manifest
+// builds from another face carries that face's PostScript name. Every style prints and exports in
+// its own faces, Sleek on Air's paper (STY-21 as assumed, 0967230a), so both the PDF export and
+// the browser print are held to the theme's own families.
 const internalNames: Record<string, string> = { 'Source Serif 4': 'RichViewSerif', 'Source Sans 3': 'RichViewSans', 'Source Code Pro': 'RichViewCode', 'IBM Plex Mono': 'RichViewMono' };
 function themeFonts(theme: string) {
   const yaml = readFileSync(join(root, 'crates/richview-core/assets', `${theme}.rstyle.yaml`), 'utf8');
-  return [...yaml.matchAll(/^\s+font-(?:text|display|ui|mono):\s*(.+)$/gm)].flatMap(([, value]) => {
+  return [...yaml.matchAll(/^\s+font-(?:text|display|ui|mono|family):\s*(.+)$/gm)].flatMap(([, value]) => {
     const family = value.trim().replace(/^'(.*)'$|^"(.*)"$/, '$1$2').split(',')[0].trim().replace(/^"|"$/g, '');
-    return [family.replace(/\s+/g, ''), internalNames[family]].filter(Boolean);
+    const manifestNames = shippedFontFaces.filter(face => face.family === family).map(face => face.postscript.split('-')[0]);
+    return [family.replace(/\s+/g, ''), internalNames[family], ...manifestNames].filter(Boolean);
   });
 }
 

@@ -1,0 +1,9 @@
+[
+  {
+    "level": "info",
+    "code": "style.company-adjusted",
+    "message": "Brand colour oklch(0.55 0.24 264) was moved to accent oklch(0.55 0.24 264) and link oklch(0.64 0.19212 264) to meet contrast on the page",
+    "fix": "Keep the adjusted colour for legibility or choose a brand colour with enough contrast.",
+    "path": "chart.theme.colors.brand"
+  }
+]

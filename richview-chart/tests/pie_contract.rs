@@ -57,6 +57,28 @@ fn spans_follow_the_values_in_the_authors_order_from_twelve_oclock() {
 }
 
 #[test]
+fn a_pie_is_as_tall_as_its_disk_and_its_names_need_not_as_tall_as_it_is_wide() {
+    // Names stand beside the slices, so the disk is as wide as they allow; the panel is then only as tall
+    // as the disk and the names above and below it, not a square with a band of nothing over and under.
+    let g = draw_at(&spec(), &rows(), 600.0);
+    assert!(g.failure.is_none());
+    let panel = &g.panels[0];
+    let radius = panel.observations[0].wedge.expect("a slice").radius;
+    assert!(panel.plot.h >= 2.0 * radius + 8.0, "the disk fits its panel");
+    assert!(
+        panel.plot.h <= 2.0 * radius + 100.0,
+        "{} high for a disk of {radius}",
+        panel.plot.h
+    );
+    assert!(panel.plot.h < 0.8 * panel.plot.w);
+    // An author's ratio stays as written.
+    let mut square = spec();
+    square["style"] = json!({"ratio": "1:1"});
+    let g = draw_at(&square, &rows(), 600.0);
+    assert!((g.panels[0].plot.h - g.panels[0].plot.w).abs() < 1e-6);
+}
+
+#[test]
 fn readouts_give_the_authors_value_and_a_share_and_the_shares_add_up() {
     let g = draw(&spec(), &rows());
     let obs = observations(&g);

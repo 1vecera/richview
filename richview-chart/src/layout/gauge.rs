@@ -352,8 +352,10 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
         let by_width = body.w / 2.0 - widest - 10.0;
         // The arc's Bézier controls reach about a tenth of the radius beyond its crown.
         let fit = |top: f64| (body.h - key_h - top - bottom_room) / (1.0 + FRAC_1_SQRT_2);
-        let first = by_width.min(fit(lh + 6.0)).max(24.0);
-        let top_room = (lh + 6.0).max(first * 0.11);
+        // A tick at the crown prints its label a line and 7 px over the arc, so the room above
+        // the arc holds that and a pixel to spare.
+        let first = by_width.min(fit(lh + 8.0)).max(24.0);
+        let top_room = (lh + 8.0).max(first * 0.11);
         let by_height = fit(top_room);
         let radius = by_width.min(by_height).max(24.0);
         let thick = (radius * 0.2).clamp(8.0, 34.0).min(radius * 0.5);

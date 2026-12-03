@@ -14,7 +14,8 @@ A report can place the observations beside their interpretation, an original doc
 ::: column
 ```chart
 type: bar
-title: Mortality varied through the first three recorded months
+title: Mortality peaked in May, then fell by a third in June
+subtitle: British Army in the East, April to June 1854
 data:
   inline:
     - { month: Apr, rate: 8.4 }

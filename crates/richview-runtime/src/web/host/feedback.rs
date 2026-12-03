@@ -90,10 +90,11 @@ impl Fade {
         }
     }
 
-    /// The series the host outlines now, and how far the outline has come in, 0 to 1 (a chart
-    /// that outlines from its legend; every other chart dims, in [`Fade::state`]).
+    /// The series the host outlines now, and how far the outline has come in, 0 to 1: the series
+    /// a legend entry picks out, which every chart outlines (a Sankey or an alluvial diagram
+    /// dims nothing besides; every other chart also dims the rest, in [`Fade::state`]).
     pub(super) fn outlined(&self) -> Option<(usize, f64)> {
-        let Some(Focus::Outline(series)) = self.focus else {
+        let Some(Focus::Outline(series) | Focus::Pick(series)) = self.focus else {
             return None;
         };
         let level = f64::from(self.level(now()));
@@ -438,6 +439,7 @@ pub(super) fn resume(view: &Rc<RefCell<View>>) {
 }
 
 /// Finish feedback immediately when the reader turns reduced motion on mid-interaction.
+#[cfg(feature = "report")]
 pub(super) fn settle(view: &Rc<RefCell<View>>) {
     let zoom = {
         let mut v = view.borrow_mut();

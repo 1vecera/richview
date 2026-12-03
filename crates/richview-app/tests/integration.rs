@@ -52,6 +52,8 @@ mod schema2;
 mod sign_in;
 #[path = "sign_in_browser.rs"]
 mod sign_in_browser;
+#[path = "single_cowork.rs"]
+mod single_cowork;
 #[path = "social_sign_in.rs"]
 mod social_sign_in;
 #[path = "unsplash.rs"]

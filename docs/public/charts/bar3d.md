@@ -8,27 +8,27 @@ Use a 3-D bar chart to compare a value across two categories when the grid of pa
 
 ```chart
 type: bar3d
-title: Online leads every region except the South
-subtitle: Revenue by region and channel, illustrative figures
+title: The coast gets its rain in winter, the mountains in summer
+subtitle: Average rainfall per season at three weather stations, in millimetres
 data:
   inline:
-    - {region: North, channel: Online, revenue: 52}
-    - {region: North, channel: Retail, revenue: 38}
-    - {region: North, channel: Partner, revenue: 21}
-    - {region: South, channel: Online, revenue: 31}
-    - {region: South, channel: Retail, revenue: 44}
-    - {region: South, channel: Partner, revenue: 18}
-    - {region: East, channel: Online, revenue: 47}
-    - {region: East, channel: Retail, revenue: 35}
-    - {region: East, channel: Partner, revenue: 26}
-    - {region: West, channel: Online, revenue: 58}
-    - {region: West, channel: Retail, revenue: 41}
-    - {region: West, channel: Partner, revenue: 30}
-encoding: {x: region, y: revenue, color: channel}
+    - { station: Coast, season: Winter, rain: 310 }
+    - { station: Coast, season: Spring, rain: 170 }
+    - { station: Coast, season: Summer, rain: 60 }
+    - { station: Coast, season: Autumn, rain: 240 }
+    - { station: Plain, season: Winter, rain: 120 }
+    - { station: Plain, season: Spring, rain: 140 }
+    - { station: Plain, season: Summer, rain: 150 }
+    - { station: Plain, season: Autumn, rain: 110 }
+    - { station: Mountains, season: Winter, rain: 180 }
+    - { station: Mountains, season: Spring, rain: 280 }
+    - { station: Mountains, season: Summer, rain: 390 }
+    - { station: Mountains, season: Autumn, rain: 220 }
+encoding: { x: station, y: rain, color: season }
 axes:
-  x: {label: Region}
-  y: {label: Revenue (EUR m)}
-  color: {label: Channel}
+  x: { label: Station }
+  y: { label: Rainfall (mm) }
+  color: { label: Season }
 ```
 
 ## Source
@@ -36,27 +36,27 @@ axes:
 ````rmd
 ```chart
 type: bar3d
-title: Online leads every region except the South
-subtitle: Revenue by region and channel, illustrative figures
+title: The coast gets its rain in winter, the mountains in summer
+subtitle: Average rainfall per season at three weather stations, in millimetres
 data:
   inline:
-    - {region: North, channel: Online, revenue: 52}
-    - {region: North, channel: Retail, revenue: 38}
-    - {region: North, channel: Partner, revenue: 21}
-    - {region: South, channel: Online, revenue: 31}
-    - {region: South, channel: Retail, revenue: 44}
-    - {region: South, channel: Partner, revenue: 18}
-    - {region: East, channel: Online, revenue: 47}
-    - {region: East, channel: Retail, revenue: 35}
-    - {region: East, channel: Partner, revenue: 26}
-    - {region: West, channel: Online, revenue: 58}
-    - {region: West, channel: Retail, revenue: 41}
-    - {region: West, channel: Partner, revenue: 30}
-encoding: {x: region, y: revenue, color: channel}
+    - { station: Coast, season: Winter, rain: 310 }
+    - { station: Coast, season: Spring, rain: 170 }
+    - { station: Coast, season: Summer, rain: 60 }
+    - { station: Coast, season: Autumn, rain: 240 }
+    - { station: Plain, season: Winter, rain: 120 }
+    - { station: Plain, season: Spring, rain: 140 }
+    - { station: Plain, season: Summer, rain: 150 }
+    - { station: Plain, season: Autumn, rain: 110 }
+    - { station: Mountains, season: Winter, rain: 180 }
+    - { station: Mountains, season: Spring, rain: 280 }
+    - { station: Mountains, season: Summer, rain: 390 }
+    - { station: Mountains, season: Autumn, rain: 220 }
+encoding: { x: station, y: rain, color: season }
 axes:
-  x: {label: Region}
-  y: {label: Revenue (EUR m)}
-  color: {label: Channel}
+  x: { label: Station }
+  y: { label: Rainfall (mm) }
+  color: { label: Season }
 ```
 ````
 

@@ -115,3 +115,6 @@ fn every_test_file_is_a_module_of_this_binary() {
         "declare these in tests/integration.rs, or they never run: {missing:?}"
     );
 }
+
+#[path = "chart_schema.rs"]
+mod chart_schema;

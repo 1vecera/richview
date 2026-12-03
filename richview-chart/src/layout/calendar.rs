@@ -23,8 +23,9 @@ use std::collections::HashMap;
 
 /// Width over height of the reason a calendar that cannot draw shows.
 const RATIO: f64 = 3.0;
-/// Largest a day's pitch grows, gap included.
-const MAX_PITCH: f64 = 26.0;
+/// Largest a day's pitch grows, gap included: a few weeks in a wide column take cells this big,
+/// where the cap used to leave them a small block against the column's left edge.
+const MAX_PITCH: f64 = 40.0;
 const KEY_W: f64 = 200.0;
 const KEY_H: f64 = 10.0;
 const SWATCH: f64 = 10.0;
@@ -307,6 +308,8 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
     let month_row = lh + 4.0;
     let strip_h = month_row + 7.0 * pitch;
     let strip_gap = lh * 0.8;
+    // A block narrower than its column stands in the middle of it, as a pie does, not against its left edge.
+    let shift = ((pw - gutter - max_weeks as f64 * pitch) / 2.0).max(0.0);
     let panel_h = title_room + most_strips as f64 * strip_h + most_strips.saturating_sub(1) as f64 * strip_gap;
     let frames = super::grid_frames(facets.len(), width, 0.0, panel_h);
     let surface = Style::rgba(ctx.style.surface);
@@ -320,7 +323,7 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
         }
         let days = &panel_days[fi];
         let by_day: HashMap<i64, usize> = days.iter().enumerate().map(|(k, d)| (d.day, k)).collect();
-        let grid_x = outer.x + gutter;
+        let grid_x = outer.x + shift + gutter;
         let mut items: Vec<Item> = Vec::new();
         let mut observations: Vec<Observation> = Vec::new();
         for (k, s) in panel_strips[fi].iter().enumerate() {
@@ -331,7 +334,7 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
             let year = s.year.to_string();
             let t = ctx.text_mid(
                 &year,
-                outer.x,
+                outer.x + shift,
                 y0 + lh / 2.0,
                 Anchor::Start,
                 Face::Figures,
@@ -491,7 +494,7 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
     let nodata_w = ctx.text_width(nodata);
     let lead = SWATCH + 6.0 + nodata_w + 24.0;
     let key_w = KEY_W.min(width - lead - 12.0).max(60.0);
-    let x0 = gutter.min(width - lead - key_w).max(0.0);
+    let x0 = (shift + gutter).min(width - lead - key_w).max(0.0);
     let y = height + 14.0;
     figure_items.push(Item::Rect {
         rect: Rect::new(x0, y, SWATCH, KEY_H),

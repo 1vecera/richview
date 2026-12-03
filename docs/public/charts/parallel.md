@@ -64,6 +64,6 @@ encoding:
 
 ## Interactions
 
-- Hover or focus the dot where a line meets the first axis to read the row's value on every axis.
+- Hover or focus the dot where a line meets the first axis to read the row's value on every axis. A dark outline marks the row's line and the other lines step back.
 - Click a legend entry to remove a group and back.
 - Open the Table view, Download PNG or CSV, or Expand the chart.

@@ -267,7 +267,7 @@ fn write_archive(
         regular(&root.join("tmp/THIRD-PARTY-NOTICES.txt"))?,
     );
     notices(
-        &root.join("crates/richview-core/assets/font-licenses"),
+        &root.join("crates/richview-chart-spec/assets/font-licenses"),
         "notices/report",
         &mut files,
     )?;
@@ -390,7 +390,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         for path in [
             "native",
-            "crates/richview-core/assets/font-licenses",
+            "crates/richview-chart-spec/assets/font-licenses",
             "assets/showcase/fonts/licenses",
             "scripts",
             "tmp",
@@ -403,7 +403,7 @@ mod tests {
             ("native/richview", "native CLI"),
             ("native/richview-sql-worker", "native worker"),
             (
-                "crates/richview-core/assets/font-licenses/report.txt",
+                "crates/richview-chart-spec/assets/font-licenses/report.txt",
                 "report font notice",
             ),
             (

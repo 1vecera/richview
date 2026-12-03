@@ -8,7 +8,7 @@ use base64::Engine as _;
 use richview_core::document::{Diagnostic, ReportFolder};
 use serde_json::json;
 use std::cell::Cell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// How long the source rests before the draft is written, in milliseconds.
 const DRAFT_REST_MS: i32 = 600;
@@ -31,6 +31,7 @@ pub(super) struct Session {
     styles: Vec<String>,
     data: BTreeMap<String, String>,
     files: BTreeMap<String, String>,
+    links: BTreeSet<String>,
     /// The source as it was opened or last saved: what a draft is compared with.
     saved: String,
 }
@@ -48,6 +49,7 @@ impl Session {
             styles: vec![],
             data: BTreeMap::new(),
             files: BTreeMap::new(),
+            links: BTreeSet::new(),
             saved: String::new(),
         }
     }
@@ -56,10 +58,11 @@ impl Session {
     /// `None` when the version holds no such file.
     pub(super) fn resource(&self, path: &str, kind: &str) -> Option<String> {
         if kind == "media" {
-            return self
-                .files
-                .get(path)
-                .map(|bytes| format!("data:{};base64,{bytes}", super::media_mime(path)));
+            return self.data.get(path).cloned().or_else(|| {
+                self.files
+                    .get(path)
+                    .map(|bytes| format!("data:{};base64,{bytes}", super::media_mime(path)))
+            });
         }
         self.data.get(path).cloned().or_else(|| {
             let bytes = base64::engine::general_purpose::STANDARD
@@ -81,12 +84,29 @@ impl Session {
 
     /// Where the draft of this report is kept in the browser, for this person (`editing::draft_key`).
     fn draft_key(&self) -> Option<String> {
-        editing::draft_key(&self.person, &self.org, &self.slug, self.is_new)
+        editing::draft_key(
+            &self.person,
+            if self.org.is_empty() {
+                "default"
+            } else {
+                &self.org
+            },
+            &self.slug,
+            self.is_new,
+        )
     }
 
     /// The report's own page: its history and its sharing.
     fn page_path(&self) -> String {
-        format!("/reports/{}/{}", self.org, self.slug)
+        format!("/reports/{}", report_key(&self.org, &self.slug))
+    }
+}
+
+fn report_key(org: &str, slug: &str) -> String {
+    if org.is_empty() {
+        slug.to_owned()
+    } else {
+        format!("{org}/{slug}")
     }
 }
 
@@ -114,9 +134,12 @@ fn folder_of(
 /// A finding as the list and the lines show it.
 struct Problem {
     level: String,
+    code: String,
     message: String,
     fix: Option<String>,
     path: String,
+    line: Option<usize>,
+    tag: Option<String>,
     /// The line, counted from 0, with the stretch of it in UTF-16 units.
     range: Option<(usize, usize, usize)>,
 }
@@ -270,6 +293,118 @@ fn bind(editor: &Rc<RefCell<Editor>>) {
     bind_keys(editor);
     bind_split();
     bind_tabs();
+    bind_preview_links(editor);
+}
+
+/// Mark the editor's frame and remember its rendered links for the message boundary.
+pub(super) fn preview_links(session: &mut Session, html: &str) -> Result<String, JsValue> {
+    let document =
+        web_sys::DomParser::new()?.parse_from_string(html, web_sys::SupportedType::TextHtml)?;
+    let anchors = document.query_selector_all("a[href]")?;
+    let mut links = BTreeSet::new();
+    for i in 0..anchors.length() {
+        if let Some(href) = anchors
+            .item(i)
+            .and_then(|node| node.dyn_into::<Element>().ok())
+            .and_then(|anchor| anchor.get_attribute("href"))
+        {
+            links.insert(href);
+        }
+    }
+    if !html.contains("<head>") {
+        return Err(js_error("Preview document has no head"));
+    }
+    session.links = links;
+    Ok(html.replacen("<head>", "<head><meta name=\"richview-editor-preview\">", 1))
+}
+
+/// Accept only a link rendered in this frame; the frame never gets app-origin privileges.
+fn bind_preview_links(editor: &Rc<RefCell<Editor>>) {
+    let editor = editor.clone();
+    let target: web_sys::EventTarget = window().into();
+    on(&target, "message", move |event| {
+        let Ok(message) = event.dyn_into::<web_sys::MessageEvent>() else {
+            return;
+        };
+        let active = js_sys::Reflect::get(window().navigator().as_ref(), &"userActivation".into())
+            .ok()
+            .and_then(|activation| js_sys::Reflect::get(&activation, &"isActive".into()).ok())
+            .and_then(|value| value.as_bool())
+            .unwrap_or(false);
+        if message.origin() != "null" || !active {
+            return;
+        }
+        let Some(source) = message.source() else {
+            return;
+        };
+        let e = editor.borrow();
+        let Some(frame) = e.preview.content_window() else {
+            return;
+        };
+        if !js_sys::Object::is(source.as_ref(), frame.as_ref()) {
+            return;
+        }
+        let Some(session) = &e.hosted else { return };
+        let Some(href) = message
+            .data()
+            .as_string()
+            .filter(|href| session.links.contains(href))
+        else {
+            return;
+        };
+        let lower = href.to_ascii_lowercase();
+        if lower.starts_with("https://") || lower.starts_with("http://") {
+            let _ = window().open_with_url_and_target_and_features(
+                &href,
+                "_blank",
+                "noopener,noreferrer",
+            );
+            return;
+        }
+        let path = href.split(['?', '#']).next().unwrap_or("");
+        let Some(path) = js_sys::decode_uri_component(path)
+            .ok()
+            .and_then(|s| s.as_string())
+        else {
+            return;
+        };
+        if !richview_core::document::report_relative_path(&path) {
+            return;
+        }
+        let path = path
+            .split('/')
+            .filter(|part| *part != ".")
+            .collect::<Vec<_>>()
+            .join("/");
+        let Some(bytes) = session
+            .files
+            .get(&path)
+            .and_then(|bytes| base64::engine::general_purpose::STANDARD.decode(bytes).ok())
+        else {
+            return;
+        };
+        let parts = js_sys::Array::new();
+        parts.push(&js_sys::Uint8Array::from(bytes.as_slice()));
+        let options = web_sys::BlobPropertyBag::new();
+        options.set_type("application/octet-stream");
+        let Ok(blob) = web_sys::Blob::new_with_u8_array_sequence_and_options(&parts, &options)
+        else {
+            return;
+        };
+        let Ok(url) = web_sys::Url::create_object_url_with_blob(&blob) else {
+            return;
+        };
+        if let Some(anchor) = document()
+            .create_element("a")
+            .ok()
+            .and_then(|a| a.dyn_into::<HtmlAnchorElement>().ok())
+        {
+            anchor.set_href(&url);
+            anchor.set_download(path.rsplit('/').next().unwrap_or("file"));
+            anchor.click();
+        }
+        let _ = web_sys::Url::revoke_object_url(&url);
+    });
 }
 
 /// Loads the stored version (or the starter), offers a kept draft, and renders.
@@ -281,7 +416,7 @@ async fn open(editor: Rc<RefCell<Editor>>) {
     };
     let mut source = editing::STARTER.to_owned();
     if !is_new {
-        let path = format!("/api/reports/{org}/{slug}/v/{version}");
+        let path = format!("/api/reports/{}/v/{version}", report_key(&org, &slug));
         match api("GET", &path, "", None).await {
             Ok((200, bundle)) => {
                 source = bundle["source"].as_str().unwrap_or_default().to_owned();
@@ -531,22 +666,17 @@ fn count_words(errors: usize, warnings: usize) -> String {
 
 /// The banner of a render that did not finish: the report below it is the last good one.
 fn banner(problems: &[Problem], has_report: bool) {
-    let first = problems
-        .iter()
-        .find(|p| p.level == "error")
-        .and_then(|p| p.range.map(|r| r.0));
+    let problem = problems.iter().find(|p| p.level == "error");
+    let first = problem.and_then(|p| p.range.map(|r| r.0));
     let lead = if has_report {
         "Showing the last good version."
     } else {
         "The report cannot render yet."
     };
-    let tail = match first {
-        Some(line) => format!(
-            "Line {} needs a fix before the report can update.",
-            line + 1
-        ),
-        None => "The problem needs a fix before the report can update.".into(),
-    };
+    let tail = problem.map_or_else(
+        || "The problem needs a fix before the report can update.".into(),
+        |p| format!("{}: {} ({}, {})", p.level, p.message, p.code, p.path),
+    );
     set_text("ed-banner-text", &format!("{lead} {tail}"));
     if let Some(go) = by_id("ed-banner-go") {
         match first {
@@ -566,11 +696,7 @@ fn banner(problems: &[Problem], has_report: bool) {
 /// The findings of a render with their lines: errors, then warnings, then notes. The editor
 /// service places each (ARC-08); a finding it cannot place takes its own line, or none.
 fn problems(source: &str, found: &[Diagnostic]) -> Vec<Problem> {
-    let found: Vec<Diagnostic> = found
-        .iter()
-        .filter(|d| d.code != "assets.runtime-external")
-        .cloned()
-        .collect();
+    let found = found.to_vec();
     let located: Vec<Value> = richview_core::document::parse(source)
         .ok()
         .and_then(|document| {
@@ -593,9 +719,12 @@ fn problems(source: &str, found: &[Diagnostic]) -> Vec<Problem> {
                 });
             Problem {
                 level: d.level.clone(),
+                code: d.code.clone(),
                 message: d.message.clone(),
                 fix: d.fix.clone(),
                 path: d.path.clone(),
+                line: d.line,
+                tag: d.tag.clone(),
                 range,
             }
         })
@@ -667,10 +796,21 @@ fn render_list(problems: &[Problem]) {
                 .as_deref()
                 .map(|fix| format!(" <em>{}</em>", escape(fix)))
                 .unwrap_or_default();
+            let location = format!(
+                "{}{}",
+                p.line
+                    .map_or_else(String::new, |line| format!(" · line {line}")),
+                p.tag
+                    .as_ref()
+                    .map_or_else(String::new, |tag| format!(" · {tag}")),
+            );
             format!(
-                "<li class=\"ed-prob ed-prob--{class}\"><svg class=\"ic\" aria-hidden=\"true\"><use href=\"#i-{icon}\"/></svg>{at}<span class=\"why\"><b>{}</b> <span>{}</span>{fix}</span></li>",
+                "<li class=\"ed-prob ed-prob--{class}\"><svg class=\"ic\" aria-hidden=\"true\"><use href=\"#i-{icon}\"/></svg>{at}<span class=\"why\"><b>{}</b> <span>{}: {} ({}){}</span>{fix}</span></li>",
                 escape(&p.path),
-                escape(&p.message)
+                escape(&p.level),
+                escape(&p.message),
+                escape(&p.code),
+                escape(&location)
             )
         })
         .collect();
@@ -1095,7 +1235,7 @@ async fn check_newer(editor: Rc<RefCell<Editor>>, base: String, proposal: String
         let Some(s) = e.hosted.as_ref() else { return };
         (s.org.clone(), s.slug.clone(), s.csrf.clone())
     };
-    let path = format!("/api/reports/{org}/{slug}/versions");
+    let path = format!("/api/reports/{}/versions", report_key(&org, &slug));
     let Ok((200, list)) = api("GET", &path, &csrf, None).await else {
         return;
     };
@@ -1173,7 +1313,7 @@ async fn save(editor: Rc<RefCell<Editor>>) {
         let Some(s) = e.hosted.as_ref() else { return };
         json!({
             "slug": slug,
-            "org": org,
+            "org": (!org.is_empty()).then_some(&org),
             "source": source,
             "reportFolder": s.folder,
             "styles": s.styles,
@@ -1213,7 +1353,7 @@ async fn save(editor: Rc<RefCell<Editor>>) {
                 })
             };
             if let Some((page_path, was_new)) = kept {
-                finish_save(&org, &slug, &saved, &page_path, was_new);
+                finish_save(&slug, &saved, &page_path, was_new);
             }
             refresh(&editor);
         }
@@ -1224,7 +1364,7 @@ async fn save(editor: Rc<RefCell<Editor>>) {
 
 /// The save went through: the box closes, the page's links point at the report, and the address
 /// bar names the report once a new one has an address.
-fn finish_save(org: &str, slug: &str, version: &str, page_path: &str, was_new: bool) {
+fn finish_save(slug: &str, version: &str, page_path: &str, was_new: bool) {
     close_save();
     for id in ["ed-history", "ed-share"] {
         if let Some(link) = by_id(id) {
@@ -1238,11 +1378,8 @@ fn finish_save(org: &str, slug: &str, version: &str, page_path: &str, was_new: b
         let _ = body.set_attribute("data-new", "false");
     }
     if was_new && let Ok(history) = window().history() {
-        let _ = history.replace_state_with_url(
-            &JsValue::NULL,
-            "",
-            Some(&format!("/reports/{org}/{slug}/edit")),
-        );
+        let _ =
+            history.replace_state_with_url(&JsValue::NULL, "", Some(&format!("{page_path}/edit")));
     }
     set_text("ed-draft", "");
     set_text("ed-toast-text", &format!("Saved version {version}."));

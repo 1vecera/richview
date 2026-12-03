@@ -8,23 +8,21 @@ Use a sankey diagram to show how a quantity splits and merges as it moves from w
 
 ```chart
 type: sankey
-title: Coal and gas feed most of the power that homes and industry use
-subtitle: Energy flows in TWh, synthetic
+title: Barely half of what is harvested gets eaten
+subtitle: Tonnes of vegetables for every 100 tonnes harvested
 data:
   inline:
-    - {from: Coal, to: Power, twh: 35}
-    - {from: Gas, to: Power, twh: 30}
-    - {from: Gas, to: Heat, twh: 25}
-    - {from: Wind, to: Power, twh: 20}
-    - {from: Solar, to: Power, twh: 10}
-    - {from: Power, to: Homes, twh: 45}
-    - {from: Power, to: Industry, twh: 40}
-    - {from: Power, to: Losses, twh: 10}
-    - {from: Heat, to: Homes, twh: 15}
-    - {from: Heat, to: Industry, twh: 10}
-encoding: {source: from, target: to, y: twh}
+    - { from: Harvested, to: Transport, tonnes: 88 }
+    - { from: Harvested, to: Field loss, tonnes: 12 }
+    - { from: Transport, to: Shops, tonnes: 76 }
+    - { from: Transport, to: Spoiled, tonnes: 12 }
+    - { from: Shops, to: Households, tonnes: 66 }
+    - { from: Shops, to: Unsold, tonnes: 10 }
+    - { from: Households, to: Eaten, tonnes: 52 }
+    - { from: Households, to: Binned, tonnes: 14 }
+encoding: { source: from, target: to, y: tonnes }
 axes:
-  y: {label: TWh}
+  y: { label: Tonnes }
 ```
 
 ## Source
@@ -32,23 +30,21 @@ axes:
 ````rmd
 ```chart
 type: sankey
-title: Coal and gas feed most of the power that homes and industry use
-subtitle: Energy flows in TWh, synthetic
+title: Barely half of what is harvested gets eaten
+subtitle: Tonnes of vegetables for every 100 tonnes harvested
 data:
   inline:
-    - {from: Coal, to: Power, twh: 35}
-    - {from: Gas, to: Power, twh: 30}
-    - {from: Gas, to: Heat, twh: 25}
-    - {from: Wind, to: Power, twh: 20}
-    - {from: Solar, to: Power, twh: 10}
-    - {from: Power, to: Homes, twh: 45}
-    - {from: Power, to: Industry, twh: 40}
-    - {from: Power, to: Losses, twh: 10}
-    - {from: Heat, to: Homes, twh: 15}
-    - {from: Heat, to: Industry, twh: 10}
-encoding: {source: from, target: to, y: twh}
+    - { from: Harvested, to: Transport, tonnes: 88 }
+    - { from: Harvested, to: Field loss, tonnes: 12 }
+    - { from: Transport, to: Shops, tonnes: 76 }
+    - { from: Transport, to: Spoiled, tonnes: 12 }
+    - { from: Shops, to: Households, tonnes: 66 }
+    - { from: Shops, to: Unsold, tonnes: 10 }
+    - { from: Households, to: Eaten, tonnes: 52 }
+    - { from: Households, to: Binned, tonnes: 14 }
+encoding: { source: from, target: to, y: tonnes }
 axes:
-  y: {label: TWh}
+  y: { label: Tonnes }
 ```
 ````
 

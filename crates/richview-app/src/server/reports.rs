@@ -790,7 +790,8 @@ pub async fn publish_api(
             }
             // Links to report files point at the version's own file route, so they work from the
             // latest address and the permalink alike (FEA-SF-52).
-            let html = link_files(&rendered.html, &stored_slug, &stored_version, &links);
+            let html = worker_state.storage.link_fonts(&rendered.html)?;
+            let html = link_files(&html, &stored_slug, &stored_version, &links);
             let publisher = if worker_state.access.is_hosted() {
                 super::host_bar::publisher_credit(&rendered.company)
             } else {
@@ -858,7 +859,7 @@ pub async fn publish_api(
             match &principal {
                 Principal::User(user) => user.id.clone(),
                 Principal::Service => "service".to_owned(),
-                Principal::Anonymous => {
+                Principal::Anonymous | Principal::DeletionStatus => {
                     return Err(
                         PublishError::from("Anonymous publishing is refused".to_owned()).into(),
                     );
@@ -1492,6 +1493,7 @@ pub async fn regenerate(
         link_runtime(&state, &mut options)?;
         let mut rendered = richview_core::document::render(&report.source, &options)
             .map_err(|d| serde_json::to_string(&d).unwrap_or_default())?;
+        rendered.html = state.storage.link_fonts(&rendered.html)?;
         // The same steps as publishing, so `changed` compares like with like.
         if let Ok(document) = richview_core::document::parse(&report.source) {
             let links: Vec<String> = resolver::linked_paths(&document)
@@ -1662,24 +1664,39 @@ pub async fn report_file(
 /// `GET /_rv/{name}`: a kept runtime file, immutable for ever under its content id. Public.
 pub async fn runtime_file(
     State(state): State<AppState>,
+    headers: HeaderMap,
     AxumPath(name): AxumPath<String>,
 ) -> Response {
     let mime = if name.ends_with(".js") {
         "text/javascript; charset=utf-8"
+    } else if name.ends_with(".woff2") {
+        "font/woff2"
     } else {
         "application/wasm"
     };
     match tokio::task::spawn_blocking(move || state.storage.runtime_file(&name)).await {
-        Ok(Ok(Some(bytes))) => (
-            [
-                (header::CONTENT_TYPE, mime),
-                (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
-                // Reports may run in an opaque origin, which loads the runtime across origins.
-                (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
-            ],
-            bytes,
-        )
-            .into_response(),
+        Ok(Ok(Some(bytes))) => {
+            let mut response = (
+                [
+                    (header::CONTENT_TYPE, mime),
+                    (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+                    (header::VARY, "Origin"),
+                ],
+                bytes,
+            )
+                .into_response();
+            // Sandboxed report frames have an opaque origin. Ordinary visitors load same-origin.
+            if headers
+                .get(header::ORIGIN)
+                .is_some_and(|origin| origin == "null")
+            {
+                response.headers_mut().insert(
+                    header::ACCESS_CONTROL_ALLOW_ORIGIN,
+                    header::HeaderValue::from_static("null"),
+                );
+            }
+            response
+        }
         Ok(Ok(None)) => api_error(StatusCode::NOT_FOUND, "Not found"),
         Ok(Err(e)) => api_error(StatusCode::BAD_REQUEST, e),
         Err(_) => api_error(StatusCode::INTERNAL_SERVER_ERROR, "Storage worker failed"),

@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / "assets/cover-two-publics.svg"
 SHARES = "data/charts/population-shares.csv"
 FACTS = "data/facts.json"
-FONT_CSS = "crates/richview-core/assets/fonts-scientific.css"
+FONT_CSS = "crates/richview-chart-spec/assets/fonts-scientific.css"
 WIDTH, HEIGHT = 1200, 630
 # The report draws the cover at most 832 px wide, where one unit here is 0.69 px. Lane names and
 # shares are 23 units, so they read there at the size of the report's captions (15 px).

@@ -408,3 +408,28 @@ fn the_runtime_draws_the_positions_the_exact_rows_found() {
     let weighted = json!({"type":"network","title":"T","encoding":{"source":"a","target":"b","y":"v"}});
     runtime_matches_native(&weighted, &rows);
 }
+
+/// Names beside neighbouring nodes keep about an em between them on a phone, so "Salad" and
+/// "Fish" never read as "SaladFish" (the docs example at 360 px).
+#[test]
+fn names_on_one_line_never_join() {
+    let pairs = [
+        ("Garlic", "Soup"),
+        ("Garlic", "Stew"),
+        ("Garlic", "Curry"),
+        ("Garlic", "Pasta"),
+        ("Olive oil", "Pasta"),
+        ("Olive oil", "Salad"),
+        ("Olive oil", "Bread"),
+        ("Olive oil", "Fish"),
+        ("Lemon", "Fish"),
+        ("Lemon", "Salad"),
+        ("Garlic", "Roast"),
+        ("Olive oil", "Roast"),
+    ];
+    let rows: Vec<Value> = pairs.iter().map(|(a, b)| row(a, b)).collect();
+    for width in [320.0, 328.0, 390.0, 640.0, 800.0] {
+        let g = draw_at(&plain(), &rows, width);
+        assert_eq!(joined_names(&g), None, "at {width} px");
+    }
+}

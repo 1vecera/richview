@@ -4,8 +4,9 @@ use super::common;
 
 use common::*;
 use richview_chart::block::ChartBlock;
+use richview_chart::columns::{Column, Columns, View};
 use richview_chart::geometry::{Cmd, Geometry, Item, Role};
-use richview_chart::layout::{ChartTheme, Options, Prepared, layout, layout_prepared};
+use richview_chart::layout::{ChartTheme, Options, Prepared, layout, layout_columns_indexed, layout_prepared};
 use serde_json::{Value, json};
 
 fn spec(kind: &str, points: Option<&str>) -> Value {
@@ -202,6 +203,210 @@ fn calendar_axes_and_facets_keep_the_same_every_point_policy() {
         assert_eq!(g.panels.len(), 2);
         assert_eq!(vertices(&g).iter().map(Vec::len).sum::<usize>(), rows.len());
         assert!(check(&g, "decimation").is_none());
+    }
+}
+
+#[test]
+fn calendar_spacing_uses_the_median_when_the_first_interval_is_a_gap() {
+    let rows: Vec<_> = [0, 72, 73, 74, 75]
+        .into_iter()
+        .enumerate()
+        .map(|(i, hour)| {
+            json!({
+                "x": richview_chart::time::iso_millis(hour * 3_600_000),
+                "y": i + 1,
+            })
+        })
+        .collect();
+    let line = spec("line", Some("all"));
+    let ordered = draw_at(&line, &rows, 800.0);
+    let reversed = draw_at(&line, &rows.into_iter().rev().collect::<Vec<_>>(), 800.0);
+    let paths = vertices(&ordered);
+    assert_eq!(paths.iter().map(Vec::len).collect::<Vec<_>>(), [4]);
+    assert_eq!(vertices(&reversed), paths);
+    for geometry in [ordered, reversed] {
+        assert_eq!(
+            marks(&geometry)
+                .iter()
+                .filter(|item| matches!(item, Item::Point { .. }))
+                .count(),
+            1,
+        );
+        assert_eq!(observations(&geometry).len(), 5);
+    }
+}
+
+#[test]
+fn dense_calendar_runs_keep_each_device_columns_extremes_on_both_sides_of_gaps() {
+    let rows: Vec<_> = (0..201)
+        .flat_map(|run| {
+            (0..50).map(move |i| {
+                let minute = run * 120 + i;
+                let value = match i {
+                    18 => 900,
+                    32 => -300,
+                    _ => i % 11,
+                };
+                json!({
+                    "x": richview_chart::time::iso_millis(minute * 60_000),
+                    "y": value,
+                })
+            })
+        })
+        .collect();
+    let width = 800.0;
+    let full = draw_at(&spec("line", Some("all")), &rows, width);
+    let all_paths = vertices(&full);
+    assert_eq!(all_paths.len(), 201);
+    assert!(all_paths.iter().all(|run| run.len() == 50));
+    let line = ChartBlock::from_value(&spec("line", None)).unwrap();
+    let columns = Columns {
+        rows: rows.len(),
+        columns: vec![
+            Column::TimestampMillis(
+                rows.iter()
+                    .map(|row| richview_chart::time::parse_iso(row["x"].as_str().unwrap()).unwrap().0)
+                    .collect::<Vec<_>>()
+                    .into(),
+            ),
+            Column::Numbers(rows.iter().map(|row| row["y"].as_number().cloned()).collect()),
+        ],
+    };
+    let view = View {
+        names: &["x".into(), "y".into()],
+        data: &columns,
+        quant: &Default::default(),
+        shown: &[],
+        show_values: true,
+        kept: None,
+    };
+    let mut kept = Vec::new();
+    for scale in [1.0, 2.0] {
+        let opts = Options {
+            width,
+            draw_scale: Some(scale),
+            ..Options::default()
+        };
+        let geometry = layout(&line, &rows, &ChartTheme::default(), &opts);
+        let mut streamed = layout_columns_indexed(&line, &view, &ChartTheme::default(), &opts, &Prepared::default());
+        assert_eq!(streamed.panels[0].items, geometry.panels[0].items);
+        assert_eq!(check(&streamed, "decimation"), check(&geometry, "decimation"),);
+        streamed.expand_indexed();
+        assert_eq!(observations(&streamed), observations(&full));
+        assert_eq!(observations(&geometry), observations(&full));
+        assert_eq!(
+            geometry.items().filter(|item| item.role() == Role::Rug).count(),
+            full.items().filter(|item| item.role() == Role::Rug).count()
+        );
+        let paths = vertices(&geometry);
+        assert_eq!(paths.len(), all_paths.len());
+        for (reduced, source) in paths.iter().zip(&all_paths) {
+            let column = |x: f64| {
+                let pixel = x * scale;
+                let tolerance = f64::from(f32::EPSILON) * (2.0 * pixel.abs() + width * scale);
+                ((pixel - pixel.round()).abs() > tolerance).then(|| pixel.floor() as i64)
+            };
+            let mut expected = Vec::new();
+            for points in source.chunk_by(|a, b| column(a[0]).is_some_and(|c| column(b[0]) == Some(c))) {
+                // An uncertain point is a group of one. In a certain column find first-tie extrema.
+                let min = points.iter().map(|p| p[1]).fold(f64::INFINITY, f64::min);
+                let max = points.iter().map(|p| p[1]).fold(f64::NEG_INFINITY, f64::max);
+                let lo = points.iter().position(|p| p[1] == min).unwrap();
+                let hi = points.iter().position(|p| p[1] == max).unwrap();
+                expected.extend(points.iter().enumerate().filter_map(|(i, point)| {
+                    (i == 0 || i == lo || i == hi || i + 1 == points.len()).then_some(*point)
+                }));
+            }
+            assert_eq!(reduced, &expected, "scale {scale}");
+            assert!(reduced.contains(&source[18]));
+            assert!(reduced.contains(&source[32]));
+            assert_eq!(reduced.first(), source.first());
+            assert_eq!(reduced.last(), source.last());
+        }
+        let count = paths.iter().map(Vec::len).sum::<usize>();
+        let reduction = check(&geometry, "decimation").unwrap();
+        assert_eq!(reduction.details["total"], rows.len());
+        assert_eq!(reduction.details["kept"], count);
+        kept.push(count);
+    }
+    assert!(kept[0] < kept[1] && kept[1] < rows.len());
+}
+
+#[test]
+fn dashed_and_band_runs_keep_the_whole_plot_reduction_gate() {
+    let counts = [64_usize, 1600, 64];
+    let starts = [0_i64, 864_000, 1_728_000];
+    let data: Vec<_> = starts
+        .into_iter()
+        .zip(counts)
+        .flat_map(|(start, count)| (0..count).map(move |i| ((start + i as i64) * 60_000, (i * 37) % 103)))
+        .collect();
+    let rows: Vec<_> = data
+        .iter()
+        .map(|&(x, y)| json!({"x": richview_chart::time::iso_millis(x), "y": y}))
+        .collect();
+    let columns = Columns {
+        rows: rows.len(),
+        columns: vec![
+            Column::TimestampMillis(data.iter().map(|&(x, _)| x).collect::<Vec<_>>().into()),
+            Column::Numbers(data.iter().map(|&(_, y)| Some(y.into())).collect()),
+        ],
+    };
+    let view = View {
+        names: &["x".into(), "y".into()],
+        data: &columns,
+        quant: &Default::default(),
+        shown: &[],
+        show_values: true,
+        kept: None,
+    };
+    let all = ChartBlock::from_value(&spec("line", Some("all"))).unwrap();
+    for (mode, dashed) in [("m4", true), ("band", false)] {
+        let block = ChartBlock::from_value(&spec("line", Some(mode))).unwrap();
+        let theme = ChartTheme {
+            decals: dashed,
+            ..ChartTheme::default()
+        };
+        for scale in [1.0, 2.0] {
+            let opts = Options {
+                width: 800.0,
+                draw_scale: Some(scale),
+                colors: vec![("y".into(), 2)],
+                ..Options::default()
+            };
+            let full = layout(&all, &rows, &theme, &opts);
+            let full_paths = vertices(&full);
+            assert_eq!(full_paths.iter().map(Vec::len).collect::<Vec<_>>(), counts);
+            let plot_width = full.panels[0].plot.w;
+            assert!(64.0 < plot_width && plot_width < 1600.0 && 1600.0 / plot_width <= 6.0);
+            assert!((full_paths[0].last().unwrap()[0] - full_paths[0][0][0]) * scale < 1.0);
+            let expected = vec![
+                full_paths[0].clone(),
+                richview_chart::curve::m4(&full_paths[1]),
+                full_paths[2].clone(),
+            ];
+            let eager = layout(&block, &rows, &theme, &opts);
+            let indexed = layout_columns_indexed(&block, &view, &theme, &opts, &Prepared::default());
+            assert_eq!(vertices(&eager), expected);
+            assert_eq!(vertices(&indexed), expected);
+            if dashed {
+                let strokes = |g: &Geometry| {
+                    g.items()
+                        .filter_map(|item| match item {
+                            Item::Line {
+                                stroke,
+                                role: Role::Mark,
+                                ..
+                            } => Some(stroke.clone()),
+                            _ => None,
+                        })
+                        .collect::<Vec<_>>()
+                };
+                assert!(strokes(&full).iter().all(|stroke| !stroke.dash.is_empty()));
+                assert_eq!(strokes(&eager), strokes(&full));
+                assert_eq!(strokes(&indexed), strokes(&full));
+            }
+        }
     }
 }
 

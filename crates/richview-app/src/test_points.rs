@@ -3,7 +3,7 @@
 //! only; a point nobody holds costs one map lookup and does nothing.
 // The tests that hold points render reports, so they exist only with the runtime compiled in.
 #![cfg_attr(not(feature = "embedded-runtime"), allow(dead_code))]
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -19,6 +19,20 @@ struct Point {
 fn points() -> &'static Mutex<HashMap<String, Arc<Point>>> {
     static POINTS: OnceLock<Mutex<HashMap<String, Arc<Point>>>> = OnceLock::new();
     POINTS.get_or_init(Mutex::default)
+}
+
+fn failures() -> &'static Mutex<HashSet<String>> {
+    static FAILURES: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    FAILURES.get_or_init(Mutex::default)
+}
+
+/// Fail a named operation once for a test-owned resource.
+pub(crate) fn fail_once(name: &str, key: &str) {
+    failures().lock().unwrap().insert(format!("{name} {key}"));
+}
+
+pub(crate) fn take_failure(name: &str, key: &str) -> bool {
+    failures().lock().unwrap().remove(&format!("{name} {key}"))
 }
 
 /// A held point: whoever reaches it waits until `release` (or until this is dropped).

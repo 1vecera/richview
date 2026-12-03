@@ -701,21 +701,51 @@ fn first_chart(
     theme.ui_font = THUMBNAIL_FAMILY.into();
     theme.figures_font = None;
     theme.motion = false;
-    let objects = payload.objects();
     let base = Options {
         width: THUMBNAIL_WIDTH,
         lang: payload.lang.clone(),
         colors: payload.colors.clone(),
         ..Options::default()
     };
-    let controls = Controls::parse(&payload.block, &objects);
-    let state = controls.initial();
-    let g = match controls.chart(&payload.block, &objects, &state) {
-        Some(shown) if !controls.is_empty() => {
-            let options = controls.options(&payload.block, &objects, &state, &theme, &base);
-            layout(&shown.block, &shown.rows, &theme, &options)
+    let g = if let Some(data) = payload.decode_columns().ok()? {
+        let view = payload.column_view(&data, false, None)?;
+        let controls = Controls::parse_columns(&payload.block, &view);
+        let state = controls.initial();
+        let resolved = if controls.is_empty() {
+            None
+        } else {
+            Some(controls.chart_columns(&payload.block, &view, &state)?)
+        };
+        let options = if controls.is_empty() {
+            base.clone()
+        } else {
+            controls.options_columns(&payload.block, &view, &state, &theme, &base)
+        };
+        let chosen = resolved.as_ref().map_or(&block, |r| &r.block);
+        if chosen.kind != richview_chart::block::ChartType::Line {
+            return None;
         }
-        _ => layout(&block, &objects, &theme, &base),
+        let kept = resolved.as_ref().map(|r| r.kept.as_slice());
+        let view = payload.column_view(&data, false, kept)?;
+        richview_chart::layout::layout_columns_prepared_reusing(
+            chosen,
+            &view,
+            &theme,
+            &options,
+            &richview_chart::layout::Prepared::default(),
+            Vec::new(),
+        )
+    } else {
+        let objects = payload.objects();
+        let controls = Controls::parse(&payload.block, &objects);
+        let state = controls.initial();
+        match controls.chart(&payload.block, &objects, &state) {
+            Some(shown) if !controls.is_empty() => {
+                let options = controls.options(&payload.block, &objects, &state, &theme, &base);
+                layout(&shown.block, &shown.rows, &theme, &options)
+            }
+            _ => layout(&block, &objects, &theme, &base),
+        }
     };
     let legend = g
         .legend
@@ -749,6 +779,44 @@ fn first_chart(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compact_line_keeps_published_lead_svg() {
+        use richview_chart::payload::Payload;
+        use serde_json::{Value, json};
+        let rows: Vec<Vec<Value>> = (0..600)
+            .map(|i| {
+                vec![
+                    json!(i),
+                    json!(i % 19),
+                    json!(if i % 2 == 0 { "North" } else { "South" }),
+                ]
+            })
+            .collect();
+        let legacy = Payload {
+            id: "c".into(),
+            block: json!({"type":"line", "title":"Rates",
+            "encoding":{"x":"x", "y":"y", "color":"series"},
+            "controls":[{"kind":"filter", "field":"series", "options":["North", "South"]}]}),
+            columns: vec!["x".into(), "y".into(), "series".into()],
+            rows: rows.clone(),
+            ..Payload::default()
+        };
+        let cells: Vec<Vec<Value>> = (0..3)
+            .map(|i| rows.iter().map(|r| r[i].clone()).collect())
+            .collect();
+        let compact = Payload {
+            compact: Some(richview_chart::columns::encode(&cells).unwrap()),
+            rows: Vec::new(),
+            ..legacy.clone()
+        };
+        let html = "<figure class=\"rv-chart\" id=\"c\"></figure>";
+        let a = first_chart(html, &[serde_json::to_value(legacy).unwrap()]).unwrap();
+        let b = first_chart(html, &[serde_json::to_value(compact).unwrap()]).unwrap();
+        assert_eq!(a.0.title, b.0.title);
+        assert_eq!(a.0.legend, b.0.legend);
+        assert_eq!(a.1, b.1);
+    }
 
     #[test]
     fn first_chart_lays_the_payload_out_as_a_standalone_svg() {

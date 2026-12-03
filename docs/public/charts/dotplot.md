@@ -8,29 +8,42 @@ Use a dot plot for a small sample, where each observation deserves its own mark 
 
 ```chart
 type: dotplot
-title: Trams run to time, buses wander
+title: The new grinder pulls every shot within a second of 28; the old one wanders
+subtitle: Extraction time of 28 espresso shots, one dot per shot
 data:
   inline:
-    - { route: Tram, minutes: 14.8 }
-    - { route: Tram, minutes: 13.2 }
-    - { route: Tram, minutes: 15.1 }
-    - { route: Tram, minutes: 15.3 }
-    - { route: Tram, minutes: 16.6 }
-    - { route: Tram, minutes: 13.4 }
-    - { route: Tram, minutes: 12.5 }
-    - { route: Tram, minutes: 12.5 }
-    - { route: Bus, minutes: 15.6 }
-    - { route: Bus, minutes: 19.8 }
-    - { route: Bus, minutes: 16.5 }
-    - { route: Bus, minutes: 24.8 }
-    - { route: Bus, minutes: 11.6 }
-    - { route: Bus, minutes: 15.1 }
-    - { route: Bus, minutes: 15.7 }
-    - { route: Bus, minutes: 10.6 }
-encoding: { x: minutes, color: route }
+    - { grinder: New, seconds: 27.5 }
+    - { grinder: New, seconds: 27.5 }
+    - { grinder: New, seconds: 28.0 }
+    - { grinder: New, seconds: 28.0 }
+    - { grinder: New, seconds: 28.0 }
+    - { grinder: New, seconds: 28.0 }
+    - { grinder: New, seconds: 28.0 }
+    - { grinder: New, seconds: 28.0 }
+    - { grinder: New, seconds: 28.5 }
+    - { grinder: New, seconds: 28.5 }
+    - { grinder: New, seconds: 28.5 }
+    - { grinder: New, seconds: 28.5 }
+    - { grinder: New, seconds: 29.0 }
+    - { grinder: New, seconds: 29.0 }
+    - { grinder: Old, seconds: 24.0 }
+    - { grinder: Old, seconds: 25.5 }
+    - { grinder: Old, seconds: 26.0 }
+    - { grinder: Old, seconds: 27.0 }
+    - { grinder: Old, seconds: 27.5 }
+    - { grinder: Old, seconds: 28.0 }
+    - { grinder: Old, seconds: 28.5 }
+    - { grinder: Old, seconds: 29.5 }
+    - { grinder: Old, seconds: 30.0 }
+    - { grinder: Old, seconds: 31.0 }
+    - { grinder: Old, seconds: 31.5 }
+    - { grinder: Old, seconds: 32.5 }
+    - { grinder: Old, seconds: 33.0 }
+    - { grinder: Old, seconds: 34.5 }
+encoding: { x: seconds, color: grinder }
 axes:
-  x: { label: Journey time (minutes) }
-  y: { label: Trips }
+  x: { label: Extraction time (seconds) }
+  y: { label: Shots }
 ```
 
 ## Source
@@ -38,29 +51,42 @@ axes:
 ````rmd
 ```chart
 type: dotplot
-title: Trams run to time, buses wander
+title: The new grinder pulls every shot within a second of 28; the old one wanders
+subtitle: Extraction time of 28 espresso shots, one dot per shot
 data:
   inline:
-    - { route: Tram, minutes: 14.8 }
-    - { route: Tram, minutes: 13.2 }
-    - { route: Tram, minutes: 15.1 }
-    - { route: Tram, minutes: 15.3 }
-    - { route: Tram, minutes: 16.6 }
-    - { route: Tram, minutes: 13.4 }
-    - { route: Tram, minutes: 12.5 }
-    - { route: Tram, minutes: 12.5 }
-    - { route: Bus, minutes: 15.6 }
-    - { route: Bus, minutes: 19.8 }
-    - { route: Bus, minutes: 16.5 }
-    - { route: Bus, minutes: 24.8 }
-    - { route: Bus, minutes: 11.6 }
-    - { route: Bus, minutes: 15.1 }
-    - { route: Bus, minutes: 15.7 }
-    - { route: Bus, minutes: 10.6 }
-encoding: { x: minutes, color: route }
+    - { grinder: New, seconds: 27.5 }
+    - { grinder: New, seconds: 27.5 }
+    - { grinder: New, seconds: 28.0 }
+    - { grinder: New, seconds: 28.0 }
+    - { grinder: New, seconds: 28.0 }
+    - { grinder: New, seconds: 28.0 }
+    - { grinder: New, seconds: 28.0 }
+    - { grinder: New, seconds: 28.0 }
+    - { grinder: New, seconds: 28.5 }
+    - { grinder: New, seconds: 28.5 }
+    - { grinder: New, seconds: 28.5 }
+    - { grinder: New, seconds: 28.5 }
+    - { grinder: New, seconds: 29.0 }
+    - { grinder: New, seconds: 29.0 }
+    - { grinder: Old, seconds: 24.0 }
+    - { grinder: Old, seconds: 25.5 }
+    - { grinder: Old, seconds: 26.0 }
+    - { grinder: Old, seconds: 27.0 }
+    - { grinder: Old, seconds: 27.5 }
+    - { grinder: Old, seconds: 28.0 }
+    - { grinder: Old, seconds: 28.5 }
+    - { grinder: Old, seconds: 29.5 }
+    - { grinder: Old, seconds: 30.0 }
+    - { grinder: Old, seconds: 31.0 }
+    - { grinder: Old, seconds: 31.5 }
+    - { grinder: Old, seconds: 32.5 }
+    - { grinder: Old, seconds: 33.0 }
+    - { grinder: Old, seconds: 34.5 }
+encoding: { x: seconds, color: grinder }
 axes:
-  x: { label: Journey time (minutes) }
-  y: { label: Trips }
+  x: { label: Extraction time (seconds) }
+  y: { label: Shots }
 ```
 ````
 
@@ -74,6 +100,6 @@ axes:
 
 ## Interactions
 
-- Hover or focus a column of dots to read its interval and the number of observations per group. Dark rings mark the column's dots under the pointer.
+- Hover or focus a column of dots to read its interval and the number of observations per group. A dark outline marks the column's dots under the pointer.
 - Click a legend entry to hide a group when the chart has several.
 - Open the Table view, Download PNG or CSV, or Expand the chart.

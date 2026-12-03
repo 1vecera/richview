@@ -1144,6 +1144,110 @@ fn labels_over_a_hatch_sit_on_a_surface_box() {
     }
 }
 
+/// A label turned along a hatched sunburst slice sits on a surface box turned with it, as a level
+/// label over a treemap or icicle tile sits on a level one, and is set in the surface's ink.
+#[test]
+fn turned_labels_over_a_hatch_sit_on_a_turned_surface_box() {
+    use richview_chart::geometry::Rgba;
+    let v: Value = serde_json::from_str(include_str!("fixtures/types/sunburst.json")).unwrap();
+    let rows = v["rows"].as_array().unwrap().clone();
+    let theme = decal_theme();
+    let g = at_width_themed(v["spec"].clone(), &rows, &theme, 800.0);
+    let ink = Rgba::from_oklch(richview_chart::color::parse(&theme.ink).unwrap(), 1.0);
+    let items: Vec<&Item> = g.panels.iter().flat_map(|p| &p.items).collect();
+    let mut turned = 0;
+    for i in 0..items.len() {
+        let Item::Text(t) = items[i] else { continue };
+        if t.role != Role::Label || t.rotate == 0.0 {
+            continue;
+        }
+        let Item::Area { path, fill, role, .. } = items[i - 1] else {
+            panic!("{:?} has no box under it", t.text);
+        };
+        assert_eq!(*role, Role::Annotation);
+        assert!(fill.hatch.is_none() && fill.color.0[3] > 0.8);
+        assert_eq!(t.color, ink, "{:?} is set in the surface's ink", t.text);
+        // The box's corners are the label's box, grown a little, turned about its anchor.
+        let (sin, cos) = t.rotate.to_radians().sin_cos();
+        let back = |p: [f64; 2]| {
+            let (dx, dy) = (p[0] - t.x, p[1] - t.y);
+            [t.x + dx * cos + dy * sin, t.y - dx * sin + dy * cos]
+        };
+        let corners: Vec<[f64; 2]> = path
+            .cmds
+            .iter()
+            .filter_map(|c| match c {
+                Cmd::M { p } | Cmd::L { p } => Some(back(*p)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(corners.len(), 4);
+        let (x0, x1) = corners
+            .iter()
+            .fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p[0]), b.max(p[0])));
+        let (y0, y1) = corners
+            .iter()
+            .fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p[1]), b.max(p[1])));
+        let b = t.bounds;
+        assert!(
+            x0 < b.x && x1 > b.right() && y0 < b.y && y1 > b.bottom(),
+            "{:?} lies inside its box",
+            t.text
+        );
+        assert!(
+            x1 - x0 - b.w < 4.0 && y1 - y0 - b.h < 4.0,
+            "{:?}: the box hugs its label",
+            t.text
+        );
+        turned += 1;
+    }
+    assert!(turned > 0, "the sunburst turns some names along their slices");
+}
+
+/// In a style that tells series apart by hatch, each ribbon carries its own bar's hatch, so a
+/// series can be followed through a crossing where its grey alone could not.
+#[test]
+fn hatched_ribbons_carry_their_bars_hatch() {
+    let v: Value = serde_json::from_str(include_str!("fixtures/types/ribbon.json")).unwrap();
+    let rows = v["rows"].as_array().unwrap().clone();
+    let g = at_width_themed(v["spec"].clone(), &rows, &decal_theme(), 800.0);
+    let items: Vec<&Item> = g.panels.iter().flat_map(|p| &p.items).collect();
+    let mut bars = std::collections::BTreeMap::new();
+    for item in &items {
+        if let Item::Rect {
+            fill,
+            role: Role::Mark,
+            series: Some(s),
+            ..
+        } = item
+        {
+            bars.insert(*s, fill.hatch.expect("a hatched bar"));
+        }
+    }
+    let hatches: std::collections::BTreeSet<_> = bars.values().map(|h| format!("{h:?}")).collect();
+    assert_eq!(hatches.len(), bars.len(), "each series has a hatch of its own");
+    let mut ribbons = 0;
+    for item in &items {
+        if let Item::Area {
+            fill,
+            role: Role::Band,
+            series: Some(s),
+            ..
+        } = item
+        {
+            assert_eq!(fill.hatch, Some(bars[s]), "series {s}'s ribbon carries its bar's hatch");
+            ribbons += 1;
+        }
+    }
+    assert!(ribbons > 0);
+    // Without hatches a ribbon stays a plain tint of its series.
+    let plain = at_width_themed(v["spec"].clone(), &rows, &ChartTheme::default(), 800.0);
+    assert!(plain.panels.iter().flat_map(|p| &p.items).all(|item| !matches!(
+        item,
+        Item::Area { fill, role: Role::Band, .. } if fill.hatch.is_some()
+    )));
+}
+
 /// With the names in a legend instead of at the line ends, a multi-series line or area plot runs
 /// to the endpoint halo's 9px inset: the last x label leans in rather than narrowing the plot.
 #[test]

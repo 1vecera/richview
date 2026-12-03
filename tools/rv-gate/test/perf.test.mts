@@ -608,6 +608,15 @@ test("a chart's baseline key follows its own block, data and type definition, no
 	assert.equal(typeIdentity("", "bar"), "bar", "a registry without the type gives the name alone");
 });
 
+test("the last type identity ends at its brace and ignores text after the registry", () => {
+	const first = 'ChartType { name: "bar", fields: 1 },\n    ';
+	const last = 'ChartType { name: "bar3d", summary: "A } in the summary", fields: 2 }';
+	const registry = `pub const CHART_TYPES: &[ChartType] = &[\n    ${first}${last},\n];`;
+	assert.equal(typeIdentity(registry, "bar"), first);
+	assert.equal(typeIdentity(registry, "bar3d"), last);
+	assert.equal(typeIdentity(`${registry}\nconst unrelated: &str = "new text";`, "bar3d"), last);
+});
+
 test("the all-types fixture splits into one report per chart fence, with its type", () => {
 	const source = "---\ntitle: x\n---\n\n```chart\ntype: line\ntitle: A\n```\n\n```callout\ntype: note\n```\n\n```chart\ntype: pie\ntitle: B\n```\n";
 	const charts = chartBlocks(source);

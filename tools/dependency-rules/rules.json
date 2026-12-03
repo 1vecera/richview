@@ -2,8 +2,11 @@
   "schema": "interface-v1",
   "allowed": {
     "richview-chart": [],
+    "richview-chart-spec": ["richview-chart"],
+    "richview-charts": ["richview-chart-spec"],
     "richview-core": [
-      "richview-chart"
+      "richview-chart",
+      "richview-chart-spec"
     ],
     "richview-share": [
       "richview-chart",
@@ -20,6 +23,7 @@
     ],
     "richview-runtime": [
       "richview-chart",
+      "richview-chart-spec",
       "richview-core"
     ],
     "richview-site": [
@@ -50,6 +54,7 @@
     ],
     "richview-build": [
       "richview-chart",
+      "richview-chart-spec",
       "richview-core",
       "richview-share",
       "richview-app",
@@ -72,8 +77,15 @@
     ]
   },
   "pure": {
+    "richview-chart-spec": {
+      "normal": ["serde", "serde_json"],
+      "dev": [],
+      "build": []
+    },
     "richview-chart": {
       "normal": [
+        "base64",
+        "miniz_oxide",
         "serde",
         "serde_json",
         "serde_path_to_error"

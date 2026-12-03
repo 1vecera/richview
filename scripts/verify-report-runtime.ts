@@ -68,7 +68,12 @@ const check = async (label: string, fn: () => unknown) => {
 const near = (a: number, b: number, slack = 1.01) => Math.abs(a - b) <= slack;
 
 /** The payload core embedded for figure `index` (TYP-36). */
-const payloadOf = (page: import('playwright').Page, index: number) => page.evaluate(i => JSON.parse(document.querySelectorAll('figure[data-rv-chart]')[i].querySelector('script[data-rv-payload]')!.textContent!) as Payload, index);
+const payloadOf = (page: import('playwright').Page, index: number) => page.evaluate(i => {
+  const payload = JSON.parse(document.querySelectorAll('figure[data-rv-chart]')[i].querySelector('script[data-rv-payload]')!.textContent!) as Payload;
+  const data = window.__richview!.charts(true)[i].data;
+  if (!data) throw new Error('chart inspection omitted payload data');
+  return { ...payload, rows: data.rows };
+}, index);
 /** Visible readout text, or null. */
 const readoutOf = (figure: Locator) => figure.locator('.rv-chart__readout').evaluate(node => ((node as HTMLElement).hidden ? null : node.textContent));
 const modelOf = (page: import('playwright').Page, index: number) => page.evaluate(i => window.__richview!.charts()[i], index);
@@ -419,9 +424,9 @@ async function selectionContours(page: import('playwright').Page, name: string, 
         .map(p => ({ p, distance: Math.min(...segments.map(s => distance(p, s))) })).sort((a, b) => b.distance - a.distance);
       if (!candidates.length || candidates[0].distance < 6) throw Error('the hit bucket has an edge away from the true strokes');
       const [x, y] = candidates[0].p, [u, v] = segments[0], dx = v[0] - u[0], dy = v[1] - u[1], length = Math.hypot(dx, dy);
-      // Probe both sides of the actual wick. Keyboard focus sits beyond the hover band.
-      // Centre the sample on it so subpixel changes in chart width cannot miss the ring.
-      const reach = input === 'keyboard' ? 4.5 : 1;
+      // Probe both sides of the actual wick, where the outline's ink and paper lines lie: the pointer, a finger and the keyboard draw the same.
+      // Centre the sample on it so subpixel changes in chart width cannot miss the outline.
+      const reach = 1;
       const side = (n: number) => ({
         name: `feedback on side ${n} of the wick`,
         box: [(u[0] + v[0]) / 2 - dy / length * reach * n - 2, (u[1] + v[1]) / 2 + dx / length * reach * n - 2, 4, 4],
@@ -809,25 +814,26 @@ try {
         await check(`${at}: Escape clears the selection`, async () => assert.equal((await stateOf(page, i)).target, null));
         // Legend: an entry hides its series and restores it (FEA-CH-33, FEA-CH-63).
         const entries = figure.locator('button.rv-chart__legend-entry');
-        // Pointing at an entry, or focusing it from the keyboard, emphasises its series. The rest
-        // of the chart dims; a Sankey or an alluvial diagram outlines the series' ribbons and
-        // nodes instead and dims nothing (FEA-CH-33, FEA-CH-52).
+        // Pointing at an entry, or focusing it from the keyboard, emphasises its series: the rest
+        // of the chart dims and the series takes the dark outline; a Sankey or an alluvial diagram
+        // outlines the series' ribbons and nodes and dims nothing (FEA-CH-33, FEA-CH-52).
         if ((await entries.count()) > 1 && (await entries.first().getAttribute('aria-pressed')) === 'true') {
           const key = await entries.first().getAttribute('data-rv-series');
           const series = model.geometry.series.findIndex(s => s.key === key);
           const how = ['sankey', 'alluvial'].includes(model.geometry.kind) ? 'outline' : 'dim';
+          const expected = how === 'dim' ? { how, series, outlined: true } : { how, series };
           const emphasised = async () => {
             await page.evaluate(() => window.__richview!.settled());
             return (await modelOf(page, i)).emphasis;
           };
           await entries.first().hover();
-          await check(`${at}: pointing at a legend entry emphasises its series (${how})`, async () => assert.deepEqual(await emphasised(), { how, series }));
+          await check(`${at}: pointing at a legend entry emphasises its series (${how})`, async () => assert.deepEqual(await emphasised(), expected));
           await page.mouse.move(2, 2);
           await check(`${at}: leaving a legend entry ends the emphasis`, async () => assert.equal(await emphasised(), null));
           // A key press makes the next focus a keyboard focus.
           await page.keyboard.press('Shift');
           await entries.first().focus();
-          await check(`${at}: focusing a legend entry from the keyboard emphasises its series (${how})`, async () => assert.deepEqual(await emphasised(), { how, series }));
+          await check(`${at}: focusing a legend entry from the keyboard emphasises its series (${how})`, async () => assert.deepEqual(await emphasised(), expected));
           await entries.first().blur();
           await check(`${at}: leaving the focus of a legend entry ends the emphasis`, async () => assert.equal(await emphasised(), null));
         }
@@ -845,6 +851,19 @@ try {
         item[`actions${i}`] = labels;
         await check(`${at}: labelled actions`, () => assert.deepEqual(labels, ['Table', 'Download PNG', 'CSV', 'Expand']));
         const payload = await payloadOf(page, i);
+        if (i === 0) {
+          const inspection = await page.evaluate(() => {
+            const plain = window.__richview!.charts();
+            const explicit = window.__richview!.charts(false);
+            const detailed = window.__richview!.charts(true);
+            const withoutData = detailed.map(({ data: _data, ...model }) => model);
+            return { plain: JSON.stringify(plain), explicit: JSON.stringify(explicit), withoutData: JSON.stringify(withoutData) };
+          });
+          await check(`${at}: ordinary model inspection is unchanged`, () => {
+            assert.equal(inspection.plain, inspection.explicit);
+            assert.equal(inspection.plain, inspection.withoutData);
+          });
+        }
         // Table: every row the payload carries, at the author's precision (FEA-CH-45, TYP-36).
         await figure.locator('.rv-chart__action--table').click();
         const table = figure.locator('.rv-chart__table table');

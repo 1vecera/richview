@@ -8,20 +8,20 @@ Use a Venn diagram when the question is how many items two or three groups share
 
 ```chart
 type: venn
-title: Web and email readers overlap the most
-subtitle: Readers by channel, a row for each set and each overlap, illustrative counts
+title: Print and e-book borrowers are nearly separate crowds; audiobook listeners overlap both
+subtitle: Library members by what they borrowed in 2025, a row for each format and each overlap
 data:
   inline:
-    - {channel: Email, readers: 620}
-    - {channel: App, readers: 480}
-    - {channel: Web, readers: 540}
-    - {channel: "Email & App", readers: 180}
-    - {channel: "Email & Web", readers: 210}
-    - {channel: "App & Web", readers: 150}
-    - {channel: "Email & App & Web", readers: 70}
-encoding: {sets: channel, y: readers}
+    - { format: Print, members: 900 }
+    - { format: E-book, members: 500 }
+    - { format: Audio, members: 420 }
+    - { format: Print & E-book, members: 60 }
+    - { format: Print & Audio, members: 150 }
+    - { format: E-book & Audio, members: 140 }
+    - { format: Print & E-book & Audio, members: 20 }
+encoding: { sets: format, y: members }
 axes:
-  y: {label: Readers}
+  y: { label: Members }
 ```
 
 ## Source
@@ -29,20 +29,20 @@ axes:
 ````rmd
 ```chart
 type: venn
-title: Web and email readers overlap the most
-subtitle: Readers by channel, a row for each set and each overlap, illustrative counts
+title: Print and e-book borrowers are nearly separate crowds; audiobook listeners overlap both
+subtitle: Library members by what they borrowed in 2025, a row for each format and each overlap
 data:
   inline:
-    - {channel: Email, readers: 620}
-    - {channel: App, readers: 480}
-    - {channel: Web, readers: 540}
-    - {channel: "Email & App", readers: 180}
-    - {channel: "Email & Web", readers: 210}
-    - {channel: "App & Web", readers: 150}
-    - {channel: "Email & App & Web", readers: 70}
-encoding: {sets: channel, y: readers}
+    - { format: Print, members: 900 }
+    - { format: E-book, members: 500 }
+    - { format: Audio, members: 420 }
+    - { format: Print & E-book, members: 60 }
+    - { format: Print & Audio, members: 150 }
+    - { format: E-book & Audio, members: 140 }
+    - { format: Print & E-book & Audio, members: 20 }
+encoding: { sets: format, y: members }
 axes:
-  y: {label: Readers}
+  y: { label: Members }
 ```
 ````
 

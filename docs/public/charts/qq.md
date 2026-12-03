@@ -8,34 +8,37 @@ Use a quantile-quantile chart (Q-Q plot) to check how closely a sample follows a
 
 ```chart
 type: qq
-title: Most deliveries track a normal curve, but the slowest few fall well above it
-subtitle: Days to deliver against the normal quantile; the dashed line passes through the quartiles
+title: Apple weights follow a normal curve, apart from three giants
+subtitle: Weight of 24 apples against the normal quantile; the dashed line passes through the quartiles
 data:
   inline:
-    - {days: 2.1}
-    - {days: 2.6}
-    - {days: 2.9}
-    - {days: 3.1}
-    - {days: 3.3}
-    - {days: 3.4}
-    - {days: 3.6}
-    - {days: 3.7}
-    - {days: 3.9}
-    - {days: 4.0}
-    - {days: 4.2}
-    - {days: 4.3}
-    - {days: 4.5}
-    - {days: 4.6}
-    - {days: 4.9}
-    - {days: 5.1}
-    - {days: 5.4}
-    - {days: 5.8}
-    - {days: 6.3}
-    - {days: 7.2}
-    - {days: 8.9}
-encoding: {y: days}
+    - { grams: 157 }
+    - { grams: 166 }
+    - { grams: 171 }
+    - { grams: 172 }
+    - { grams: 175 }
+    - { grams: 178 }
+    - { grams: 180 }
+    - { grams: 181 }
+    - { grams: 181 }
+    - { grams: 183 }
+    - { grams: 186 }
+    - { grams: 188 }
+    - { grams: 190 }
+    - { grams: 191 }
+    - { grams: 191 }
+    - { grams: 192 }
+    - { grams: 193 }
+    - { grams: 196 }
+    - { grams: 199 }
+    - { grams: 203 }
+    - { grams: 205 }
+    - { grams: 236 }
+    - { grams: 251 }
+    - { grams: 268 }
+encoding: { y: grams }
 axes:
-  y: {label: Days to deliver}
+  y: { label: Weight (g) }
 ```
 
 ## Source
@@ -43,34 +46,37 @@ axes:
 ````rmd
 ```chart
 type: qq
-title: Most deliveries track a normal curve, but the slowest few fall well above it
-subtitle: Days to deliver against the normal quantile; the dashed line passes through the quartiles
+title: Apple weights follow a normal curve, apart from three giants
+subtitle: Weight of 24 apples against the normal quantile; the dashed line passes through the quartiles
 data:
   inline:
-    - {days: 2.1}
-    - {days: 2.6}
-    - {days: 2.9}
-    - {days: 3.1}
-    - {days: 3.3}
-    - {days: 3.4}
-    - {days: 3.6}
-    - {days: 3.7}
-    - {days: 3.9}
-    - {days: 4.0}
-    - {days: 4.2}
-    - {days: 4.3}
-    - {days: 4.5}
-    - {days: 4.6}
-    - {days: 4.9}
-    - {days: 5.1}
-    - {days: 5.4}
-    - {days: 5.8}
-    - {days: 6.3}
-    - {days: 7.2}
-    - {days: 8.9}
-encoding: {y: days}
+    - { grams: 157 }
+    - { grams: 166 }
+    - { grams: 171 }
+    - { grams: 172 }
+    - { grams: 175 }
+    - { grams: 178 }
+    - { grams: 180 }
+    - { grams: 181 }
+    - { grams: 181 }
+    - { grams: 183 }
+    - { grams: 186 }
+    - { grams: 188 }
+    - { grams: 190 }
+    - { grams: 191 }
+    - { grams: 191 }
+    - { grams: 192 }
+    - { grams: 193 }
+    - { grams: 196 }
+    - { grams: 199 }
+    - { grams: 203 }
+    - { grams: 205 }
+    - { grams: 236 }
+    - { grams: 251 }
+    - { grams: 268 }
+encoding: { y: grams }
 axes:
-  y: {label: Days to deliver}
+  y: { label: Weight (g) }
 ```
 ````
 
@@ -85,7 +91,7 @@ axes:
 
 ## Interactions
 
-- Hover or focus a point to read its value, quantile and rank. The point grows and takes a ring in its own colour, as a scatter point does.
+- Hover or focus a point to read its value, quantile and rank. The point grows and takes the dark outline, as a scatter point does.
 - Click a legend entry to toggle a group when the chart has several.
 - Zoom and pan on the x axis with brush, wheel, pinch, keys or double-click; Escape or reset returns to the full range.
 - Open the Table view, Download PNG or CSV, or Expand the chart.

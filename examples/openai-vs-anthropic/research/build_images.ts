@@ -42,13 +42,13 @@ for (const item of specifications) {
   execFileSync(join(root, 'target/release/richview'), ['generate', join(folder, 'report.rmd'), '--style', 'scientific', '--public-dir', join(root, 'dist/web')], { cwd: root, stdio: 'pipe' });
   routes[`/${item.id}/`] = join(folder, 'Rendered');
 }
-const fontSource = readFileSync(join(root, 'crates/richview-core/assets/fonts-scientific.css'), 'utf8');
+const fontSource = readFileSync(join(root, 'crates/richview-chart-spec/assets/fonts-scientific.css'), 'utf8');
 const fonts = [...fontSource.matchAll(/@font-face\s*\{[^}]+\}/g)].map(match => match[0]).filter(face => {
   const field = (name: string) => face.match(new RegExp(`${name}\\s*:\\s*([^;]+)`))?.[1].trim().replaceAll(/['"]/g, '');
   return field('font-style') === 'normal' && (field('font-family') === 'RichView Serif' && ['400', '600'].includes(field('font-weight') ?? '') || field('font-family') === 'RichView Code' && field('font-weight') === '400');
 }).join('\n');
 if ((fonts.match(/@font-face/g) || []).length !== 3) throw new Error('Expected the three pinned scientific text faces');
-const notices = [readFileSync(join(root, 'LICENSE'), 'utf8'), ...['source-serif-4', 'source-code-pro'].map(name => readFileSync(join(root, `crates/richview-core/assets/font-licenses/${name}.txt`), 'utf8'))].join('\n\n');
+const notices = [readFileSync(join(root, 'LICENSE'), 'utf8'), ...['source-serif-4', 'source-code-pro'].map(name => readFileSync(join(root, `crates/richview-chart-spec/assets/font-licenses/${name}.txt`), 'utf8'))].join('\n\n');
 const xml = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 const server = await serveStatic(routes);
 const browser = await chromium.launch({ headless: true, executablePath: chromiumPath(), args: ['--no-sandbox'] });

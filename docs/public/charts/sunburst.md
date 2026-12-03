@@ -8,21 +8,26 @@ Use a sunburst chart to show the parts of a whole and the parts inside them as r
 
 ```chart
 type: sunburst
-title: Engineering is the largest group, then sales
-subtitle: Thousands of dollars; angle is budget, colour is the top-level group
+title: Screens take more of the day than sport and friends together
+subtitle: Hours of an average weekday; angle is time, colour is the part of the day
 data:
   inline:
-    - {part: Engineering}
-    - {part: Platform, group: Engineering}
-    - {part: Core, group: Platform, budget: 260}
-    - {part: Product, group: Engineering, budget: 310}
-    - {part: Sales}
-    - {part: EMEA, group: Sales, budget: 240}
-    - {part: Americas, group: Sales, budget: 260}
-    - {part: Operations, budget: 180}
-encoding: {label: part, parent: group, y: budget}
+    - { part: Sleep, hours: 8.2 }
+    - { part: Work }
+    - { part: Focused work, of: Work, hours: 3.9 }
+    - { part: Meetings, of: Work, hours: 2.6 }
+    - { part: Email, of: Work, hours: 1.3 }
+    - { part: Home }
+    - { part: Cooking and eating, of: Home, hours: 1.9 }
+    - { part: Chores, of: Home, hours: 1.2 }
+    - { part: Care, of: Home, hours: 0.9 }
+    - { part: Free time }
+    - { part: Screens, of: Free time, hours: 2.4 }
+    - { part: Friends, of: Free time, hours: 1.0 }
+    - { part: Sport, of: Free time, hours: 0.6 }
+encoding: { label: part, parent: of, y: hours }
 axes:
-  y: {unit: k}
+  y: { unit: h }
 ```
 
 ## Source
@@ -30,21 +35,26 @@ axes:
 ````rmd
 ```chart
 type: sunburst
-title: Engineering is the largest group, then sales
-subtitle: Thousands of dollars; angle is budget, colour is the top-level group
+title: Screens take more of the day than sport and friends together
+subtitle: Hours of an average weekday; angle is time, colour is the part of the day
 data:
   inline:
-    - {part: Engineering}
-    - {part: Platform, group: Engineering}
-    - {part: Core, group: Platform, budget: 260}
-    - {part: Product, group: Engineering, budget: 310}
-    - {part: Sales}
-    - {part: EMEA, group: Sales, budget: 240}
-    - {part: Americas, group: Sales, budget: 260}
-    - {part: Operations, budget: 180}
-encoding: {label: part, parent: group, y: budget}
+    - { part: Sleep, hours: 8.2 }
+    - { part: Work }
+    - { part: Focused work, of: Work, hours: 3.9 }
+    - { part: Meetings, of: Work, hours: 2.6 }
+    - { part: Email, of: Work, hours: 1.3 }
+    - { part: Home }
+    - { part: Cooking and eating, of: Home, hours: 1.9 }
+    - { part: Chores, of: Home, hours: 1.2 }
+    - { part: Care, of: Home, hours: 0.9 }
+    - { part: Free time }
+    - { part: Screens, of: Free time, hours: 2.4 }
+    - { part: Friends, of: Free time, hours: 1.0 }
+    - { part: Sport, of: Free time, hours: 0.6 }
+encoding: { label: part, parent: of, y: hours }
 axes:
-  y: {unit: k}
+  y: { unit: h }
 ```
 ````
 

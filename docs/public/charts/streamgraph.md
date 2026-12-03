@@ -8,49 +8,49 @@ Use a streamgraph to show how several groups share a total over time or along a 
 
 ```chart
 type: streamgraph
-title: Pop swells in summer while rock fades
-subtitle: Hours listened per month and genre
+title: Ski gear gives way to hiking and swimwear, then returns in autumn
+subtitle: Outdoor shop sales per month in thousands of euros, 2025
 data:
   inline:
-    - {month: 2025-01, genre: Rock, hours: 40}
-    - {month: 2025-02, genre: Rock, hours: 49}
-    - {month: 2025-03, genre: Rock, hours: 55}
-    - {month: 2025-04, genre: Rock, hours: 58}
-    - {month: 2025-05, genre: Rock, hours: 56}
-    - {month: 2025-06, genre: Rock, hours: 51}
-    - {month: 2025-07, genre: Rock, hours: 43}
-    - {month: 2025-08, genre: Rock, hours: 34}
-    - {month: 2025-09, genre: Rock, hours: 26}
-    - {month: 2025-10, genre: Rock, hours: 22}
-    - {month: 2025-11, genre: Rock, hours: 23}
-    - {month: 2025-12, genre: Rock, hours: 27}
-    - {month: 2025-01, genre: Jazz, hours: 36}
-    - {month: 2025-02, genre: Jazz, hours: 31}
-    - {month: 2025-03, genre: Jazz, hours: 25}
-    - {month: 2025-04, genre: Jazz, hours: 20}
-    - {month: 2025-05, genre: Jazz, hours: 16}
-    - {month: 2025-06, genre: Jazz, hours: 14}
-    - {month: 2025-07, genre: Jazz, hours: 15}
-    - {month: 2025-08, genre: Jazz, hours: 19}
-    - {month: 2025-09, genre: Jazz, hours: 25}
-    - {month: 2025-10, genre: Jazz, hours: 31}
-    - {month: 2025-11, genre: Jazz, hours: 36}
-    - {month: 2025-12, genre: Jazz, hours: 38}
-    - {month: 2025-01, genre: Pop, hours: 16}
-    - {month: 2025-02, genre: Pop, hours: 12}
-    - {month: 2025-03, genre: Pop, hours: 13}
-    - {month: 2025-04, genre: Pop, hours: 19}
-    - {month: 2025-05, genre: Pop, hours: 28}
-    - {month: 2025-06, genre: Pop, hours: 38}
-    - {month: 2025-07, genre: Pop, hours: 47}
-    - {month: 2025-08, genre: Pop, hours: 51}
-    - {month: 2025-09, genre: Pop, hours: 51}
-    - {month: 2025-10, genre: Pop, hours: 47}
-    - {month: 2025-11, genre: Pop, hours: 38}
-    - {month: 2025-12, genre: Pop, hours: 29}
-encoding: {x: month, y: hours, color: genre}
+    - { month: 2025-01, range: Ski, sales: 92 }
+    - { month: 2025-02, range: Ski, sales: 84 }
+    - { month: 2025-03, range: Ski, sales: 51 }
+    - { month: 2025-04, range: Ski, sales: 18 }
+    - { month: 2025-05, range: Ski, sales: 6 }
+    - { month: 2025-06, range: Ski, sales: 3 }
+    - { month: 2025-07, range: Ski, sales: 2 }
+    - { month: 2025-08, range: Ski, sales: 4 }
+    - { month: 2025-09, range: Ski, sales: 14 }
+    - { month: 2025-10, range: Ski, sales: 39 }
+    - { month: 2025-11, range: Ski, sales: 77 }
+    - { month: 2025-12, range: Ski, sales: 108 }
+    - { month: 2025-01, range: Hiking, sales: 14 }
+    - { month: 2025-02, range: Hiking, sales: 17 }
+    - { month: 2025-03, range: Hiking, sales: 31 }
+    - { month: 2025-04, range: Hiking, sales: 52 }
+    - { month: 2025-05, range: Hiking, sales: 71 }
+    - { month: 2025-06, range: Hiking, sales: 78 }
+    - { month: 2025-07, range: Hiking, sales: 74 }
+    - { month: 2025-08, range: Hiking, sales: 69 }
+    - { month: 2025-09, range: Hiking, sales: 63 }
+    - { month: 2025-10, range: Hiking, sales: 44 }
+    - { month: 2025-11, range: Hiking, sales: 22 }
+    - { month: 2025-12, range: Hiking, sales: 19 }
+    - { month: 2025-01, range: Swimwear, sales: 4 }
+    - { month: 2025-02, range: Swimwear, sales: 6 }
+    - { month: 2025-03, range: Swimwear, sales: 11 }
+    - { month: 2025-04, range: Swimwear, sales: 24 }
+    - { month: 2025-05, range: Swimwear, sales: 46 }
+    - { month: 2025-06, range: Swimwear, sales: 73 }
+    - { month: 2025-07, range: Swimwear, sales: 88 }
+    - { month: 2025-08, range: Swimwear, sales: 67 }
+    - { month: 2025-09, range: Swimwear, sales: 25 }
+    - { month: 2025-10, range: Swimwear, sales: 9 }
+    - { month: 2025-11, range: Swimwear, sales: 5 }
+    - { month: 2025-12, range: Swimwear, sales: 7 }
+encoding: { x: month, y: sales, color: range }
 axes:
-  y: {label: Hours listened}
+  y: { label: Sales (k EUR) }
 ```
 
 ## Source
@@ -58,49 +58,49 @@ axes:
 ````rmd
 ```chart
 type: streamgraph
-title: Pop swells in summer while rock fades
-subtitle: Hours listened per month and genre
+title: Ski gear gives way to hiking and swimwear, then returns in autumn
+subtitle: Outdoor shop sales per month in thousands of euros, 2025
 data:
   inline:
-    - {month: 2025-01, genre: Rock, hours: 40}
-    - {month: 2025-02, genre: Rock, hours: 49}
-    - {month: 2025-03, genre: Rock, hours: 55}
-    - {month: 2025-04, genre: Rock, hours: 58}
-    - {month: 2025-05, genre: Rock, hours: 56}
-    - {month: 2025-06, genre: Rock, hours: 51}
-    - {month: 2025-07, genre: Rock, hours: 43}
-    - {month: 2025-08, genre: Rock, hours: 34}
-    - {month: 2025-09, genre: Rock, hours: 26}
-    - {month: 2025-10, genre: Rock, hours: 22}
-    - {month: 2025-11, genre: Rock, hours: 23}
-    - {month: 2025-12, genre: Rock, hours: 27}
-    - {month: 2025-01, genre: Jazz, hours: 36}
-    - {month: 2025-02, genre: Jazz, hours: 31}
-    - {month: 2025-03, genre: Jazz, hours: 25}
-    - {month: 2025-04, genre: Jazz, hours: 20}
-    - {month: 2025-05, genre: Jazz, hours: 16}
-    - {month: 2025-06, genre: Jazz, hours: 14}
-    - {month: 2025-07, genre: Jazz, hours: 15}
-    - {month: 2025-08, genre: Jazz, hours: 19}
-    - {month: 2025-09, genre: Jazz, hours: 25}
-    - {month: 2025-10, genre: Jazz, hours: 31}
-    - {month: 2025-11, genre: Jazz, hours: 36}
-    - {month: 2025-12, genre: Jazz, hours: 38}
-    - {month: 2025-01, genre: Pop, hours: 16}
-    - {month: 2025-02, genre: Pop, hours: 12}
-    - {month: 2025-03, genre: Pop, hours: 13}
-    - {month: 2025-04, genre: Pop, hours: 19}
-    - {month: 2025-05, genre: Pop, hours: 28}
-    - {month: 2025-06, genre: Pop, hours: 38}
-    - {month: 2025-07, genre: Pop, hours: 47}
-    - {month: 2025-08, genre: Pop, hours: 51}
-    - {month: 2025-09, genre: Pop, hours: 51}
-    - {month: 2025-10, genre: Pop, hours: 47}
-    - {month: 2025-11, genre: Pop, hours: 38}
-    - {month: 2025-12, genre: Pop, hours: 29}
-encoding: {x: month, y: hours, color: genre}
+    - { month: 2025-01, range: Ski, sales: 92 }
+    - { month: 2025-02, range: Ski, sales: 84 }
+    - { month: 2025-03, range: Ski, sales: 51 }
+    - { month: 2025-04, range: Ski, sales: 18 }
+    - { month: 2025-05, range: Ski, sales: 6 }
+    - { month: 2025-06, range: Ski, sales: 3 }
+    - { month: 2025-07, range: Ski, sales: 2 }
+    - { month: 2025-08, range: Ski, sales: 4 }
+    - { month: 2025-09, range: Ski, sales: 14 }
+    - { month: 2025-10, range: Ski, sales: 39 }
+    - { month: 2025-11, range: Ski, sales: 77 }
+    - { month: 2025-12, range: Ski, sales: 108 }
+    - { month: 2025-01, range: Hiking, sales: 14 }
+    - { month: 2025-02, range: Hiking, sales: 17 }
+    - { month: 2025-03, range: Hiking, sales: 31 }
+    - { month: 2025-04, range: Hiking, sales: 52 }
+    - { month: 2025-05, range: Hiking, sales: 71 }
+    - { month: 2025-06, range: Hiking, sales: 78 }
+    - { month: 2025-07, range: Hiking, sales: 74 }
+    - { month: 2025-08, range: Hiking, sales: 69 }
+    - { month: 2025-09, range: Hiking, sales: 63 }
+    - { month: 2025-10, range: Hiking, sales: 44 }
+    - { month: 2025-11, range: Hiking, sales: 22 }
+    - { month: 2025-12, range: Hiking, sales: 19 }
+    - { month: 2025-01, range: Swimwear, sales: 4 }
+    - { month: 2025-02, range: Swimwear, sales: 6 }
+    - { month: 2025-03, range: Swimwear, sales: 11 }
+    - { month: 2025-04, range: Swimwear, sales: 24 }
+    - { month: 2025-05, range: Swimwear, sales: 46 }
+    - { month: 2025-06, range: Swimwear, sales: 73 }
+    - { month: 2025-07, range: Swimwear, sales: 88 }
+    - { month: 2025-08, range: Swimwear, sales: 67 }
+    - { month: 2025-09, range: Swimwear, sales: 25 }
+    - { month: 2025-10, range: Swimwear, sales: 9 }
+    - { month: 2025-11, range: Swimwear, sales: 5 }
+    - { month: 2025-12, range: Swimwear, sales: 7 }
+encoding: { x: month, y: sales, color: range }
 axes:
-  y: {label: Hours listened}
+  y: { label: Sales (k EUR) }
 ```
 ````
 
@@ -115,7 +115,7 @@ axes:
 
 ## Interactions
 
-- Hover or focus the chart to read every group's value and the total at the nearest x. The stream under the pointer keeps its colour and the others fade, and a dot with a ring marks that stream's upper edge, as it does on a stacked area.
+- Hover or focus the chart to read every group's value and the total at the nearest x. The stream under the pointer keeps its colour and the others fade, and a dot with the dark outline marks that stream's upper edge, as it does on a stacked area.
 - Click a legend entry to remove a stream from the stack and back.
 - Zoom and pan on the x axis with brush, wheel, pinch, keys or double-click; Escape or reset returns to the full range.
 - Open the Table view, Download PNG or CSV, or Expand the chart.

@@ -352,10 +352,10 @@ pub struct ServerArgs {
     /// Maximum live reports per hosted organization.
     #[arg(long, env = "RICHVIEW_ORG_REPORT_LIMIT", default_value_t = 50)]
     pub org_report_limit: u64,
-    /// Local delivery outbox for hosted verification mail.
+    /// Local delivery outbox for invitations or hosted verification mail.
     #[arg(long, env = "RICHVIEW_MAIL_OUTBOX")]
     pub mail_outbox: Option<PathBuf>,
-    /// TLS SMTP relay for hosted verification mail.
+    /// TLS SMTP relay for invitations or hosted verification mail.
     #[arg(long, env = "RICHVIEW_SMTP_HOST")]
     pub smtp_host: Option<String>,
     /// SMTP submission port.
@@ -367,10 +367,10 @@ pub struct ServerArgs {
     /// SMTP login; the password comes only from RICHVIEW_SMTP_PASSWORD.
     #[arg(long, env = "RICHVIEW_SMTP_USER", hide_env_values = true)]
     pub smtp_user: Option<String>,
-    /// Sender mailbox for hosted mail.
+    /// Sender mailbox for outgoing mail.
     #[arg(long, env = "RICHVIEW_MAIL_FROM")]
     pub mail_from: Option<String>,
-    /// Maximum hosted messages accepted per UTC day.
+    /// Maximum messages accepted per UTC day.
     #[arg(long, env = "RICHVIEW_MAIL_DAILY_LIMIT", default_value_t = 1000)]
     pub mail_daily_limit: u64,
     /// Maximum hosted accounts; raising it requires restarting the server.
@@ -389,6 +389,13 @@ pub struct ServerArgs {
     /// from RICHVIEW_ADMIN_PASSWORD.
     #[arg(long, env = "RICHVIEW_ADMIN_EMAIL")]
     pub admin_email: Option<String>,
+    /// OpenID Connect issuer of this organization's identity provider.
+    #[arg(long, env = "RICHVIEW_OIDC_ISSUER")]
+    pub oidc_issuer: Option<String>,
+    #[arg(long, env = "RICHVIEW_OIDC_CLIENT_ID")]
+    pub oidc_client_id: Option<String>,
+    #[arg(long, env = "RICHVIEW_OIDC_CLIENT_SECRET", hide_env_values = true)]
+    pub oidc_client_secret: Option<String>,
     /// Lets people sign in with GitHub; the client secret comes only from
     /// RICHVIEW_GITHUB_CLIENT_SECRET. Hosted mode only.
     #[arg(long, env = "RICHVIEW_GITHUB_CLIENT_ID")]
@@ -430,6 +437,32 @@ fn social_from(args: &ServerArgs) -> Result<Option<crate::social::Social>, Strin
         test_base: args.identity_provider_test_base.clone(),
     }
     .build(args.public_url.as_deref())
+}
+
+/// One mail transport, complete, with a daily budget: the outbox folder or the SMTP relay.
+fn mail_transport(args: &ServerArgs) -> Result<(), String> {
+    let outbox = args
+        .mail_outbox
+        .as_ref()
+        .is_some_and(|path| !path.as_os_str().is_empty());
+    let smtp = args.smtp_host.as_ref().is_some_and(|host| !host.is_empty());
+    if outbox == smtp || args.mail_daily_limit == 0 {
+        return Err("Choose one mail transport and a positive daily limit".into());
+    }
+    if smtp
+        && (args.smtp_port == 0
+            || args.smtp_user.as_ref().is_none_or(|s| s.is_empty())
+            || args.mail_from.as_ref().is_none_or(|s| s.is_empty())
+            || std::env::var("RICHVIEW_SMTP_PASSWORD")
+                .ok()
+                .is_none_or(|s| s.is_empty()))
+    {
+        return Err("SMTP requires a port, user, sender and RICHVIEW_SMTP_PASSWORD".into());
+    }
+    if smtp {
+        crate::mail::SmtpTls::for_port(args.smtp_port, args.smtp_tls)?;
+    }
+    Ok(())
 }
 
 async fn server_command(args: ServerArgs) -> Result<(), String> {
@@ -481,12 +514,36 @@ async fn server_command(args: ServerArgs) -> Result<(), String> {
     // Decided before anything is opened: a half-set client, or a stand-in on a real server, stops
     // the start with nothing created.
     let social = social_from(&args)?;
+    // Read while the options are whole; each mode reports it at its own place below.
+    let mail = mail_transport(&args);
     if social.is_some() && !args.hosted {
         return Err(
             "Sign-in with GitHub, Microsoft or Google needs --hosted: people sign up and connect providers on the hosted server."
                 .into(),
         );
     }
+    let oidc = match (
+        args.oidc_issuer,
+        args.oidc_client_id,
+        args.oidc_client_secret,
+    ) {
+        (None, None, None) => None,
+        (Some(issuer), Some(id), Some(secret)) if !args.hosted => {
+            Some(Arc::new(crate::server::oidc::Provider::new(
+                issuer,
+                id,
+                secret,
+                args.public_url
+                    .as_deref()
+                    .ok_or("OIDC requires --public-url and --report-origin")?,
+            )?))
+        }
+        _ => {
+            return Err(
+                "Self-hosted OIDC requires issuer, client ID and client secret together".into(),
+            );
+        }
+    };
     let visibility = crate::access::Visibility::parse(&args.default_visibility)
         .ok_or("--default-visibility must be private, org or public".to_owned())?;
     let report_port = args.report_port.unwrap_or(if args.port == 0 {
@@ -530,29 +587,7 @@ async fn server_command(args: ServerArgs) -> Result<(), String> {
                 "Hosted mode requires finite nonzero server and organization limits".into(),
             );
         }
-        let outbox = args
-            .mail_outbox
-            .as_ref()
-            .is_some_and(|path| !path.as_os_str().is_empty());
-        let smtp = args.smtp_host.as_ref().is_some_and(|host| !host.is_empty());
-        if outbox == smtp || args.mail_daily_limit == 0 {
-            return Err(
-                "Hosted mode requires one mail transport and a positive daily limit".into(),
-            );
-        }
-        if smtp
-            && (args.smtp_port == 0
-                || args.smtp_user.as_ref().is_none_or(|s| s.is_empty())
-                || args.mail_from.as_ref().is_none_or(|s| s.is_empty())
-                || std::env::var("RICHVIEW_SMTP_PASSWORD")
-                    .ok()
-                    .is_none_or(|s| s.is_empty()))
-        {
-            return Err("SMTP requires a port, user, sender and RICHVIEW_SMTP_PASSWORD".into());
-        }
-        if smtp {
-            crate::mail::SmtpTls::for_port(args.smtp_port, args.smtp_tls)?;
-        }
+        mail.clone()?;
         if args.signup_account_limit == 0 || args.signup_account_limit > 1024 {
             return Err("Hosted account limit must be between 1 and 1024".into());
         }
@@ -588,19 +623,27 @@ async fn server_command(args: ServerArgs) -> Result<(), String> {
         // first person to open the editor from waiting for it.
         let _ = crate::runtime::preview_script_hash();
     }
+    // The hosted service has reported its mail above, before its operator and runtime checks.
+    let mail_configured = args.mail_outbox.is_some() || args.smtp_host.is_some();
+    if mail_configured && !args.hosted {
+        mail?;
+    }
     let storage = FsStorage::new(args.data_dir)?
         .with_quota(args.quota_bytes)
         .with_hosted(args.hosted)
         .with_hosted_limits(args.org_quota_bytes, args.org_report_limit);
     let token: Option<Arc<str>> = args.token.filter(|s| !s.is_empty()).map(Arc::from);
-    let access = if args.hosted {
+    let mut access = if args.hosted {
         crate::access::Access::open_hosted(storage.dir())?
     } else {
-        crate::access::Access::open(storage.dir(), visibility, token.clone())?
+        crate::access::Access::open_server(storage.dir(), visibility, token.clone())?
     };
+    access.oidc = oidc;
     if args.hosted {
         access.set_signup_account_limit(args.signup_account_limit)?;
         access.set_org_creation_limit(args.org_creation_limit)?;
+    }
+    if mail_configured {
         let manual_outbox = args
             .mail_outbox
             .as_ref()
@@ -668,12 +711,6 @@ async fn server_command(args: ServerArgs) -> Result<(), String> {
     if token.is_none() && !args.hosted {
         eprintln!(
             "richview: no token configured; publishing is off until you set RICHVIEW_TOKEN or sign in as a person who may publish."
-        );
-    }
-    if !args.hosted && !access.has_users() && visibility != crate::access::Visibility::Public {
-        eprintln!(
-            "richview: nobody can sign in yet and reports are {} by default; set RICHVIEW_ADMIN_EMAIL and RICHVIEW_ADMIN_PASSWORD, or pass --default-visibility public.",
-            args.default_visibility
         );
     }
     let state = AppState {
@@ -1276,6 +1313,9 @@ async fn execute(command: Command) -> Result<(), Failure> {
                 }
                 (true, Revoked::Unknown) => format!(
                     "Signed out of {server} on this computer. The server no longer knew its token."
+                ),
+                (true, Revoked::ServiceToken) => format!(
+                    "Signed out of {server} on this computer. The server's service token stays active until its administrator changes it in server settings."
                 ),
                 (true, Revoked::NotOffered) => format!(
                     "Signed out of {server} on this computer. This server does not revoke tokens from the command line, so the token still works until it is revoked on the server, or, if it is the server's own token, changed in its settings."

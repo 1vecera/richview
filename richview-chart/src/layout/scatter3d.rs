@@ -10,7 +10,7 @@ use super::kit;
 use super::project3d::{self, Axis3, View};
 use super::sample::{disclose_excluded, read_number};
 use super::types::Facets;
-use super::{BUBBLE_MAX, Ctx, MIN_PLOT, POINT_RADIUS, Painted, Style};
+use super::{BUBBLE_MAX, Ctx, POINT_RADIUS, Painted, Style};
 use crate::axis::Zero;
 use crate::derived::DataRange;
 use crate::diag::Level;
@@ -134,7 +134,7 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
 
     let locale = ctx.locale;
     let width = ctx.opts.width;
-    let height = (width / block.style.ratio.unwrap_or(RATIO)).max(MIN_PLOT);
+    let height = project3d::frame_height(width, block.style.ratio, RATIO);
     let figure = Rect::new(0.0, 0.0, width, height);
     let inner = Rect::new(4.0, 4.0, (width - 8.0).max(1.0), (height - 8.0).max(1.0));
     let edge = project3d::edge_estimate(inner);

@@ -1,0 +1,1 @@
+{"columns":["number","label","mixed"],"compact":{"bytes":104,"data":"eAEljLENgDAMBN8hEQ3LsAGInoKCPh0FBbMxCCMBf4rlt99ny9u+jFlSZ0WEKxnv1wJsMExKyb1Y9byOyvDcnOPo3ihjAOscPcDiuYp+rlENqg==","version":1},"expectedRows":[[1,"alpha",7],[-2,"β","NA"],[3.5,"alpha",false],[null,null,null]]}

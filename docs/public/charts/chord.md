@@ -8,26 +8,27 @@ Use a chord diagram to show how much flows between every pair among a small set 
 
 ```chart
 type: chord
-title: Europe, Asia and the Americas dominate trade between five regions
-subtitle: Exports in bn USD from one region to another, synthetic
+title: Most ferry passengers travel between the three largest islands
+subtitle: Passengers per week in thousands, from one island to another
 data:
   inline:
-    - {from: Europe, to: Asia, bn: 40}
-    - {from: Europe, to: Americas, bn: 55}
-    - {from: Europe, to: Africa, bn: 20}
-    - {from: Asia, to: Europe, bn: 35}
-    - {from: Asia, to: Americas, bn: 60}
-    - {from: Asia, to: Oceania, bn: 25}
-    - {from: Americas, to: Europe, bn: 45}
-    - {from: Americas, to: Asia, bn: 30}
-    - {from: Americas, to: Africa, bn: 10}
-    - {from: Africa, to: Europe, bn: 15}
-    - {from: Africa, to: Asia, bn: 12}
-    - {from: Oceania, to: Asia, bn: 18}
-    - {from: Oceania, to: Americas, bn: 8}
-encoding: {source: from, target: to, y: bn}
+    - { from: Main Island, to: Sandray, k: 42 }
+    - { from: Main Island, to: Kelda, k: 35 }
+    - { from: Main Island, to: Orsay, k: 12 }
+    - { from: Main Island, to: Fenn, k: 6 }
+    - { from: Sandray, to: Main Island, k: 44 }
+    - { from: Sandray, to: Kelda, k: 21 }
+    - { from: Sandray, to: Orsay, k: 5 }
+    - { from: Kelda, to: Main Island, k: 33 }
+    - { from: Kelda, to: Sandray, k: 19 }
+    - { from: Kelda, to: Fenn, k: 4 }
+    - { from: Orsay, to: Main Island, k: 13 }
+    - { from: Orsay, to: Sandray, k: 4 }
+    - { from: Fenn, to: Main Island, k: 7 }
+    - { from: Fenn, to: Kelda, k: 3 }
+encoding: { source: from, target: to, y: k }
 axes:
-  y: {label: bn USD}
+  y: { label: Thousand passengers }
 ```
 
 ## Source
@@ -35,26 +36,27 @@ axes:
 ````rmd
 ```chart
 type: chord
-title: Europe, Asia and the Americas dominate trade between five regions
-subtitle: Exports in bn USD from one region to another, synthetic
+title: Most ferry passengers travel between the three largest islands
+subtitle: Passengers per week in thousands, from one island to another
 data:
   inline:
-    - {from: Europe, to: Asia, bn: 40}
-    - {from: Europe, to: Americas, bn: 55}
-    - {from: Europe, to: Africa, bn: 20}
-    - {from: Asia, to: Europe, bn: 35}
-    - {from: Asia, to: Americas, bn: 60}
-    - {from: Asia, to: Oceania, bn: 25}
-    - {from: Americas, to: Europe, bn: 45}
-    - {from: Americas, to: Asia, bn: 30}
-    - {from: Americas, to: Africa, bn: 10}
-    - {from: Africa, to: Europe, bn: 15}
-    - {from: Africa, to: Asia, bn: 12}
-    - {from: Oceania, to: Asia, bn: 18}
-    - {from: Oceania, to: Americas, bn: 8}
-encoding: {source: from, target: to, y: bn}
+    - { from: Main Island, to: Sandray, k: 42 }
+    - { from: Main Island, to: Kelda, k: 35 }
+    - { from: Main Island, to: Orsay, k: 12 }
+    - { from: Main Island, to: Fenn, k: 6 }
+    - { from: Sandray, to: Main Island, k: 44 }
+    - { from: Sandray, to: Kelda, k: 21 }
+    - { from: Sandray, to: Orsay, k: 5 }
+    - { from: Kelda, to: Main Island, k: 33 }
+    - { from: Kelda, to: Sandray, k: 19 }
+    - { from: Kelda, to: Fenn, k: 4 }
+    - { from: Orsay, to: Main Island, k: 13 }
+    - { from: Orsay, to: Sandray, k: 4 }
+    - { from: Fenn, to: Main Island, k: 7 }
+    - { from: Fenn, to: Kelda, k: 3 }
+encoding: { source: from, target: to, y: k }
 axes:
-  y: {label: bn USD}
+  y: { label: Thousand passengers }
 ```
 ````
 
@@ -70,7 +72,7 @@ axes:
 
 ## Interactions
 
-- Hover or focus an arc to read what the node sends, what it receives and its share of the circle.
-- Hover or focus a ribbon to read its value and its share of all flows.
+- Hover or focus an arc to read what the node sends, what it receives and its share of the circle. A dark outline marks the arc.
+- Hover or focus a ribbon to read its value and its share of all flows. A dark outline marks the ribbon.
 - Click a legend entry to remove a node and its ribbons, and back.
 - Open the Table view, Download PNG or CSV, or Expand the chart.

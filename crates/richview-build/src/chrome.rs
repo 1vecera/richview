@@ -192,6 +192,39 @@ pub(crate) fn agent_prompt(install_enabled: bool) -> &'static str {
     }
 }
 
+/// The options of the home page's demo picker as the page first paints them: every chart type the core
+/// draws, `line` (the example's own) selected. The engine replaces the list with the types that fit the
+/// example when it starts; the picker's width does not depend on the list, so nothing moves then.
+pub(crate) fn chart_type_options() -> String {
+    let mut out = String::from("<option value=\"line\" selected>line</option>");
+    for kind in richview_core::CHART_TYPES
+        .iter()
+        .filter(|kind| **kind != "line")
+    {
+        out.push_str(&format!("<option value=\"{kind}\">{kind}</option>"));
+    }
+    out
+}
+
+/// The prompt as the home page's boxes set it: the same words, with a place to break after each slash
+/// of the install address, so that an address too long for the line moves to the next at a slash and a
+/// word is never split ("releases/l" and "atest"). The `//` after `https:` takes none. A break holds no
+/// text, so selecting the words or pressing Copy gives the prompt unchanged.
+pub(crate) fn prompt_markup(install_enabled: bool) -> String {
+    let words = agent_prompt(install_enabled);
+    let mut out = String::with_capacity(words.len() + 24);
+    let mut before = ' ';
+    let mut chars = words.chars().peekable();
+    while let Some(c) = chars.next() {
+        out.push(c);
+        if c == '/' && before != '/' && chars.peek().is_some_and(|next| next.is_alphanumeric()) {
+            out.push_str("<wbr>");
+        }
+        before = c;
+    }
+    out
+}
+
 /// The prompt box of the home page, used in its first screen and again at its close: the words to
 /// paste into a coding agent, and a Copy button the site runtime answers (a press that starts the
 /// runtime is answered when it has started). Without scripts the words stay selectable text.
@@ -214,10 +247,45 @@ fn escape_text(text: &str) -> String {
         .replace('>', "&gt;")
 }
 
+/// One drawing of the best elements' chart specimen: its box, the plot's edges inside it and the
+/// room its text takes. The page scales a drawing to its column, so each is drawn for the columns
+/// it is shown in and its text stays a size a reader can read.
+struct Specimen {
+    class: &'static str,
+    /// The drawing's width and height.
+    size: (f64, f64),
+    /// The plot's left, right, top and bottom edges.
+    plot: (f64, f64, f64, f64),
+    /// How far under the plot the years' baseline sits.
+    years: f64,
+    /// The least distance between two line names, one line of their text.
+    pitch: f64,
+}
+
+/// The drawing for a column of about 640 px: the card on a desktop and a tablet.
+const SPECIMEN_WIDE: Specimen = Specimen {
+    class: "spec-chart--wide",
+    size: (640.0, 280.0),
+    plot: (30.0, 540.0, 8.0, 250.0),
+    years: 22.0,
+    pitch: 15.0,
+};
+
+/// The drawing for a phone's column of about 300 px, taller for its width, so the lines keep
+/// their slopes and the names their room beside them.
+const SPECIMEN_PHONE: Specimen = Specimen {
+    class: "spec-chart--phone",
+    size: (300.0, 232.0),
+    plot: (24.0, 230.0, 8.0, 204.0),
+    years: 20.0,
+    pitch: 16.0,
+};
+
 /// The best elements' chart specimen: the example's regions, 1950 to 2019, as one small SVG line
 /// chart with a label at each line's end and the famine's dip marked. The site draws it from the CSV
 /// the example report reads, so it shows the report's own data; its accessible name says what the
-/// lines show, from the same rows.
+/// lines show, from the same rows. It is drawn twice, for a wide column and for a phone's, and the
+/// page shows the one that fits.
 fn elements_chart() -> String {
     let mut series: Vec<(&str, Vec<(f64, f64)>)> = Vec::new();
     for row in ANCHOR_DATA.lines().skip(1) {
@@ -234,8 +302,16 @@ fn elements_chart() -> String {
             None => series.push((region, vec![(year, life)])),
         }
     }
+    [SPECIMEN_WIDE, SPECIMEN_PHONE]
+        .iter()
+        .map(|drawing| elements_chart_drawing(&series, drawing))
+        .collect()
+}
+
+/// One drawing of the chart specimen from the example's `series` of (year, value) points.
+fn elements_chart_drawing(series: &[(&str, Vec<(f64, f64)>)], drawing: &Specimen) -> String {
     let (first, last, low, high) = (1950.0, 2019.0, 40.0, 80.0);
-    let (left, right, top, bottom) = (30.0, 540.0, 8.0, 250.0);
+    let (left, right, top, bottom) = drawing.plot;
     let x = |year: f64| left + (year - first) / (last - first) * (right - left);
     let y = |value: f64| bottom - (value - low) / (high - low) * (bottom - top);
     let mut grid = String::new();
@@ -250,13 +326,13 @@ fn elements_chart() -> String {
         grid.push_str(&format!(
             "<text class=\"tick\" x=\"{:.1}\" y=\"{:.1}\" text-anchor=\"middle\">{year}</text>",
             x(year),
-            bottom + 22.0
+            bottom + drawing.years
         ));
     }
     let mut lines = String::new();
     let mut ends: Vec<(f64, &str)> = Vec::new();
     let mut said: Vec<String> = Vec::new();
-    for (name, points) in &series {
+    for (name, points) in series {
         let class = name.to_lowercase();
         let path: Vec<String> = points
             .iter()
@@ -276,7 +352,7 @@ fn elements_chart() -> String {
     let mut labels = String::new();
     let mut above = f64::NEG_INFINITY;
     for (at, name) in ends {
-        let at = at.max(above + 15.0);
+        let at = at.max(above + drawing.pitch);
         above = at;
         labels.push_str(&format!(
             "<text class=\"name name--{}\" x=\"{:.1}\" y=\"{:.1}\">{name}</text>",
@@ -304,8 +380,10 @@ fn elements_chart() -> String {
         "A line chart of life expectancy at birth, 1950 to 2019, in years: {}.",
         said.join(", ")
     );
+    let (width, height) = drawing.size;
     format!(
-        "<svg class=\"spec-chart\" viewBox=\"0 0 640 280\" role=\"img\" aria-label=\"{description}\">{grid}{lines}{labels}</svg>"
+        "<svg class=\"spec-chart {class}\" viewBox=\"0 0 {width} {height}\" role=\"img\" aria-label=\"{description}\">{grid}{lines}{labels}</svg>",
+        class = drawing.class
     )
 }
 
@@ -345,9 +423,12 @@ fn first_lines(file: &str) -> String {
 }
 
 /// Where each style's page starts: at the report's first chart, whose title stands just above the lines,
-/// so a tile shows the whole chart in its style and not only the header photo and title. The fragment
-/// scrolls the frame itself, and the report's file (so its download) is the same one the live example reads.
-const VOICES_VIEW: &str = "#rv-chart-0";
+/// so a tile shows the whole chart in its style and not only the header photo and title. The page's
+/// address does not end in this id. A browser that follows a fragment brings the frame into view as well:
+/// it scrolled the styles row to its last page and the home page down to the row as each report loaded.
+/// The site runtime scrolls the frame alone (`voices.rs`), and the report's file (so its download) is
+/// the same one the live example reads.
+const VOICES_VIEW: &str = "rv-chart-0";
 
 /// Render the hosted call to action only when an HTTPS origin is configured at build time.
 fn hosted_section(origin: Option<&str>) -> String {
@@ -428,7 +509,9 @@ pub fn apply_styles(html: &str) -> String {
     // makes the frame as the reader comes near: Chromium loads a lazy frame up to about
     // 2,500 px away, so a lazy frame in the markup would load all five reports, and the report
     // runtime they link, on the first screen (PRF-36). Without JavaScript the `<noscript>` frame
-    // stands in, and the browser loads it lazily.
+    // stands in, and the browser loads it lazily. No script can scroll that frame to its view, so
+    // its address ends in the view's id, and it is sandboxed: a browser following a fragment stops
+    // at a frame of another origin and leaves the page around it where the reader put it.
     let rail: String = styles
         .iter()
         .map(|name| format!("<li data-voice=\"{name}\">{}</li>", style_label(name)))
@@ -444,7 +527,7 @@ pub fn apply_styles(html: &str) -> String {
             };
             let label = style_label(name);
             format!(
-                "<figure class=\"voices__sheet\" data-voice=\"{name}\"><div class=\"voices__page\" inert data-src=\"/landing/{page}{VOICES_VIEW}\" data-title=\"Longer lives in {label}\"><noscript><iframe src=\"/landing/{page}{VOICES_VIEW}\" loading=\"lazy\" scrolling=\"no\" tabindex=\"-1\" title=\"Longer lives in {label}\"></iframe></noscript></div><figcaption>{label}</figcaption></figure>"
+                "<figure class=\"voices__sheet\" data-voice=\"{name}\"><div class=\"voices__page\" inert data-src=\"/landing/{page}\" data-view=\"{VOICES_VIEW}\" data-title=\"Longer lives in {label}\"><noscript><iframe src=\"/landing/{page}#{VOICES_VIEW}\" sandbox loading=\"lazy\" scrolling=\"no\" tabindex=\"-1\" title=\"Longer lives in {label}\"></iframe></noscript></div><figcaption>{label}</figcaption></figure>"
             )
         })
         .collect();
@@ -549,6 +632,54 @@ mod tests {
     }
 
     #[test]
+    fn the_demo_picker_lists_every_chart_type_once_with_line_selected() {
+        let options = chart_type_options();
+        assert_eq!(
+            options.matches("<option ").count(),
+            richview_core::CHART_TYPES.len()
+        );
+        assert!(options.starts_with("<option value=\"line\" selected>line</option>"));
+        assert_eq!(options.matches(" selected").count(), 1);
+        for kind in richview_core::CHART_TYPES {
+            assert_eq!(
+                options
+                    .matches(&format!("<option value=\"{kind}\""))
+                    .count(),
+                1,
+                "{kind}"
+            );
+            assert!(
+                kind.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'),
+                "{kind} would need escaping"
+            );
+        }
+    }
+
+    #[test]
+    fn the_install_address_breaks_only_after_a_slash_and_the_prompt_keeps_its_words() {
+        for install_enabled in [true, false] {
+            let markup = prompt_markup(install_enabled);
+            // The breaks hold no text: the words are the prompt, to the letter.
+            assert_eq!(markup.replace("<wbr>", ""), agent_prompt(install_enabled));
+            // Every break stands right after a slash that has a letter or digit after it, and none stands
+            // inside `//`.
+            for (at, _) in markup.match_indices("<wbr>") {
+                assert!(markup[..at].ends_with('/'), "{markup}");
+                assert!(!markup[..at].ends_with("//"), "{markup}");
+            }
+            assert!(!markup.contains("//<wbr>"), "{markup}");
+        }
+        assert!(
+            prompt_markup(true).contains(
+                "https://github.com/<wbr>1vecera/<wbr>richview/<wbr>releases/<wbr>latest and"
+            ),
+            "{}",
+            prompt_markup(true)
+        );
+        assert!(!prompt_markup(false).contains("<wbr>"));
+    }
+
+    #[test]
     fn the_footer_links_the_about_page_before_the_legal_pages() {
         let footer = footer();
         let about = footer
@@ -575,12 +706,16 @@ mod tests {
         // The first style's page is the one the live example's scene writes, so the scene reuses its
         // download.
         assert!(
-            page.contains(&format!("data-src=\"/landing/anchor{VOICES_VIEW}\"")),
+            page.contains(&format!(
+                "data-src=\"/landing/anchor\" data-view=\"{VOICES_VIEW}\""
+            )),
             "{page}"
         );
         for name in &styles[1..] {
             assert!(
-                page.contains(&format!("data-src=\"/landing/anchor-{name}{VOICES_VIEW}\"")),
+                page.contains(&format!(
+                    "data-src=\"/landing/anchor-{name}\" data-view=\"{VOICES_VIEW}\""
+                )),
                 "{name}"
             );
         }
@@ -589,6 +724,14 @@ mod tests {
         assert_eq!(page.matches("<iframe ").count(), styles.len());
         assert_eq!(
             page.matches("<noscript><iframe ").count(),
+            styles.len(),
+            "{page}"
+        );
+        // A frame the runtime makes has no fragment for the browser to follow into the page
+        // around it. Only the sandboxed frames of readers without JavaScript keep one.
+        assert_eq!(page.matches('#').count(), styles.len(), "{page}");
+        assert_eq!(
+            page.matches(&format!("#{VOICES_VIEW}\" sandbox ")).count(),
             styles.len(),
             "{page}"
         );
@@ -702,14 +845,54 @@ mod tests {
 
     #[test]
     fn the_elements_chart_draws_every_region_of_the_example_data() {
-        let svg = elements_chart();
-        assert_eq!(svg.matches("<polyline class=\"series").count(), 4, "{svg}");
-        for region in ["Africa", "Americas", "Asia", "Europe"] {
-            assert!(svg.contains(&format!(">{region}</text>")), "{region}");
+        let both = elements_chart();
+        let drawings: Vec<&str> = both.split_inclusive("</svg>").collect();
+        assert_eq!(
+            drawings.len(),
+            2,
+            "one drawing for a wide column and one for a phone's"
+        );
+        for svg in drawings {
+            assert_eq!(svg.matches("<polyline class=\"series").count(), 4, "{svg}");
+            for region in ["Africa", "Americas", "Asia", "Europe"] {
+                assert!(svg.contains(&format!(">{region}</text>")), "{region}");
+            }
+            // Its name says what the lines show, read from the same rows as the lines.
+            assert!(svg.contains("Europe from 64.6 to 78.8"), "{svg}");
+            assert!(svg.contains("Asia from 45.6 to 74.9"), "{svg}");
         }
-        // Its name says what the lines show, read from the same rows as the lines.
-        assert!(svg.contains("Europe from 64.6 to 78.8"), "{svg}");
-        assert!(svg.contains("Asia from 45.6 to 74.9"), "{svg}");
+    }
+
+    /// A phone's column is about 300 px wide, so its drawing is that wide and no text is
+    /// scaled down with a 640 px one; every line, name and year stays inside each drawing.
+    #[test]
+    fn the_elements_chart_has_a_drawing_for_a_phones_column() {
+        let both = elements_chart();
+        let number = |text: &str, key: &str| -> Vec<f64> {
+            text.split(&format!(" {key}=\""))
+                .skip(1)
+                .filter_map(|rest| rest.split('"').next()?.parse().ok())
+                .collect()
+        };
+        let mut widths = Vec::new();
+        for svg in both.split_inclusive("</svg>") {
+            let view = svg.split("viewBox=\"0 0 ").nth(1).unwrap();
+            let mut size = view.split(['"', ' ']).map(|n| n.parse::<f64>().unwrap());
+            let (width, height) = (size.next().unwrap(), size.next().unwrap());
+            widths.push(width);
+            // A name is at most 8 letters of about 0.6 em at 13 px: 62 px beside its line's end.
+            for name in svg.split("class=\"name").skip(1) {
+                let at = number(name, "x")[0];
+                assert!(at + 62.0 <= width, "a name starts at {at} of {width}");
+            }
+            for at in number(svg, "x").into_iter().chain(number(svg, "x2")) {
+                assert!((0.0..=width).contains(&at), "x {at} of {width}");
+            }
+            for at in number(svg, "y").into_iter().chain(number(svg, "y1")) {
+                assert!((0.0..=height).contains(&at), "y {at} of {height}");
+            }
+        }
+        assert_eq!(widths, [640.0, 300.0]);
     }
 
     #[test]

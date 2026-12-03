@@ -21,6 +21,10 @@
       ],
       "declarations": [
         {
+          "source": "crates/richview-chart-spec/src/diagnostic.rs",
+          "items": ["Diagnostic"]
+        },
+        {
           "source": "crates/richview-core/src/folder.rs",
           "items": [
             "ReportFolder",
@@ -133,7 +137,11 @@
       "declarations": [
         {
           "source": "richview-chart/src/geometry.rs",
-          "items": ["Item", "Observation", "Dot", "Readout", "ReadoutLine"]
+          "items": ["Geometry", "Item", "Observation", "ObservationRef", "Dot", "Readout", "ReadoutLine"]
+        },
+        {
+          "source": "richview-chart/src/layout/cartesian.rs",
+          "items": ["IndexedLine"]
         }
       ]
     },
@@ -146,6 +154,26 @@
       "snapshot": "tools/api-contracts/snapshots/core-spec.json",
       "consumers": [],
       "crateRoot": "crates/richview-core/src/lib.rs"
+    },
+    {
+      "id": "charts.rust",
+      "producer": "richview-charts",
+      "kind": "rust",
+      "module": "richview_charts::chart",
+      "source": "crates/richview-charts/src/chart.rs",
+      "crateRoot": "crates/richview-charts/src/lib.rs",
+      "snapshot": "tools/api-contracts/snapshots/charts-rust.json",
+      "consumers": [],
+      "declarations": [
+        {
+          "source": "crates/richview-chart-spec/src/table.rs",
+          "items": ["Column", "ColumnValues", "Table"]
+        },
+        {
+          "source": "crates/richview-chart-spec/src/prepare.rs",
+          "items": ["Prepared"]
+        }
+      ]
     }
   ]
 }

@@ -1,0 +1,646 @@
+<!doctype html>
+<html data-landing="static" lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<title>RichView — Let your agent present.</title>
+		<meta
+			name="description"
+			content="Let your agent present. Designed, reproducible, versioned. RichView is a presentation layer for your agent: a plain-text Rich Markdown file in, a typeset, self-contained HTML data story out."
+		/>
+		<meta property="og:type" content="website" />
+		<meta property="og:site_name" content="RichView" />
+		<meta property="og:title" content="RichView — Let your agent present. Designed, reproducible, versioned." />
+		<meta
+			property="og:description"
+			content="Let your agent present. Designed, reproducible, versioned."
+		/>
+		<meta property="og:url" content="https://richview.ai/" />
+		<meta property="og:image" content="https://richview.ai/share/home.png" />
+		<meta property="og:image:width" content="1200" />
+		<meta property="og:image:height" content="630" />
+		<meta name="twitter:card" content="summary_large_image" />
+		<meta name="theme-color" content="#faf9f6" />
+		<link rel="canonical" href="https://richview.ai/" />
+		<link rel="icon" type="image/svg+xml" href="/landing/favicon.svg" />
+		<!-- The first screen's faces: the headline, the interface, and Vee's handwriting and brush. -->
+		<link rel="preload" href="/fonts/bricolage-grotesque-600.woff2" as="font" type="font/woff2" crossorigin />
+		<link rel="preload" href="/fonts/geist-400.woff2" as="font" type="font/woff2" crossorigin />
+		<link rel="preload" href="/fonts/caveat-500.woff2" as="font" type="font/woff2" crossorigin />
+		<link rel="preload" href="/fonts/caveat-brush-400.woff2" as="font" type="font/woff2" crossorigin />
+		<!-- The page's faces are site fonts. The report-face catalog is not linked here: the scroll story's
+		     styles link it as the reader nears them, and the live example's renders fetch it. -->
+		<link rel="stylesheet" href="/site.css" />
+		<link rel="stylesheet" href="/landing/landing.css" />
+		<link rel="stylesheet" href="/landing/editor.css" />
+		<link rel="stylesheet" href="/landing/homepage.css" />
+		<link rel="stylesheet" href="/landing/voices.css" />
+	</head>
+	<body data-richview-page="landing" data-homepage>
+		<a class="skip" href="#main">Skip to content</a>
+
+		
+		
+
+		<header class="nav"><a class="nav__brand" href="/" aria-label="RichView home"><svg viewBox="0 0 268.58 269.73" aria-hidden="true"><g fill="#1A6DAC"><path d="M221.4,51.39 H0 V0 h221.4 c7.32,0 13.25,5.93 13.25,13.25 v24.89 c0,7.32 -5.93,13.25 -13.25,13.25 z"/><path d="M255.32,124.17 H0 V72.78 h255.32 c7.32,0 13.25,5.93 13.25,13.25 v24.89 c0,7.32 -5.93,13.25 -13.25,13.25 z"/><path d="M221.4,196.95 H0 v-51.39 h221.4 c7.32,0 13.25,5.93 13.25,13.25 v24.89 c0,7.32 -5.93,13.25 -13.25,13.25 z"/><path d="M93.12,269.73 H0 v-51.39 h93.12 c7.32,0 13.25,5.93 13.25,13.25 v24.89 c0,7.32 -5.93,13.25 -13.25,13.25 z"/><circle cx="242.88" cy="244.04" r="25.7"/></g></svg>RichView</a><nav class="nav__links" aria-label="Main navigation"><a href="/docs/install">Docs</a><a href="/docs/">Gallery</a><a class="nav__github" href="https://github.com/1vecera/richview" aria-label="RichView on GitHub"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a><a class="nav__signin" href="https://app.richview.ai/">Sign in</a></nav></header>
+
+		<main id="main">
+			<!-- The first screen (W4): the line across the top, and under it RichView's painting agent at
+			     work on the anchor report's chart from its real data, rendered in Blender and baked into a short
+			     clip. The clip plays once and holds on its last frame. The still under it is the clip's first
+			     frame, so the clip's arrival never shows and a reader without video sees the same scene, standing
+			     still. With reduced motion no clip loads and the still is the clip's last frame, the scene at
+			     rest. Phones get a portrait cut. On wide screens the words and the two actions sit in the calm
+			     paper at the scene's top left; elsewhere they stand around the scene. -->
+			<section class="hero" data-ch="hero" data-rest="0.05" aria-labelledby="h-hero">
+				<h1 id="h-hero"><span class="hero__lead">Let your agent</span> <em>present.</em></h1>
+				<div class="hero__stage">
+				<div class="hero__copy">
+					<!-- What RichView is, in Daniel's sentence of 16 Nov 2026; verbatim, and no line of ours beside it. -->
+					<p class="hero__sub">RichView is a local CLI that lets you generate beautiful HTML reports from simple Git-storable text files.</p>
+					<div class="prompt" data-prompt><p class="prompt__label">Let your agent make your first report.</p><div class="prompt__box"><pre class="prompt__text" tabindex="0"><code>Install RichView from https://github.com/1vecera/richview/releases/latest and run richview learn. Then make me a beautiful report from my data, or from the starter example if I have none. Check it, fix anything it flags, and show me the result. Keep everything on my machine.</code></pre><button class="prompt__copy" type="button" data-copy>Copy</button></div><p class="prompt__status" role="status" aria-live="polite"></p></div>
+					<p class="hero__try"><a class="pill pill--line" href="#demo">Try it in your browser <span aria-hidden="true">&#8595;</span></a></p>
+				</div>
+				<figure class="hero__scene">
+					<div class="hero__frame">
+						<picture>
+							<source media="(max-width: 699px) and (prefers-reduced-motion: reduce)" type="image/avif" srcset="/landing/hero/pip-portrait-rest.avif" width="1170" height="1560" />
+							<source media="(max-width: 699px) and (prefers-reduced-motion: reduce)" type="image/webp" srcset="/landing/hero/pip-portrait-rest.webp" width="1170" height="1560" />
+							<source media="(max-width: 699px)" type="image/avif" srcset="/landing/hero/pip-portrait.avif" width="1170" height="1560" />
+							<source media="(max-width: 699px)" type="image/webp" srcset="/landing/hero/pip-portrait.webp" width="1170" height="1560" />
+							<source media="(prefers-reduced-motion: reduce)" type="image/avif" srcset="/landing/hero/pip-rest.avif" />
+							<source media="(prefers-reduced-motion: reduce)" type="image/webp" srcset="/landing/hero/pip-rest.webp" />
+							<source type="image/avif" srcset="/landing/hero/pip.avif" />
+							<img
+								class="hero__still"
+								src="/landing/hero/pip.webp"
+								width="2560"
+								height="1440"
+								fetchpriority="high"
+								alt="Vee, a small robot, paints a line chart of life expectancy at birth in four world regions, 1950 to 2019, onto a report page."
+							/>
+						</picture>
+						<!-- One file per reader: the first source whose media and type the browser accepts, so AV1,
+						     then HEVC, then H.264. With reduced motion no source matches and nothing loads. -->
+						<video class="hero__clip" muted playsinline autoplay preload="auto" disablepictureinpicture disableremoteplayback aria-hidden="true">
+							<source media="(min-width: 700px) and (prefers-reduced-motion: no-preference)" type='video/mp4; codecs="av01.0.12M.08"' src="/landing/hero/pip.av1.mp4" />
+							<source media="(min-width: 700px) and (prefers-reduced-motion: no-preference)" type='video/mp4; codecs="hvc1.1.6.L150.90"' src="/landing/hero/pip.hevc.mp4" />
+							<source media="(min-width: 700px) and (prefers-reduced-motion: no-preference)" type='video/mp4; codecs="avc1.640032"' src="/landing/hero/pip.h264.mp4" />
+							<source media="(max-width: 699px) and (prefers-reduced-motion: no-preference)" type='video/mp4; codecs="av01.0.08M.08"' src="/landing/hero/pip-portrait.av1.mp4" />
+							<source media="(max-width: 699px) and (prefers-reduced-motion: no-preference)" type='video/mp4; codecs="hvc1.1.6.L120.90"' src="/landing/hero/pip-portrait.hevc.mp4" />
+							<source media="(max-width: 699px) and (prefers-reduced-motion: no-preference)" type='video/mp4; codecs="avc1.640028"' src="/landing/hero/pip-portrait.h264.mp4" />
+						</video>
+						<!-- The chart's title and region names, painted on the scene's paper in the scene's perspective: each text
+						     sits at a data point (year, years of life) mapped into the frame by the camera's homography, fitted
+						     to the drawn lines, set in Caveat Brush and run through one wet-paint filter per cut. One set per cut. -->
+						<svg class="hero__marks hero__marks--wide" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+							<defs>
+								<filter id="hero-paint-wide" x="-3%" y="-45%" width="106%" height="190%" color-interpolation-filters="sRGB">
+									<feTurbulence type="fractalNoise" baseFrequency="0.085 0.11" numOctaves="2" seed="11" result="wob"/>
+									<feDisplacementMap in="SourceGraphic" in2="wob" scale="3.4" xChannelSelector="R" yChannelSelector="G" result="bent"/>
+									<feGaussianBlur in="bent" stdDeviation="0.75" result="soft"/>
+									<feComponentTransfer in="soft" result="edge"><feFuncA type="linear" slope="2.6" intercept="-0.6"/></feComponentTransfer>
+									<feTurbulence type="fractalNoise" baseFrequency="0.018 0.16" numOctaves="2" seed="4" result="streak"/>
+									<feColorMatrix in="streak" type="matrix" values="2.4 0 0 0 -0.45  2.4 0 0 0 -0.45  2.4 0 0 0 -0.45  0 0 0 0 1" result="dry"/>
+									<feComposite in="edge" in2="dry" operator="arithmetic" k1="0.4" k2="0.62" k3="0" k4="0" result="dried"/>
+									<feMorphology in="edge" operator="erode" radius="1.1" result="core"/>
+									<feGaussianBlur in="core" stdDeviation="0.8" result="coreSoft"/>
+									<feComposite in="edge" in2="coreSoft" operator="out" result="rim"/>
+									<feColorMatrix in="rim" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.3 0" result="rimDark"/>
+									<feGaussianBlur in="edge" stdDeviation="1.5" result="bump"/>
+									<feSpecularLighting in="bump" surfaceScale="3" specularConstant="0.5" specularExponent="22" lighting-color="#fff" result="sheen"><feDistantLight azimuth="235" elevation="52"/></feSpecularLighting>
+									<feComposite in="sheen" in2="edge" operator="in" result="sheenIn"/>
+									<feComponentTransfer in="sheenIn" result="sheenSoft"><feFuncA type="linear" slope="0.45"/></feComponentTransfer>
+									<feMerge><feMergeNode in="dried"/><feMergeNode in="rimDark"/><feMergeNode in="sheenSoft"/></feMerge>
+								</filter>
+							</defs>
+							<text class="hero__mark hero__mark-title" transform="matrix(0.9829 -0.0851 -0.0134 0.4755 263 500)" rotate="-1.2 -1.5 1.8 -1.2 -1.4 1.9 1.3 0.6 1.7 0.8 -0.1 1.6 1.8 1.5 0.4 -0.9 -2.0 0.2 2.2" dy="-0.57 -0.33 0.43 0.05 -0.49 0.47 -0.44 0.33 -0.37 0.01 -0.01 0.07 0.10 0.01 -0.10 0.45 0.18 -0.04 -0.44" dx="-0.10 -0.10 0.27 -0.22 -0.29 0.31 -0.19 0.35 0.11 -0.32 0.43 -0.20 0.38 -0.09 -0.34 -0.46 -0.22 -0.16 -0.09" filter="url(#hero-paint-wide)">Every region gained</text>
+							<text class="hero__mark hero__mark-title" transform="matrix(1.0028 -0.0884 -0.0139 0.4949 261.9397 537.7084)" rotate="2.0 -1.2 1.3 1.7 -0.7 0.4 0.5 -0.1 -1.4 0.4 -1.1 -0.7 1.5 1.3 1.8 0.1 -1.6" dy="0.54 -0.24 -0.70 -0.50 0.21 -0.16 0.18 0.05 0.10 0.43 -0.12 0.71 -0.66 0.07 0.71 -0.66 -0.49" dx="0.23 0.21 -0.33 0.16 0.36 -0.18 -0.09 -0.24 -0.40 0.33 0.42 -0.30 0.17 0.13 -0.32 -0.12 0.12" filter="url(#hero-paint-wide)">at least 14 years</text>
+							<text class="hero__mark hero__mark-sub" transform="matrix(1.0229 -0.0919 -0.0136 0.515 264 576)" rotate="2.0 -1.2 1.3 1.7 -0.7 0.4 0.5 -0.1 -1.4 0.4 -1.1 -0.7 1.5 1.3 1.8 0.1 -1.6 -1.8 1.4 0.5 0.2 -0.8 1.6 0.1 0.3 -1.3 -1.8 1.4 0.3 1.5 -1.3 -1.4 -1.2 -1.8 0.0 -1.2 -1.9 -0.5 -0.0 -0.5 -1.0 -0.6 -0.2 -0.3 1.7 -1.5 0.8 -0.3 -0.0 1.4 -0.8 -0.3 2.0 0.3 -1.6 1.7 -1.1" dy="0.54 -0.24 -0.70 -0.50 0.21 -0.16 0.18 0.05 0.10 0.43 -0.12 0.71 -0.66 0.07 0.71 -0.66 -0.49 -0.38 0.00 0.31 0.05 0.49 0.56 0.03 -0.68 -0.02 0.11 0.16 0.66 -0.70 -0.49 -0.50 0.00 0.00 0.00 0.00 0.55 0.07 -0.15 0.39 0.57 0.36 -0.70 -0.68 -0.42 0.43 0.25 -0.55 -0.13 0.00 0.00 0.68 0.17 -0.49 0.62 -0.40 0.47" dx="0.23 0.21 -0.33 0.16 0.36 -0.18 -0.09 -0.24 -0.40 0.33 0.42 -0.30 0.17 0.13 -0.32 -0.12 0.12 -0.49 -0.43 0.13 0.22 0.19 0.34 0.23 0.42 -0.05 0.09 -0.19 0.14 0.19 -0.17 -0.29 0.30 -0.45 0.03 -0.01 0.06 0.45 -0.28 0.11 -0.37 0.42 0.06 -0.15 -0.32 -0.19 -0.49 0.30 0.31 -0.41 -0.06 0.17 -0.27 0.08 -0.20 -0.29 0.33" filter="url(#hero-paint-wide)">The years a newborn could expect to live, by world region</text>
+							<text class="hero__mark hero__mark-label hero__mark-label--europe" transform="matrix(1.0357 -0.0978 0.1076 0.5487 709.0708 637.6808)" text-anchor="middle" rotate="-0.5 -1.6 0.9 -1.9 2.1 -1.5" dy="-0.60 -0.03 -0.28 0.00 0.52 -0.43" dx="0.08 -0.17 0.47 0.17 0.32 -0.21" filter="url(#hero-paint-wide)">Europe</text>
+							<text class="hero__mark hero__mark-label hero__mark-label--americas" transform="matrix(1.0816 -0.1066 0.1175 0.5994 726.8437 728.3224)" text-anchor="middle" rotate="-1.6 -0.2 -0.9 1.1 1.9 -1.4 2.0 1.2" dy="-0.11 -0.38 0.12 -0.53 0.00 0.00 0.64 -0.06" dx="0.35 0.17 -0.27 -0.21 -0.11 0.07 -0.19 -0.40" filter="url(#hero-paint-wide)">Americas</text>
+							<text class="hero__mark hero__mark-label hero__mark-label--asia" transform="matrix(1.049 -0.1022 0.1733 0.5742 935.1279 683.2796)" text-anchor="middle" rotate="-1.8 -1.8 -0.5 0.7" dy="-0.14 0.14 -0.58 -0.03" dx="-0.50 -0.17 0.38 0.03" filter="url(#hero-paint-wide)">Asia</text>
+							<text class="hero__mark hero__mark-label hero__mark-label--africa" transform="matrix(1.1208 -0.1168 0.1986 0.6581 978.8481 828.1155)" text-anchor="middle" rotate="-0.2 1.1 1.1 2.1 -0.7 -0.4" dy="0.10 -0.44 0.27 0.07 -0.67 0.02" dx="0.31 -0.35 0.12 -0.20 0.31 -0.35" filter="url(#hero-paint-wide)">Africa</text>
+						</svg>
+						<svg class="hero__marks hero__marks--tall" viewBox="0 0 780 1040" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+							<defs>
+								<filter id="hero-paint-tall" x="-3%" y="-45%" width="106%" height="190%" color-interpolation-filters="sRGB">
+									<feTurbulence type="fractalNoise" baseFrequency="0.085 0.11" numOctaves="2" seed="11" result="wob"/>
+									<feDisplacementMap in="SourceGraphic" in2="wob" scale="3.4" xChannelSelector="R" yChannelSelector="G" result="bent"/>
+									<feGaussianBlur in="bent" stdDeviation="0.75" result="soft"/>
+									<feComponentTransfer in="soft" result="edge"><feFuncA type="linear" slope="2.6" intercept="-0.6"/></feComponentTransfer>
+									<feTurbulence type="fractalNoise" baseFrequency="0.018 0.16" numOctaves="2" seed="4" result="streak"/>
+									<feColorMatrix in="streak" type="matrix" values="2.4 0 0 0 -0.45  2.4 0 0 0 -0.45  2.4 0 0 0 -0.45  0 0 0 0 1" result="dry"/>
+									<feComposite in="edge" in2="dry" operator="arithmetic" k1="0.4" k2="0.62" k3="0" k4="0" result="dried"/>
+									<feMorphology in="edge" operator="erode" radius="1.1" result="core"/>
+									<feGaussianBlur in="core" stdDeviation="0.8" result="coreSoft"/>
+									<feComposite in="edge" in2="coreSoft" operator="out" result="rim"/>
+									<feColorMatrix in="rim" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.3 0" result="rimDark"/>
+									<feGaussianBlur in="edge" stdDeviation="1.5" result="bump"/>
+									<feSpecularLighting in="bump" surfaceScale="3" specularConstant="0.5" specularExponent="22" lighting-color="#fff" result="sheen"><feDistantLight azimuth="235" elevation="52"/></feSpecularLighting>
+									<feComposite in="sheen" in2="edge" operator="in" result="sheenIn"/>
+									<feComponentTransfer in="sheenIn" result="sheenSoft"><feFuncA type="linear" slope="0.45"/></feComponentTransfer>
+									<feMerge><feMergeNode in="dried"/><feMergeNode in="rimDark"/><feMergeNode in="sheenSoft"/></feMerge>
+								</filter>
+							</defs>
+							<text class="hero__mark hero__mark-title" transform="matrix(0.9342 -0.237 0.7183 0.6615 52 446)" rotate="-1.2 -1.5 1.8 -1.2 -1.4 1.9 1.3 0.6 1.7 0.8 -0.1 1.6" dy="-0.57 -0.33 0.43 0.05 -0.49 0.47 -0.44 0.33 -0.37 0.01 -0.01 0.07" dx="-0.10 -0.10 0.27 -0.22 -0.29 0.31 -0.19 0.35 0.11 -0.32 0.43 -0.20" filter="url(#hero-paint-tall)">Every region</text>
+							<text class="hero__mark hero__mark-title" transform="matrix(0.9326 -0.2514 0.7353 0.6771 86.7655 478.0146)" rotate="2.0 -1.2 1.3 1.7 -0.7 0.4 0.5 -0.1 -1.4 0.4 -1.1 -0.7 1.5 1.3 1.8" dy="0.54 -0.24 -0.70 -0.50 0.21 -0.16 0.18 0.05 0.10 0.43 -0.12 0.71 -0.66 0.07 0.71" dx="0.23 0.21 -0.33 0.16 0.36 -0.18 -0.09 -0.24 -0.40 0.33 0.42 -0.30 0.17 0.13 -0.32" filter="url(#hero-paint-tall)">gained at least</text>
+							<text class="hero__mark hero__mark-title" transform="matrix(0.9307 -0.2663 0.7529 0.6933 122.3536 510.7866)" rotate="-0.5 -1.6 0.9 -1.9 2.1 -1.5 -1.2 -0.5" dy="-0.60 -0.03 -0.28 0.00 0.52 -0.43 -0.09 0.00" dx="0.08 -0.17 0.47 0.17 0.32 -0.21 -0.20 0.31" filter="url(#hero-paint-tall)">14 years</text>
+							<text class="hero__mark hero__mark-sub" transform="matrix(0.9284 -0.2826 0.772 0.7109 160.4499 545.8684)" rotate="-1.6 -0.2 -0.9 1.1 1.9 -1.4 2.0 1.2 -1.0 2.2 0.4 1.6 1.7 1.3 -1.2 1.2 1.8 -1.8 -1.4" dy="-0.11 -0.38 0.12 -0.53 0.00 0.00 0.64 -0.06 -0.26 0.43 -0.30 -0.46 0.00 0.00 0.56 -0.32 -0.23 0.47 -0.47" dx="0.35 0.17 -0.27 -0.21 -0.11 0.07 -0.19 -0.40 -0.10 -0.40 -0.24 0.23 -0.21 -0.14 0.31 -0.39 -0.28 -0.05 -0.04" filter="url(#hero-paint-tall)">The years a newborn</text>
+							<text class="hero__mark hero__mark-sub" transform="matrix(0.9269 -0.2917 0.7825 0.7205 181.2158 564.9911)" rotate="-1.8 -1.8 -0.5 0.7 -1.4 -1.4 -1.6 -2.0 0.2 -1.8 0.4 -1.7 -0.9 0.7 2.1 -1.1 -2.0 -2.2 0.1 1.7 0.2" dy="-0.14 0.14 -0.58 -0.03 0.12 -0.42 0.00 0.00 0.00 0.71 0.07 0.40 0.33 -0.36 -0.42 0.01 -0.21 0.70 0.57 0.00 0.00" dx="-0.50 -0.17 0.38 0.03 0.25 0.01 -0.23 0.32 -0.45 0.26 0.35 0.33 -0.18 -0.30 -0.26 -0.30 -0.04 -0.39 0.29 0.18 -0.22" filter="url(#hero-paint-tall)">could expect to live,</text>
+							<text class="hero__mark hero__mark-sub" transform="matrix(0.9254 -0.3009 0.7932 0.7304 202.2641 584.3739)" rotate="-0.2 1.1 1.1 2.1 -0.7 -0.4 1.9 1.0 0.8 1.9 -1.8 1.0 0.8 -1.0 -0.2" dy="0.10 -0.44 0.27 0.07 -0.67 0.02 -0.12 0.38 -0.48 0.64 -0.14 -0.51 0.00 0.54 0.23" dx="0.31 -0.35 0.12 -0.20 0.31 -0.35 -0.44 -0.42 -0.29 -0.43 -0.33 -0.25 0.16 0.21 0.11" filter="url(#hero-paint-tall)">by world region</text>
+							<text class="hero__mark hero__mark-label hero__mark-label--europe" transform="matrix(1.0038 -0.3359 0.8089 0.7798 117.0794 636.2937)" text-anchor="middle" rotate="-1.6 -0.2 -0.9 1.1 1.9 -1.4" dy="-0.11 -0.38 0.12 -0.53 0.00 0.00" dx="0.35 0.17 -0.27 -0.21 -0.11 0.07" filter="url(#hero-paint-tall)">Europe</text>
+							<text class="hero__mark hero__mark-label hero__mark-label--americas" transform="matrix(0.9075 -0.3384 0.8393 0.7685 306.2399 663.5762)" text-anchor="middle" rotate="-1.8 -1.8 -0.5 0.7 -1.4 -1.4 -1.6 -2.0" dy="-0.14 0.14 -0.58 -0.03 0.12 -0.42 0.00 0.00" dx="-0.50 -0.17 0.38 0.03 0.25 0.01 -0.23 0.32" filter="url(#hero-paint-tall)">Americas</text>
+							<text class="hero__mark hero__mark-label hero__mark-label--asia" transform="matrix(0.795 -0.2876 0.8123 0.6956 441.0252 588.4681)" text-anchor="middle" rotate="-0.2 1.1 1.1 2.1" dy="0.10 -0.44 0.27 0.07" dx="0.31 -0.35 0.12 -0.20" filter="url(#hero-paint-tall)">Asia</text>
+							<text class="hero__mark hero__mark-label hero__mark-label--africa" transform="matrix(0.7793 -0.3357 0.8715 0.7463 560.6585 690.918)" text-anchor="middle" rotate="-1.9 -0.6 1.0 0.0 -0.6 -0.8" dy="0.59 0.27 0.04 -0.45 0.45 0.00" dx="0.27 0.07 -0.21 -0.38 -0.20 0.32" filter="url(#hero-paint-tall)">Africa</text>
+						</svg>
+					</div>
+					<figcaption>Life expectancy at birth by world region, 1950&#8211;2019. Data: Gapminder (CC BY 4.0).</figcaption>
+				</figure>
+				</div>
+			</section>
+
+			<!-- The problem and the better way: the proof pair sets the HTML an agent writes by default beside
+			     the Rich Markdown source RichView keeps, in words and without numbers. The code is an example
+			     excerpt: the first lines of one small report's two files (examples/size-proof/01-trends),
+			     written in by the build, and labelled as an example. The hidden `data-size` slots wait for
+			     measured sizes, if Daniel picks a measured example. -->
+			<section class="problem" id="problem" aria-labelledby="h-problem">
+				<h2 id="h-problem">Agents create <strong>HTML reports</strong> by default. They're <strong>large, hard to edit, hard to version and iterate on, and different every time</strong>.</h2>
+				<!-- The proof cards belong to the problem: they sit under its heading, before the answer and
+				     the explanation of the command and its workflow (FEA-SF-56, Daniel 24 Nov 2026). -->
+				<div class="proof">
+					<figure class="proof__card proof__card--agent">
+						<figcaption>What your agent writes</figcaption>
+						<p class="proof__lead">Megabytes of generated HTML</p>
+						<p class="proof__note">what your agent hands you</p>
+						<p class="proof__size" data-size hidden></p>
+						<p class="proof__excerpt">Example excerpt</p>
+						<pre class="proof__code"><code data-hl="plain">&lt;!doctype html&gt;
+&lt;html lang=&quot;en&quot;&gt;
+&lt;head&gt;
+&lt;meta charset=&quot;utf-8&quot;&gt;
+&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;
+&lt;meta http-equiv=&quot;Content-Security-Policy&quot; content=&quot;default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'&quot;&gt;
+&lt;title&gt;Life expectancy by region, 1950–2019&lt;/title&gt;
+&lt;style&gt;
+:root { color-scheme: light; font-family: system-ui, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, sans-serif; color: #202b36; background: #fff; }
+* { box-sizing: border-box; }
+body { margin: 0; line-height: 1.6; }
+main { max-width: 1020px; margin: 0 auto; padding: 42px 28px; }
+h1 { margin: 0 0 12px; font-size: clamp(1.7rem, 4vw, 2.35rem); line-height: 1.2; letter-spacing: -.025em; }
+h2 { font-size: 1.2rem; line-height: 1.35; margin: 0 0 14px; }
+p { margin: 0 0 16px; }
+.subtitle, .note, footer { color: #52606d; }
+a { color: #215c99; text-underline-offset: 3px; }
+a:focus-visible, .table-wrap:focus-visible { outline: 3px solid #2166ac; outline-offset: 4px; }
+section { margin-top: 32px; }
+figure { margin: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 10px 26px; padding: 0; margin: 0 0 20px; list-style: none; }
+.legend li { display: flex; align-items: center; gap: 9px; }
+.swatch { display: inline-block; width: 32px; height: 3px; flex: none; }
+.africa { background: repeating-linear-gradient(to right, #a84d12 0 8px, transparent 8px 12px); }
+.americas { background: repeating-linear-gradient(to right, #2166ac 0 14px, transparent 14px 18px); }
+.asia { background: repeating-linear-gradient(to right, #087f75 0 2px, transparent 2px 6px); }</code></pre>
+					</figure>
+					<figure class="proof__card proof__card--git">
+						<figcaption>What you keep in Git</figcaption>
+						<p class="proof__lead">Kilobytes of text and data</p>
+						<p class="proof__note">what you keep and review in Git</p>
+						<p class="proof__size" data-size hidden></p>
+						<p class="proof__excerpt">Example excerpt</p>
+						<pre class="proof__code"><code data-hl="rmd"><span class="hl-fm">---</span>
+<span class="hl-key">title</span><span class="hl-punc">:</span> <span class="hl-val">Life expectancy across four world regions</span>
+<span class="hl-key">description</span><span class="hl-punc">:</span> <span class="hl-val">Gapminder regional estimates from 1950 to 2019.</span>
+<span class="hl-key">version</span><span class="hl-punc">:</span> <span class="hl-val">0.1.0</span>
+<span class="hl-key">styles</span><span class="hl-punc">:</span> <span class="hl-punc">[</span><span class="hl-val">scientific</span><span class="hl-punc">]</span>
+<span class="hl-fm">---</span>
+
+<span class="hl-mark">##</span><span class="hl-heading"> Every region gained at least 14 years</span>
+
+Asia rose from 45.6 years in 1950 to 74.9 in 2019, the largest gain at 29.3 years. Europe rose from 64.6 to 78.8 years, the smallest gain at 14.2 years. In 2019, Europe led at 78.8 years, followed by the Americas at 77.5, Asia at 74.9 and Africa at 65.2. Asia's estimate dipped to 40.7 years in 1960; Africa's series was comparatively flat in the 1990s.
+
+<span class="hl-fence">```</span><span class="hl-tag">chart</span>
+<span class="hl-key">type</span><span class="hl-punc">:</span> <span class="hl-val">line</span>
+<span class="hl-key">title</span><span class="hl-punc">:</span> <span class="hl-val">Life expectancy rose across all four regions</span>
+<span class="hl-key">subtitle</span><span class="hl-punc">:</span> <span class="hl-val">Estimated life expectancy at birth</span><span class="hl-punc">,</span> <span class="hl-val">1950–2019</span>
+<span class="hl-key">data</span><span class="hl-punc">:</span> <span class="hl-punc">{</span><span class="hl-key">csv</span><span class="hl-punc">:</span> <span class="hl-val">data.csv</span><span class="hl-punc">}</span>
+<span class="hl-key">encoding</span><span class="hl-punc">:</span> <span class="hl-punc">{</span><span class="hl-key">x</span><span class="hl-punc">:</span> <span class="hl-val">year</span><span class="hl-punc">,</span> <span class="hl-key">y</span><span class="hl-punc">:</span> <span class="hl-val">life</span><span class="hl-punc">,</span> <span class="hl-key">color</span><span class="hl-punc">:</span> <span class="hl-val">region</span><span class="hl-punc">}</span>
+<span class="hl-key">axes</span><span class="hl-punc">:</span>
+  <span class="hl-key">x</span><span class="hl-punc">:</span> <span class="hl-punc">{</span><span class="hl-key">label</span><span class="hl-punc">:</span> <span class="hl-val">Year</span><span class="hl-punc">,</span> <span class="hl-key">format</span><span class="hl-punc">:</span> <span class="hl-val">year</span><span class="hl-punc">}</span>
+  <span class="hl-key">y</span><span class="hl-punc">:</span> <span class="hl-punc">{</span><span class="hl-key">label</span><span class="hl-punc">:</span> <span class="hl-val">Life expectancy</span><span class="hl-punc">,</span> <span class="hl-key">unit</span><span class="hl-punc">:</span> <span class="hl-str">' years'</span><span class="hl-punc">}</span>
+<span class="hl-key">style</span><span class="hl-punc">:</span> <span class="hl-punc">{</span><span class="hl-key">points</span><span class="hl-punc">:</span> <span class="hl-val">all</span><span class="hl-punc">,</span> <span class="hl-key">curve</span><span class="hl-punc">:</span> <span class="hl-val">linear</span><span class="hl-punc">}</span>
+<span class="hl-fence">```</span>
+
+<span class="hl-em">*Source: Gapminder, life expectancy at birth, version 15 (5 April 2026), regional averages weighted by population; [gapminder.org](https://www.gapminder.org/data/), CC BY 4.0.*</span>
+
+<span class="hl-mark">##</span><span class="hl-heading"> Observations</span></code></pre>
+					</figure>
+				</div>
+				<p class="statement">There's a better way: <em>RichView.</em></p>
+				<div class="explain" role="group" aria-labelledby="h-what">
+					<h3 id="h-what">How does RichView work?</h3>
+					<p class="explain__lead">RichView is a CLI that works entirely offline to turn a text specification into a beautiful, interactive HTML file with charts, images and more.</p>
+					<p class="explain__ecosystem">The broader ecosystem adds publishing, a VS Code extension, slides, brand styles and backgrounds.</p>
+					<ol class="eco eco--workflow" role="list" aria-label="From text to HTML">
+						<li class="eco__card">
+							<h4>Write a specification</h4>
+							<p>Describe your text, charts and images in a file.</p>
+							<pre class="hl eco__visual"><code>richview init my-report</code><br/><span aria-hidden="true">&#8627; </span><code>my-report/report.rmd</code></pre>
+						</li>
+						<li class="eco__card">
+							<h4>Convert it to HTML</h4>
+							<p>Turn your local files into one self-contained HTML file.</p>
+							<pre class="hl eco__visual"><code>richview generate <span class="explain__argument">my-report/report.rmd</span></code></pre>
+						</li>
+						<li class="eco__card">
+							<h4>Send it to a colleague</h4>
+							<p>They can open the file in their browser.</p>
+							<pre class="hl eco__visual"><code>my-report/<wbr/>Rendered/report.html</code></pre>
+						</li>
+						<li class="eco__card">
+							<h4>Or publish it for a link</h4>
+							<p>Sign in to a RichView server and choose who can open the link.</p>
+							<pre class="hl eco__visual"><code>richview publish <span class="explain__argument">my-report/report.rmd</span></code></pre>
+						</li>
+					</ol>
+					<p class="explain__trust">Everything runs on your computer: no account, no upload, no AI calls of its own. Publishing is optional.</p>
+					<a href="/docs/install">Install RichView</a>
+				</div>
+			</section>
+
+			<section class="demo" id="demo" data-ch="demo" data-rest="0.42" aria-labelledby="h-demo">
+				<!-- Scene 2 (W3): in story builds the track pins the stage while the scroll writes the anchor
+				     report into the source and the report beside it; elsewhere both are plain blocks. -->
+				<div class="demo__track">
+					<div class="demo__pin">
+						<div class="demo__head">
+							<h2 id="h-demo">Markdown in. Interactive report out.</h2>
+						</div>
+						<div class="demo__stage">
+							<div class="sheet sheet--source" data-stage="source">
+								<!-- Vee types at a tiny keyboard on the editor's edge, twice through (under 5 s). The still is the clip's first frame, or Vee at rest with reduced motion or without
+								     scripts; the site runtime gives the slot its clip as the reader comes near (homepage.rs). -->
+								<div class="pip-slot" data-pip="typing" data-clip="/landing/vee/typing" data-plays="2" aria-hidden="true"><picture><source media="(prefers-reduced-motion: reduce), (scripting: none)" srcset="/landing/vee/typing-last.webp" /><img src="/landing/vee/typing-first.webp" width="400" height="400" alt="" loading="lazy" decoding="async" /></picture></div>
+								<div class="sheet__bar">
+									<div class="tabs" role="tablist" aria-label="Files in this report folder">
+										<button class="tab" type="button" role="tab" id="tab-report" aria-selected="true" aria-controls="panel-report" disabled>report.rmd</button>
+										<button class="tab" type="button" role="tab" id="tab-style" aria-selected="false" aria-controls="panel-style" tabindex="-1" disabled>report.rstyle.yaml <small>optional</small></button>
+									</div>
+									<span class="sheet__hint">Editable</span>
+								</div>
+								<!-- Two tools over the report's source. The picker lists the chart types the core draws for the chart the caret is in without a finding; the buttons add a block built from the example's own data. The engine fills and enables them (browser/toolbar.rs). -->
+								<div class="tools" id="demo-tools" role="group" aria-label="Edit the report">
+									<div class="tools__group">
+										<label class="tools__label" for="demo-chart-type">Chart type</label>
+										<select id="demo-chart-type" class="tools__select" aria-describedby="demo-fit" disabled><option value="line" selected>line</option></select>
+										<span class="tools__note" id="demo-fit"></span>
+									</div>
+									<div class="tools__group" role="group" aria-labelledby="tools-add">
+										<span class="tools__label" id="tools-add">Add</span>
+										<button class="tools__add" type="button" data-add="chart" disabled>+ Chart</button>
+										<button class="tools__add" type="button" data-add="table" disabled>+ Table</button>
+										<button class="tools__add" type="button" data-add="metric" disabled>+ Metric</button>
+										<button class="tools__add" type="button" data-add="callout" disabled>+ Callout</button>
+										<button class="tools__add" type="button" data-add="heading" disabled>+ Heading</button>
+										<button class="tools__add" type="button" data-add="paragraph" disabled>+ Paragraph</button>
+									</div>
+									<p class="sr-only" id="demo-tools-status" role="status"></p>
+								</div>
+								<div class="code" id="panel-report" role="tabpanel" aria-labelledby="tab-report" data-language="rmd">
+									<pre class="code__hl" aria-hidden="true"><code></code></pre>
+									<textarea id="demo-source" class="code__input" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="report.rmd, Rich Markdown source" aria-describedby="demo-help">---
+title: Longer lives
+description: Life expectancy at birth in Gapminder's four world regions, 1950 to 2019.
+version: 1.0.0
+author: RichView example
+date: 2026-11-07
+styles: [sleek, report.rstyle.yaml]
+title_image:
+  src: https://images.unsplash.com/photo-1658909913848-1680f5d1af61?ixid=M3wxMTE0NDQ4fDB8MXxhbGx8fHx8fHx8fHwxNzk0MjMzMTAzfA&amp;ixlib=rb-4.1.0&amp;w=1920&amp;q=80&amp;fm=jpg&amp;fit=max
+  alt: A small child's hand holding the finger of an older person's weathered hand
+  fit: cover
+  credit:
+    author: Loume Visser
+    author_url: https://unsplash.com/@loumevisser?utm_source=richview&amp;utm_medium=referral
+    source: Unsplash
+    source_url: https://unsplash.com/?utm_source=richview&amp;utm_medium=referral
+---
+
+```chart
+type: line
+title: Every region gained at least 14 years
+subtitle: The years a newborn could expect to live, by world region
+data:
+  csv: data/life-expectancy-by-region.csv
+encoding: { x: year, y: life, color: region }
+axes:
+  x: { format: year }
+  y: { label: Years, min: 40 }
+style: { ratio: "2:1" }
+annotations:
+  - { kind: point, at: { x: 1960, y: 40.7 }, text: "Famine in China, 1959–61" }
+```
+
+*Source: Gapminder, life expectancy at birth, version 15 (5 April 2026), regional averages weighted by population; gapminder.org, CC BY 4.0.*
+
+A newborn in Asia could expect to live 46 years in 1950 and 75 years in 2019: a gain of 29 years, the most of any region. Africa gained 22 years, the Americas 17 and Europe, which started highest, 14. The world as a whole went from 52 to 74 years. The sharp dip in Asia around 1960 is the Great Chinese Famine of 1959–61.
+
+Gapminder's regions are wide: its Asia includes Australia and the Pacific Islands, and its Europe all of Russia and Central Asia.
+
+```table
+title: Years gained, 1950 to 2019
+data:
+  inline:
+    - { region: Asia, start: 45.6, end: 74.9, gain: 29.3 }
+    - { region: Africa, start: 42.8, end: 65.2, gain: 22.4 }
+    - { region: Americas, start: 60.8, end: 77.5, gain: 16.7 }
+    - { region: Europe, start: 64.6, end: 78.8, gain: 14.2 }
+columns:
+  - { key: region, label: Region }
+  - { key: start, label: "1950", align: right }
+  - { key: end, label: "2019", align: right }
+  - { key: gain, label: Years gained, align: right }
+```
+
+*Source: the chart's Gapminder data, at one decimal.*
+</textarea>
+								</div>
+								<div class="code" id="panel-style" role="tabpanel" aria-labelledby="tab-style" data-language="yaml" hidden>
+									<pre class="code__hl" aria-hidden="true"><code></code></pre>
+									<textarea id="demo-style" class="code__input" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="report.rstyle.yaml, optional styling" aria-describedby="demo-help"># report.rstyle.yaml: optional styling, layered after the preset.
+# report.rmd keeps the same words, data and chart.
+# Remove the leading "# " from the lines below to try it:
+#
+# colors:
+#   brand: "#0F62FE"
+# text-size: large
+</textarea>
+								</div>
+								<div class="sheet__foot">
+									<p id="demo-pending" class="demo-status" role="status"><i aria-hidden="true"></i><span class="demo-pending__idle">Editor not ready.</span><span class="demo-pending__starting">Starting the editor…</span><span class="demo-pending__failed">Could not start the editor. Reload to try again.</span></p>
+									<p id="demo-status" class="demo-status" role="status" aria-live="polite" data-state="static"><i aria-hidden="true"></i><span>Pre-rendered from this exact source.</span></p>
+									<button id="demo-reset" class="quiet" type="button" disabled>Reset example</button>
+								</div>
+								<ol id="demo-diagnostics" class="diagnostics" aria-label="Diagnostics" hidden></ol>
+								<p id="demo-help" class="sheet__help">Try changing the chart title or a value. The source stays in your browser.</p>
+								<noscript><p class="sheet__help">The editor requires JavaScript.</p></noscript>
+							</div>
+							<div class="sheet sheet--report">
+								<div class="sheet__bar">
+									<span>Rendered report <span class="dim">· HTML</span></span>
+									<div class="themes" id="demo-themes">
+										<span class="themes__label" id="themes-label">Style</span>
+										<div class="themes__group" role="radiogroup" aria-labelledby="themes-label">
+											<button type="button" role="radio" aria-checked="true" data-theme="sleek">Sleek</button><button type="button" role="radio" aria-checked="false" data-theme="air" tabindex="-1">Air</button><button type="button" role="radio" aria-checked="false" data-theme="scientific" tabindex="-1">Scientific</button><button type="button" role="radio" aria-checked="false" data-theme="brutalist" tabindex="-1">Brutalist</button><button type="button" role="radio" aria-checked="false" data-theme="hand-drawn" tabindex="-1">Hand-drawn</button>
+										</div>
+									</div>
+								</div>
+								<div class="report-viewport">
+									<p id="demo-fallback"><a href="/landing/demo"><img id="demo-preview" alt="" decoding="async" fetchpriority="high" hidden><span>Open the example report</span></a></p>
+									<iframe id="demo-result" title="RichView report rendered from the Rich Markdown source" sandbox="allow-scripts" hidden></iframe>
+									<noscript><iframe title="RichView report rendered from the Rich Markdown source" src="/landing/demo" sandbox="allow-scripts"></iframe></noscript>
+									<div class="report-veil" id="demo-veil" hidden><span>Not updated: this is the last report that rendered. Fix the source or reset the example.</span></div>
+								</div>
+							</div>
+						</div>
+					</div>
+				</div>
+			</section>
+
+			<!-- Your brand: an example company's style file and the report it makes, then the anchor report in each
+			     prebuilt style, as the build renders it, standing still. The company report is the page's example
+			     report, without its photo, rendered by the CLI with assets/landing/brand/company.rstyle.yaml over Air
+			     and captured as an image by scripts/capture-brand-report.ts; the company, its name and its logo
+			     are placeholders. -->
+			<section class="voices" id="styles" aria-labelledby="h-voices">
+				<div class="voices__head">
+					<h2 id="h-voices">Your brand</h2>
+					<p>Set your typeface and colours once. Reuse them in every report.</p>
+				</div>
+				<div class="brand-slot" data-brand>
+					<figure class="brand">
+						<figcaption class="brand__file">
+							<p class="brand__name"><code>company.rstyle.yaml</code></p>
+							<pre class="hl"><code data-hl="yaml"><span class="hl-comment"># Your Company Name Inc.: its logo, typeface and colours, set once.</span>
+<span class="hl-key">company</span><span class="hl-punc">:</span>
+  <span class="hl-key">name</span><span class="hl-punc">:</span> <span class="hl-val">Your Company Name Inc.</span>
+  <span class="hl-key">logo</span><span class="hl-punc">:</span> <span class="hl-val">brand/logo.png</span>
+<span class="hl-key">fonts</span><span class="hl-punc">:</span>
+  <span class="hl-key">display</span><span class="hl-punc">:</span>
+    <span class="hl-key">family</span><span class="hl-punc">:</span> <span class="hl-val">Bricolage Grotesque</span>
+    <span class="hl-key">file</span><span class="hl-punc">:</span> <span class="hl-val">brand/bricolage-grotesque-600.woff2</span>
+    <span class="hl-key">weight</span><span class="hl-punc">:</span> <span class="hl-num">600</span>
+<span class="hl-key">colors</span><span class="hl-punc">:</span>
+  <span class="hl-key">brand</span><span class="hl-punc">:</span> <span class="hl-str">'#0f5c45'</span>
+  <span class="hl-key">background</span><span class="hl-punc">:</span> <span class="hl-str">'#fcfaf4'</span>
+<span class="hl-key">palette</span><span class="hl-punc">:</span> <span class="hl-punc">[</span><span class="hl-str">'#0f5c45'</span><span class="hl-punc">,</span> <span class="hl-str">'#b97c0a'</span><span class="hl-punc">,</span> <span class="hl-str">'#34346f'</span><span class="hl-punc">,</span> <span class="hl-str">'#0a9ab5'</span><span class="hl-punc">]</span></code></pre>
+							<ul class="brand__chips" aria-hidden="true">
+								<li style="--chip: #0f5c45"></li>
+								<li style="--chip: #b97c0a"></li>
+								<li style="--chip: #34346f"></li>
+								<li style="--chip: #0a9ab5"></li>
+							</ul>
+							<p class="brand__note">A placeholder company. The report is the example above without its photo, rendered with this file over the Air style.</p>
+							<!-- Vee dips a brush in the paint. The still is the clip's first frame, or Vee at rest with reduced motion or without
+							     scripts; the site runtime gives the slot its clip as the reader comes near (homepage.rs). -->
+							<div class="pip-slot" data-pip="brush" data-clip="/landing/vee/brand" aria-hidden="true"><picture><source media="(prefers-reduced-motion: reduce), (scripting: none)" srcset="/landing/vee/brand-last.webp" /><img src="/landing/vee/brand-first.webp" width="400" height="400" alt="" loading="lazy" decoding="async" /></picture></div>
+						</figcaption>
+						<div class="brand__page">
+							<picture>
+								<source type="image/avif" srcset="/landing/brand/company-report-720.avif 720w, /landing/brand/company-report-1280.avif 1280w" sizes="(max-width: 899px) 92vw, 44vw" />
+								<img src="/landing/brand/company-report-1280.webp" srcset="/landing/brand/company-report-720.webp 720w, /landing/brand/company-report-1280.webp 1280w" sizes="(max-width: 899px) 92vw, 44vw" width="1280" height="1736" loading="lazy" decoding="async" alt="The example report, Longer lives, in the style of Your Company Name Inc.: its logo above the title, its own headline typeface and its four colours on the life-expectancy chart." />
+							</picture>
+						</div>
+					</figure>
+				</div>
+				<h3 class="voices__label" id="h-prebuilt">Prebuilt styles</h3>
+				<div class="voices__track">
+					<div class="voices__stage">
+						<ol class="voices__rail" aria-label="Styles">
+							<li data-voice="sleek">Sleek</li><li data-voice="air">Air</li><li data-voice="scientific">Scientific</li><li data-voice="brutalist">Brutalist</li><li data-voice="hand-drawn">Hand-drawn</li>
+						</ol>
+						<div class="voices__pages">
+							<figure class="voices__sheet" data-voice="sleek"><div class="voices__page" inert data-src="/landing/anchor#rv-chart-0" data-title="Longer lives in Sleek"><noscript><iframe src="/landing/anchor#rv-chart-0" loading="lazy" scrolling="no" tabindex="-1" title="Longer lives in Sleek"></iframe></noscript></div><figcaption>Sleek</figcaption></figure><figure class="voices__sheet" data-voice="air"><div class="voices__page" inert data-src="/landing/anchor-air#rv-chart-0" data-title="Longer lives in Air"><noscript><iframe src="/landing/anchor-air#rv-chart-0" loading="lazy" scrolling="no" tabindex="-1" title="Longer lives in Air"></iframe></noscript></div><figcaption>Air</figcaption></figure><figure class="voices__sheet" data-voice="scientific"><div class="voices__page" inert data-src="/landing/anchor-scientific#rv-chart-0" data-title="Longer lives in Scientific"><noscript><iframe src="/landing/anchor-scientific#rv-chart-0" loading="lazy" scrolling="no" tabindex="-1" title="Longer lives in Scientific"></iframe></noscript></div><figcaption>Scientific</figcaption></figure><figure class="voices__sheet" data-voice="brutalist"><div class="voices__page" inert data-src="/landing/anchor-brutalist#rv-chart-0" data-title="Longer lives in Brutalist"><noscript><iframe src="/landing/anchor-brutalist#rv-chart-0" loading="lazy" scrolling="no" tabindex="-1" title="Longer lives in Brutalist"></iframe></noscript></div><figcaption>Brutalist</figcaption></figure><figure class="voices__sheet" data-voice="hand-drawn"><div class="voices__page" inert data-src="/landing/anchor-hand-drawn#rv-chart-0" data-title="Longer lives in Hand-drawn"><noscript><iframe src="/landing/anchor-hand-drawn#rv-chart-0" loading="lazy" scrolling="no" tabindex="-1" title="Longer lives in Hand-drawn"></iframe></noscript></div><figcaption>Hand-drawn</figcaption></figure>
+						</div>
+					</div>
+				</div>
+			</section>
+
+			<!-- The best elements, named (Daniel, 9 Nov): each with a small specimen made from the page's example, its
+			     data, numbers and words. The site draws the specimens; the chart's lines and the style colours are
+			     written in by the build from the example's CSV and from core's style tokens. -->
+			<section class="best" id="elements" aria-labelledby="h-best">
+				<header class="section-head">
+					<h2 id="h-best">The best elements of Rich Markdown</h2>
+				</header>
+				<ul class="elements">
+					<li class="element element--charts">
+						<h3>Charts</h3>
+						<!-- The number is the registry's chart types, written in by the build; never type one (DEL-18). The link names the gallery, which lists all but the flow chart and the pivot table (FEA-SF-30). -->
+						<p>RichView has its own charting library: <span data-chart-count>56</span> chart types, from line and bar to Sankey diagrams, treemaps and maps, each drawn from the data beside it. The <a href="/docs/charts">chart gallery</a> shows them, with flow charts and pivot tables on pages of their own.</p>
+						<div class="element__spec">
+							<svg class="spec-chart" viewBox="0 0 640 280" role="img" aria-label="A line chart of life expectancy at birth, 1950 to 2019, in years: Africa from 42.8 to 65.2, Americas from 60.8 to 77.5, Asia from 45.6 to 74.9, Europe from 64.6 to 78.8."><line class="grid" x1="30" x2="540" y1="250.0" y2="250.0"/><text class="tick" x="0" y="254.0">40</text><line class="grid" x1="30" x2="540" y1="189.5" y2="189.5"/><text class="tick" x="0" y="193.5">50</text><line class="grid" x1="30" x2="540" y1="129.0" y2="129.0"/><text class="tick" x="0" y="133.0">60</text><line class="grid" x1="30" x2="540" y1="68.5" y2="68.5"/><text class="tick" x="0" y="72.5">70</text><line class="grid" x1="30" x2="540" y1="8.0" y2="8.0"/><text class="tick" x="0" y="12.0">80</text><text class="tick" x="30.0" y="272.0" text-anchor="middle">1950</text><text class="tick" x="177.8" y="272.0" text-anchor="middle">1970</text><text class="tick" x="325.7" y="272.0" text-anchor="middle">1990</text><text class="tick" x="473.5" y="272.0" text-anchor="middle">2010</text><polyline class="series series--africa" points="30.0,233.1 37.4,231.2 44.8,228.8 52.2,226.4 59.6,225.2 67.0,223.4 74.3,221.6 81.7,221.6 89.1,219.1 96.5,217.3 103.9,217.3 111.3,215.5 118.7,211.3 126.1,208.9 133.5,207.7 140.9,206.4 148.3,204.6 155.7,203.4 163.0,201.6 170.4,199.8 177.8,197.4 185.2,194.9 192.6,194.3 200.0,190.1 207.4,188.3 214.8,185.9 222.2,183.4 229.6,181.0 237.0,178.0 244.3,175.0 251.7,172.6 259.1,171.3 266.5,168.9 273.9,169.5 281.3,168.9 288.7,165.3 296.1,162.3 303.5,160.5 310.9,158.6 318.3,157.4 325.7,156.8 333.0,155.6 340.4,154.4 347.8,155.0 355.2,155.0 362.6,154.4 370.0,155.6 377.4,155.0 384.8,155.0 392.2,153.8 399.6,152.6 407.0,152.6 414.3,149.0 421.7,145.9 429.1,142.9 436.5,138.1 443.9,134.4 451.3,129.6 458.7,126.0 466.1,122.3 473.5,119.9 480.9,117.5 488.3,113.9 495.7,110.9 503.0,108.4 510.4,106.6 517.8,104.2 525.2,101.8 532.6,99.4 540.0,97.5"/><polyline class="series series--americas" points="30.0,124.2 37.4,122.3 44.8,120.5 52.2,117.5 59.6,113.9 67.0,112.1 74.3,111.5 81.7,110.9 89.1,109.0 96.5,107.2 103.9,106.0 111.3,103.6 118.7,102.4 126.1,102.4 133.5,100.6 140.9,99.4 148.3,98.1 155.7,96.9 163.0,96.3 170.4,95.1 177.8,93.9 185.2,89.7 192.6,88.5 200.0,86.6 207.4,84.2 214.8,81.2 222.2,79.4 229.6,75.8 237.0,73.3 244.3,71.5 251.7,70.3 259.1,67.3 266.5,64.3 273.9,63.7 281.3,63.1 288.7,61.8 296.1,60.0 303.5,58.2 310.9,57.6 318.3,55.2 325.7,53.4 333.0,52.2 340.4,51.0 347.8,51.0 355.2,49.7 362.6,48.5 370.0,46.7 377.4,44.9 384.8,43.7 392.2,43.1 399.6,40.7 407.0,39.5 414.3,38.2 421.7,37.0 429.1,35.2 436.5,33.4 443.9,32.2 451.3,31.0 458.7,30.4 466.1,29.2 473.5,30.4 480.9,27.4 488.3,26.1 495.7,25.5 503.0,24.9 510.4,24.9 517.8,25.5 525.2,24.9 532.6,24.3 540.0,23.1"/><polyline class="series series--asia" points="30.0,216.1 37.4,210.7 44.8,204.6 52.2,199.8 59.6,196.2 67.0,192.5 74.3,189.5 81.7,186.5 89.1,199.2 96.5,216.7 103.9,245.8 111.3,215.5 118.7,183.4 126.1,173.2 133.5,170.7 140.9,170.7 148.3,168.3 155.7,167.1 163.0,163.5 170.4,160.5 177.8,158.0 185.2,156.2 192.6,151.4 200.0,147.8 207.4,145.3 214.8,142.9 222.2,141.1 229.6,137.5 237.0,133.8 244.3,130.8 251.7,126.6 259.1,122.9 266.5,120.5 273.9,117.5 281.3,115.1 288.7,112.7 296.1,110.9 303.5,108.4 310.9,106.0 318.3,103.6 325.7,101.8 333.0,100.0 340.4,97.5 347.8,94.5 355.2,92.1 362.6,90.9 370.0,89.1 377.4,86.6 384.8,84.8 392.2,82.4 399.6,80.0 407.0,77.6 414.3,75.2 421.7,72.7 429.1,70.9 436.5,67.9 443.9,65.5 451.3,63.7 458.7,62.4 466.1,58.8 473.5,56.4 480.9,54.0 488.3,52.2 495.7,49.7 503.0,47.9 510.4,46.7 517.8,46.1 525.2,44.3 532.6,42.5 540.0,38.9"/><polyline class="series series--europe" points="30.0,101.2 37.4,100.0 44.8,96.3 52.2,93.3 59.6,90.9 67.0,89.1 74.3,88.5 81.7,86.6 89.1,83.0 96.5,80.6 103.9,78.2 111.3,76.4 118.7,76.4 126.1,74.6 133.5,71.5 140.9,70.9 148.3,70.3 155.7,69.7 163.0,69.7 170.4,70.3 177.8,69.1 185.2,67.9 192.6,66.7 200.0,65.5 207.4,64.9 214.8,64.9 222.2,64.9 229.6,63.7 237.0,63.1 244.3,62.4 251.7,61.8 259.1,60.0 266.5,58.8 273.9,58.2 281.3,57.0 288.7,55.8 296.1,52.8 303.5,51.0 310.9,51.0 318.3,50.4 325.7,51.0 333.0,51.0 340.4,52.2 347.8,54.0 355.2,54.6 362.6,54.0 370.0,51.0 377.4,47.9 384.8,46.1 392.2,46.7 399.6,44.9 407.0,43.1 414.3,42.5 421.7,41.9 429.1,39.5 436.5,38.2 443.9,35.2 451.3,33.4 458.7,31.6 466.1,28.6 473.5,26.8 480.9,24.3 488.3,23.1 495.7,21.9 503.0,20.7 510.4,20.7 517.8,18.9 525.2,17.7 532.6,16.5 540.0,15.3"/><text class="name name--europe" x="548.0" y="19.3">Europe</text><text class="name name--americas" x="548.0" y="34.3">Americas</text><text class="name name--asia" x="548.0" y="49.3">Asia</text><text class="name name--africa" x="548.0" y="101.5">Africa</text><circle class="grid" cx="103.9" cy="245.8" r="4" fill="none"/><text class="note" x="112.9" y="249.8">Famine in China, 1959&#8211;61</text></svg>
+							<p class="spec-chart__source">Life expectancy at birth, 1950&#8211;2019. Data: Gapminder (CC BY 4.0).</p>
+						</div>
+					</li>
+					<li class="element element--metrics">
+						<h3>Metrics</h3>
+						<p>The one number that matters, with what it counts and how it moved.</p>
+						<div class="element__spec spec-metric"><b>78.8</b><span>Years a newborn in Europe could expect to live, 2019</span><span class="up">+14.2 years since 1950</span></div>
+					</li>
+					<li class="element element--callouts">
+						<h3>Callouts</h3>
+						<p>An aside that tells the reader which way the evidence points.</p>
+						<div class="element__spec"><p class="spec-callout"><b>Why the dip.</b> The sharp fall in Asia around 1960 is the Great Chinese Famine of 1959&#8211;61.</p></div>
+					</li>
+					<li class="element element--tables">
+						<h3>Tables</h3>
+						<p>Exact values in columns a reader can sort.</p>
+						<div class="element__spec">
+							<table class="spec-table">
+								<caption>Years gained, 1950 to 2019</caption>
+								<thead><tr><th scope="col">Region</th><th scope="col">1950</th><th scope="col">2019</th><th scope="col">Gained</th></tr></thead>
+								<tbody>
+									<tr><th scope="row">Asia</th><td>45.6</td><td>74.9</td><td>29.3</td></tr>
+									<tr><th scope="row">Africa</th><td>42.8</td><td>65.2</td><td>22.4</td></tr>
+									<tr><th scope="row">Americas</th><td>60.8</td><td>77.5</td><td>16.7</td></tr>
+									<tr><th scope="row">Europe</th><td>64.6</td><td>78.8</td><td>14.2</td></tr>
+								</tbody>
+							</table>
+						</div>
+					</li>
+					<li class="element element--images">
+						<h3>Images</h3>
+						<p>Your own pictures, or credited photos from Unsplash.</p>
+						<figure class="element__spec spec-image">
+							<img src="https://images.unsplash.com/photo-1658909913848-1680f5d1af61?ixid=M3wxMTE0NDQ4fDB8MXxhbGx8fHx8fHx8fHwxNzk0MjMzMTAzfA&amp;ixlib=rb-4.1.0&amp;w=800&amp;q=75&amp;fm=jpg&amp;fit=max" width="800" height="320" loading="lazy" decoding="async" alt="A small child&#8217;s hand holding the finger of an older person&#8217;s weathered hand" />
+							<figcaption>Photo by <a href="https://unsplash.com/@loumevisser?utm_source=richview&amp;utm_medium=referral">Loume Visser</a> on <a href="https://unsplash.com/?utm_source=richview&amp;utm_medium=referral">Unsplash</a></figcaption>
+						</figure>
+					</li>
+					<li class="element element--type">
+						<h3>Typography</h3>
+						<p>Curly quotes, dashes and footnotes, set as a typesetter would.</p>
+						<div class="element__spec"><p class="spec-type">&#8220;Longer lives&#8221; &#8211; 1950 to 2019<sup>1</sup></p></div>
+					</li>
+					<li class="element element--colour">
+						<h3>Colour</h3>
+						<p>Each style brings its own accent; RichView derives the tints from it and checks every palette for contrast and colour vision.</p>
+						<div class="element__spec"><ul class="spec-colour"><li style="--chip:oklch(0.5464 0.2508 263.51)"><span>Sleek</span><i></i><i></i><i></i></li><li style="--chip:oklch(0.48 0.22 264)"><span>Air</span><i></i><i></i><i></i></li><li style="--chip:oklch(0.5196 0.1248 247.06)"><span>Scientific</span><i></i><i></i><i></i></li><li style="--chip:oklch(0.4128 0.1233 255.65)"><span>Brutalist</span><i></i><i></i><i></i></li><li style="--chip:oklch(0.52 0.174 31)"><span>Hand-drawn</span><i></i><i></i><i></i></li></ul></div>
+					</li>
+					<li class="element element--more">
+						<h3>And more</h3>
+						<ul class="spec-more">
+							<li>Annotations</li>
+							<li>Maths</li>
+							<li>Footnotes</li>
+							<li>Tabs</li>
+							<li>Scrollytelling</li>
+							<li>Video</li>
+							<li>Audio</li>
+							<li>Embeds</li>
+						</ul>
+						<p class="best__more"><a href="/docs/elements">All elements in the docs &#8594;</a></p>
+					</li>
+				</ul>
+			</section>
+
+			<section class="ecosystem" id="ecosystem" aria-labelledby="h-ecosystem">
+				<header class="section-head">
+					<h2 id="h-ecosystem">RichView is a whole ecosystem.</h2>
+				</header>
+				<ul class="eco">
+					<li class="eco__card eco__card--link">
+						<h3><a href="#elements">Rich Markdown <span aria-hidden="true">&#8593;</span></a></h3>
+						<p>Your agent writes it, guided by <code>richview learn</code>.</p>
+						<pre class="hl eco__visual"><code data-hl="rmd"><span class="hl-mark">##</span><span class="hl-heading"> The evidence</span>
+
+<span class="hl-fence">```</span><span class="hl-tag">chart</span>
+<span class="hl-key">type</span><span class="hl-punc">:</span> <span class="hl-val">bar</span>
+<span class="hl-key">title</span><span class="hl-punc">:</span> <span class="hl-val">Share of mentions</span>
+<span class="hl-key">data</span><span class="hl-punc">:</span> <span class="hl-punc">{</span> <span class="hl-key">csv</span><span class="hl-punc">:</span> <span class="hl-val">data/hn.csv</span> <span class="hl-punc">}</span>
+<span class="hl-key">encoding</span><span class="hl-punc">:</span> <span class="hl-punc">{</span> <span class="hl-key">x</span><span class="hl-punc">:</span> <span class="hl-val">month</span><span class="hl-punc">,</span> <span class="hl-key">y</span><span class="hl-punc">:</span> <span class="hl-val">anthropic_share</span> <span class="hl-punc">}</span>
+<span class="hl-fence">```</span>
+
+<span class="hl-em">*Source: Hacker News items, ClickHouse public copy.*</span></code></pre>
+					</li>
+					<li class="eco__card">
+						<h3><a href="/docs/first-report">Renderer <span aria-hidden="true">&#8594;</span></a></h3>
+						<p>Validation and chart diagnostics, then one self-contained HTML report.</p>
+						<div class="eco__visual mini-chart" aria-hidden="true"><i style="--h: 4.4%"><em>3%</em></i><i style="--h: 26.7%"><em>18%</em></i><i style="--h: 62.8%"><em>43%</em></i><i style="--h: 100%"><em>68%</em></i></div>
+					</li>
+					<li class="eco__card">
+						<h3><a href="/docs/styles">Styles <span aria-hidden="true">&#8594;</span></a></h3>
+						<p>Your brand, decided once and reused every time.</p>
+						<div class="eco__visual eco__visual--tiles" aria-hidden="true">
+							<div class="theme-tiles"><i class="tile" style="--tile-bg:oklch(0.16 0.015 260);--tile-ink:oklch(0.95 0.005 260);--tile-rule:oklch(0.30 0.016 260);--tile-accent:oklch(0.5464 0.2508 263.51);--tile-font:Space Grotesk, Inter, sans-serif;--tile-radius:12px" title="Sleek">Aa</i><i class="tile" style="--tile-bg:oklch(1 0 0);--tile-ink:oklch(0 0 0);--tile-rule:oklch(0.8635 0.0277 267.5);--tile-accent:oklch(0.48 0.22 264);--tile-font:Space Grotesk, Inter, sans-serif;--tile-radius:12px" title="Air">Aa</i><i class="tile" style="--tile-bg:oklch(0.99 0.004 70);--tile-ink:oklch(0.18 0.006 70);--tile-rule:oklch(0.88 0.006 70);--tile-accent:oklch(0.5196 0.1248 247.06);--tile-font:RichView Serif, Georgia, serif;--tile-radius:2px" title="Scientific">Aa</i><i class="tile" style="--tile-bg:oklch(0.985 0.004 70);--tile-ink:oklch(0.16 0.005 70);--tile-rule:oklch(0.16 0.005 70);--tile-accent:oklch(0.4128 0.1233 255.65);--tile-font:Big Shoulders, Arial Narrow, sans-serif;--tile-radius:0px" title="Brutalist">Aa</i><i class="tile" style="--tile-bg:oklch(0.982 0.007 85);--tile-ink:oklch(0.22 0.004 85);--tile-rule:oklch(0.874 0.013 85);--tile-accent:oklch(0.52 0.174 31);--tile-font:Patrick Hand, Newsreader, Georgia, serif;--tile-radius:0px" title="Hand-drawn">Aa</i></div>
+							<pre class="hl"><code data-hl="yaml"><span class="hl-key">styles</span><span class="hl-punc">:</span> <span class="hl-punc">[</span><span class="hl-val">scientific</span><span class="hl-punc">,</span> <span class="hl-val">report.rstyle.yaml</span><span class="hl-punc">]</span></code></pre>
+						</div>
+					</li>
+					<li class="eco__card eco__card--doc">
+						<h3><a href="/docs/backgrounds">Backgrounds <span aria-hidden="true">&#8594;</span></a></h3>
+						<p>Your report on a background of its own, set in its style.</p>
+						<div class="eco__visual" aria-hidden="true">
+							<div class="bg-field"><span class="bg-field__page"><i></i><i></i><b><em style="--h: 45%"></em><em style="--h: 70%"></em><em style="--h: 100%"></em></b><i></i></span></div>
+						</div>
+					</li>
+					<li class="eco__card">
+						<h3><a href="/docs/vscode">VS Code extension <span aria-hidden="true">&#8594;</span></a></h3>
+						<p>Live preview beside the source. <a href="/docs/vscode">Build it from source</a> for now.</p>
+						<div class="eco__visual" aria-hidden="true">
+							<div class="split"><span class="split__src"><i></i><i></i><i class="hi"></i><i></i><i></i></span><span class="split__view"><i></i><i></i><i></i><i></i></span></div>
+						</div>
+					</li>
+					<li class="eco__card">
+						<h3><a href="/docs/self-hosting">Report server <span aria-hidden="true">&#8594;</span></a></h3>
+						<p>Share a stable, versioned link.</p>
+						<div class="eco__visual" aria-hidden="true">
+							<ul class="versions"><li><code>/r/weekly</code><span>latest</span></li><li><code>/r/weekly/v/1.2.0</code></li><li><code>/r/weekly/v/1.1.0</code></li></ul>
+						</div>
+					</li>
+					<li class="eco__card">
+						<h3><a href="/docs/slides">Slides <span aria-hidden="true">&#8594;</span></a></h3>
+						<p>Present charts, numbers and text in a deck.</p>
+						<div class="eco__visual" aria-hidden="true">
+							<img class="eco__slide" src="/landing/slides/warmest-years.webp" alt="" width="640" height="360" loading="lazy" decoding="async" />
+						</div>
+					</li>
+				</ul>
+			</section>
+
+			
+
+			<section class="close" id="close" aria-labelledby="h-close">
+				<h2 id="h-close">Try it right now and see how simple it is.</h2>
+				<p class="close__note">Of course, you won't be doing any of this: it's for your agent.</p>
+				<div class="close__sheet">
+					<div class="prompt" data-prompt><p class="prompt__label">Let your agent make your first report.</p><div class="prompt__box"><pre class="prompt__text" tabindex="0"><code>Install RichView from https://github.com/1vecera/richview/releases/latest and run richview learn. Then make me a beautiful report from my data, or from the starter example if I have none. Check it, fix anything it flags, and show me the result. Keep everything on my machine.</code></pre><button class="prompt__copy" type="button" data-copy>Copy</button></div><p class="prompt__status" role="status" aria-live="polite"></p></div>
+					<!-- Vee waves, a card under one arm. The still is the clip's first frame, or Vee at rest with reduced motion or without
+					     scripts; the site runtime gives the slot its clip as the reader comes near (homepage.rs). -->
+					<div class="pip-slot" data-pip="wave" data-clip="/landing/vee/wave" aria-hidden="true"><picture><source media="(prefers-reduced-motion: reduce), (scripting: none)" srcset="/landing/vee/wave-rest.webp" /><img src="/landing/vee/wave-first.webp" width="400" height="400" alt="" loading="lazy" decoding="async" /></picture></div>
+				</div>
+				<!-- Release updates: one email field and its button, and one line that says what the reader signs up
+				     for (Daniel, 9 Nov). Pressing the button is the consent the line describes. -->
+				<div class="updates" id="signup">
+					<form id="interest-form" action="/api/interest" method="post">
+						<label class="updates__label" for="interest-email">Get release updates.</label>
+						<div class="updates__input">
+							<input id="interest-email" name="email" type="email" autocomplete="email" maxlength="254" required placeholder="you@example.com" />
+							<button class="btn btn--primary" type="submit" disabled>Keep me updated &#8594;</button>
+						</div>
+						<div class="honeypot" aria-hidden="true"><label for="interest-website">Website</label><input id="interest-website" name="website" type="text" tabindex="-1" autocomplete="off" /></div>
+						<p class="updates__terms">You&#8217;ll get RichView release and product updates by email. <a href="/privacy">Privacy</a></p>
+						<p id="interest-status" role="status" aria-live="polite"></p>
+						<noscript><p>Signing up requires JavaScript so we can show whether your email was saved.</p></noscript>
+					</form>
+				</div>
+				<p class="close__open">RichView is open source and MIT licensed.</p>
+			</section>
+
+		</main>
+
+		<footer class="foot"><span>RichView · Daniel Vecera</span><div><a href="/showcase/openai-vs-anthropic/">Flagship report</a><a href="/docs/charts">Chart gallery</a><a href="/docs/">Docs</a><a href="/about">About</a><a href="/impressum">Impressum</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/licenses">Font licences</a><a href="/third-party-notices.txt">Third-party notices</a></div></footer>
+
+		<script src="/landing/bootstrap.js"></script>
+	</body>
+</html>

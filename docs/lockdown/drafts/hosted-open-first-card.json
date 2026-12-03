@@ -1,0 +1,59 @@
+{
+ "id": "drafts-hosted-open-first",
+ "title": "Draft card: hosted reports open as reports; editing in the browser is an experiment a person turns on",
+ "status": "draft",
+ "summary": "A draft card written under DEL-06 from Daniel's dictations of 29 November 2026 about the hosted app. INT-26's accepted answer gives a report's author Edit in the browser whenever they are signed in, and the online editor's drafts (DRAFT-22, DRAFT-23, DRAFT-25 and DRAFT-26) make it the row's default and the start of New report. DRAFT-38 belongs in part 04c beside them; it amends INT-26's server bullet, which only Daniel can change, and the four drafts as listed under its proposal. The build follows it now and names INT-26 under `assumed:`.",
+ "items": [
+  {
+   "id": "DRAFT-38",
+   "part": "04c-features-surfaces",
+   "kind": "feature",
+   "importance": "key",
+   "refId": "F-WEB-OPEN-FIRST",
+   "group": "Hosted editor",
+   "title": "Reports open as reports; editing in the browser is an experiment a person turns on",
+   "question": "On a RichView server, what does selecting a report do, who sees Edit, and is the browser editor on for everyone who may edit?",
+   "why": "Daniel uses hosted RichView and on 29 November called the browser editing the most annoying thing in the product: selecting a report in the library opened the editor, the editor is not polished, and the way people should change a report is their agent. INT-26 lets an author edit a report's source in the browser whenever they are signed in, and DRAFT-22, DRAFT-25 and DRAFT-26 make the editor the row's destination and New report's start. This card makes the editor a backup a person turns on, and the agent the way a report changes.",
+   "proposed": "**Selecting a report opens the report, for everyone. Editing in the browser is an experiment, off for each person until they turn it on, and the way to change a report is the author's agent.**\n\n- **The row is the report.** In the library a report's row opens the report (`/r/…`), whatever the person may do with it. Its ⋯ menu keeps Open report, Copy link, Sharing and versions and Delete.\n- **The switch.** Account has one switch, Edit in the browser, tagged Experimental and off by default. It is kept on the person's record on the server, so it holds in every browser they sign in with, and they turn it off the same way. It works without script.\n- **With the switch on**, Edit shows to a person who holds the edit right (FEA-SF-19), and to nobody else: beside the row on hover or focus and in its menu, on the report's page beside Open report, and in the bar above the report beside Share. New report opens the editor on its starter (DRAFT-25).\n- **With the switch off**, nothing offers the editor. The report's page gives a person who may edit it **Change this report**: words to paste into a coding agent, with the report's link, address, version and the app's server filled in, following the shipped command line (`richview check`, then `richview publish --slug … --server …` after raising the version), and a link to the publishing docs that explain it; it says the editor is an experiment that can be turned on in Account. The bar above the report offers Change, which leads there. New report gives the same kind of words for a new report.\n- **A typed or old address.** `/reports/…/edit` with the switch off sends the person to the report's page, which says editing in the browser is off and how to change the report. Someone without the edit right goes there as today (DRAFT-23).\n- **Asking for room.** On the hosted service, the Members page's usage says where to ask for more space: daniel@richview.ai.\n\nWhat this changes in other cards:\n\n- **INT-26** (accepted; only Daniel changes it): the server bullet \"quick source edits by the page's author: when signed in as its author, Edit opens …\" gains \"once the author has turned on editing in the browser, an experiment that is off by default; until then the page offers the words for their agent\".\n- **DRAFT-22**: \"Reports open in the editor now\" becomes \"Reports open in the editor for a person who turned it on\".\n- **DRAFT-23**: \"The Edit action, Save version and New report show only to people whose rights allow them\" adds \"and who turned on editing in the browser\"; the edit route sends a person with the right and the switch off to the report's page.\n- **DRAFT-25**: New report opens the editor on the starter only with the switch on; otherwise it gives the agent's words.\n- **DRAFT-26**: \"Edit appears on hover for people with the Edit right\" adds \"who turned on editing in the browser\"; the menu gains Edit in the browser for them.",
+   "options": [
+    {
+     "label": "Off by default, a switch per person, the agent's words in its place, as proposed",
+     "detail": "What Daniel asked for on 29 November: reports open as reports, the editor is a backup a person chooses, and the agent path is shown where Edit was. Costs one stored flag per person and a second set of words on the report's page."
+    },
+    {
+     "label": "Off by default, a switch per organization",
+     "detail": "An owner turns the editor on for everyone. Fewer switches, but a person cannot keep it off for themselves, and Daniel's words were about each person's default."
+    },
+    {
+     "label": "Keep the editor on for authors and only stop the row from opening it",
+     "detail": "Fixes the click, keeps Edit everywhere. Daniel asked for the editor to be experimental and opt-in, so this does less than he said."
+    }
+   ],
+   "recommendation": "Off by default, a switch per person, the agent's words in its place: it is what Daniel dictated on 29 November, and it keeps every editor feature for whoever turns it on.",
+   "confidence": "stated",
+   "sources": [
+    {
+     "label": "Daniel on the hosted app, 12:00: \"The way I want it to work is when you click on something, I want it automatically to open. We want to have two buttons, open report and edit, and when you click on open report and … you're the editor, then you have a button edit here, which is visible only to you … overall make the editor less prominent. This is just like a backup option for people on the server … have a link, like, ask your agent to do stuff … if you need more space, just ping me.\"",
+     "ref": "screen annotation of 29 Nov 2026, 12:00, frames 2 to 6",
+     "date": "2026-11-29"
+    },
+    {
+     "label": "Daniel on the hosted app, 17:00: \"the weird editing, which is not polished at all, and I would like to have it as experimental … by default, you should just open the report … for me that is right now the most annoying thing.\"",
+     "ref": "screen annotation of 29 Nov 2026, 17:00",
+     "date": "2026-11-29"
+    },
+    {
+     "label": "Daniel's INT-26 answer: no WYSIWYG or full browser editor; servers offer publish approval and an author's quick source edit in an embedded code editor with validation",
+     "ref": "INT-26",
+     "date": "2026-10-26"
+    },
+    {
+     "label": "The online editor's draft cards",
+     "ref": "docs/lockdown/drafts/online-editor-cards.json",
+     "date": "2026-11-25"
+    }
+   ],
+   "conflicts": "INT-26's accepted answer makes Edit available to a signed-in author with no switch; this card keeps the editor but turns it off until the person turns it on. DRAFT-22, DRAFT-23, DRAFT-25 and DRAFT-26 make the editor the row's destination and New report's start; this card amends them as listed."
+  }
+ ]
+}

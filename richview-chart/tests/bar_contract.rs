@@ -207,3 +207,33 @@ fn the_runtime_keeps_the_axis_of_values_a_grid_step_apart() {
     ];
     runtime_matches_native(&spec(), &rows);
 }
+
+/// A rule's note never runs on from a category name on its line: at a phone's width the docs
+/// example once read "Terminal 1 North15-minute promise".
+#[test]
+fn a_rule_note_keeps_an_em_from_the_names_beside_it() {
+    let spec = serde_json::json!({
+        "type": "bar",
+        "title": "Terminal 1 North kept passengers waiting twice the promised time",
+        "encoding": {"x": "checkpoint", "y": "minutes"},
+        "highlight": {"by": "checkpoint", "include": ["Terminal 1 North"]},
+        "annotations": [{"kind": "line", "at": {"y": 15}, "text": "15-minute promise"}],
+        "axes": {"y": {"label": "Median wait (minutes)"}}
+    });
+    let rows: Vec<serde_json::Value> = [
+        ("Terminal 1 North", 31),
+        ("Terminal 2 West", 14),
+        ("Terminal 1 South", 12),
+        ("Terminal 3", 11),
+        ("Terminal 2 East", 9),
+        ("Transfer hall", 7),
+        ("Fast track", 4),
+    ]
+    .iter()
+    .map(|(c, m)| serde_json::json!({"checkpoint": c, "minutes": m}))
+    .collect();
+    for width in [320.0, 328.0, 390.0, 640.0, 800.0] {
+        let g = draw_at(&spec, &rows, width);
+        assert_eq!(joined_names(&g), None, "at {width} px");
+    }
+}

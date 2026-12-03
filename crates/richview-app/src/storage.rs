@@ -10,6 +10,23 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+/// Fonts shipped with the application are public. Fonts uploaded with a report follow
+/// that report's access rules and stay embedded in its HTML.
+static PUBLIC_FONTS: std::sync::LazyLock<std::collections::BTreeSet<String>> =
+    std::sync::LazyLock::new(|| {
+        #[derive(Deserialize)]
+        struct Face {
+            sha256: String,
+        }
+        #[derive(Deserialize)]
+        struct Manifest {
+            faces: Vec<Face>,
+        }
+        let manifest: Manifest = serde_json::from_str(richview_core::font_assets::MANIFEST)
+            .expect("bundled font manifest");
+        manifest.faces.into_iter().map(|face| face.sha256).collect()
+    });
+
 /// A validated hosted report address, with a permanent organization and a separate slug.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReportKey(String);
@@ -576,6 +593,7 @@ impl FsStorage {
                     fs::remove_file(entry.path()).map_err(|e| e.to_string())?;
                 }
             }
+            crate::access::sync_directory(&dir)?;
             Ok(true)
         })
         .map_err(|e| e.to_string())
@@ -593,7 +611,7 @@ impl FsStorage {
             let dir = parent.join(org);
             reject_symlink(&dir)?;
             match fs::remove_dir_all(&dir) {
-                Ok(()) => Ok(()),
+                Ok(()) => crate::access::sync_directory(&parent).map_err(Into::into),
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
                 Err(error) => Err(error.to_string().into()),
             }
@@ -1039,45 +1057,93 @@ impl FsStorage {
     /// Keeps the runtime a stored report links to, once, under its content id. A version is
     /// permanent, so every runtime it was published against stays served.
     pub fn keep_runtime(&self, id: &str, js: &str, wasm: &[u8]) -> Result<(), String> {
+        self.keep_asset(&format!("{id}.js"), js.as_bytes())?;
+        self.keep_asset(&format!("{id}_bg.wasm"), wasm)
+    }
+
+    fn keep_asset(&self, name: &str, bytes: &[u8]) -> Result<(), String> {
         let dir = self.dir.join("_runtime");
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        for (name, bytes) in [
-            (format!("{id}.js"), js.as_bytes()),
-            (format!("{id}_bg.wasm"), wasm),
-        ] {
-            let path = dir.join(&name);
-            reject_symlink(&path)?;
-            if !path.exists() {
-                // A staging file of its own for each call: two publishes that find the runtime
-                // missing at once both write it, and what each writes is the same bytes.
-                let mut nonce = [0u8; 8];
-                getrandom::fill(&mut nonce).map_err(|e| e.to_string())?;
-                let staging = dir.join(format!(
-                    ".{name}.{}.{:016x}",
-                    std::process::id(),
-                    u64::from_be_bytes(nonce)
-                ));
-                let installed = write_synced(&staging, bytes)
-                    .and_then(|()| fs::rename(&staging, &path).map_err(|e| e.to_string()));
-                if installed.is_err() {
-                    let _ = fs::remove_file(&staging);
-                    // Where a rename cannot replace a file, the other publish's copy stands.
-                    if !path.is_file() {
-                        return installed;
-                    }
+        let path = dir.join(name);
+        reject_symlink(&path)?;
+        if !path.exists() {
+            // A staging file of its own for each call: two publishes that find the runtime
+            // missing at once both write it, and what each writes is the same bytes.
+            let mut nonce = [0u8; 8];
+            getrandom::fill(&mut nonce).map_err(|e| e.to_string())?;
+            let staging = dir.join(format!(
+                ".{name}.{}.{:016x}",
+                std::process::id(),
+                u64::from_be_bytes(nonce)
+            ));
+            let installed = write_synced(&staging, bytes)
+                .and_then(|()| fs::rename(&staging, &path).map_err(|e| e.to_string()));
+            if installed.is_err() {
+                let _ = fs::remove_file(&staging);
+                // Where a rename cannot replace a file, the other publish's copy stands.
+                if !path.is_file() {
+                    return installed;
                 }
             }
         }
         Ok(())
     }
 
-    /// A kept runtime file by name (`<id>.js` or `<id>_bg.wasm`); other names are not found.
+    /// Store WOFF2 sources from the rendered stylesheet by digest and link those exact bytes.
+    /// Only the stylesheet is rewritten. The source, offline downloads and report text stay intact.
+    pub(crate) fn link_fonts(&self, html: &str) -> Result<String, String> {
+        use base64::Engine as _;
+        let Some((head, rest)) = html.split_once("<style>") else {
+            return Ok(html.to_owned());
+        };
+        let (mut css, body) = rest
+            .split_once("</style>")
+            .ok_or("Incomplete report stylesheet")?;
+        let mut linked = String::with_capacity(html.len());
+        linked.push_str(&head.replacen("font-src data:;", "font-src 'self' data:;", 1));
+        linked.push_str("<style>");
+        const PREFIX: &str = "data:font/woff2;base64,";
+        while let Some((before, after)) = css.split_once(PREFIX) {
+            linked.push_str(before);
+            if !["url(", "url(\"", "url('"]
+                .iter()
+                .any(|prefix| before.ends_with(prefix))
+            {
+                linked.push_str(PREFIX);
+                css = after;
+                continue;
+            }
+            let end = after.find([')', '\'', '"']).ok_or("Incomplete font URL")?;
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(&after[..end])
+                .map_err(|_| "Invalid WOFF2 font data")?;
+            let digest = format!("{:x}", Sha256::digest(&bytes));
+            if PUBLIC_FONTS.contains(&digest) {
+                let name = format!("{digest}.woff2");
+                self.keep_asset(&name, &bytes)?;
+                linked.push_str("/_rv/");
+                linked.push_str(&name);
+            } else {
+                linked.push_str(PREFIX);
+                linked.push_str(&after[..end]);
+            }
+            css = &after[end..];
+        }
+        linked.push_str(css);
+        linked.push_str("</style>");
+        linked.push_str(body);
+        Ok(linked)
+    }
+
+    /// Read an immutable runtime or bundled font by its content-hashed filename.
     pub fn runtime_file(&self, name: &str) -> Result<Option<Vec<u8>>, String> {
         let id = name
             .strip_suffix(".js")
             .or_else(|| name.strip_suffix("_bg.wasm"))
+            .or_else(|| name.strip_suffix(".woff2"))
             .unwrap_or_default();
-        if id.len() != 16
+        let length = if name.ends_with(".woff2") { 64 } else { 16 };
+        if id.len() != length
             || !id
                 .bytes()
                 .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
@@ -1311,6 +1377,38 @@ fn write_synced(path: &Path, bytes: &[u8]) -> Result<(), String> {
 #[cfg(test)]
 mod runtime_install_tests {
     use super::*;
+
+    #[test]
+    fn only_bundled_fonts_in_the_stylesheet_become_public_assets() {
+        use base64::Engine as _;
+        let dir = tempfile::tempdir().unwrap();
+        let storage = FsStorage::new(dir.path()).unwrap();
+        let catalog = richview_core::bundled_font_catalog();
+        let payload = regex::Regex::new(r"data:font/woff2;base64,([A-Za-z0-9+/=]+)")
+            .unwrap()
+            .captures(&catalog)
+            .unwrap();
+        let url = &payload[0];
+        let font = base64::engine::general_purpose::STANDARD
+            .decode(&payload[1])
+            .unwrap();
+        let private = "data:font/woff2;base64,d09GMg==";
+        let html = format!(
+            "<meta content=\"font-src data:;\"><style>@font-face{{src:url('{url}')}} @font-face{{src:url({private})}}</style><p>{url}</p>"
+        );
+        let result = storage.link_fonts(&html).unwrap();
+        let file = format!("{:x}.woff2", Sha256::digest(&font));
+        assert!(result.contains(&format!("url('/_rv/{file}')")));
+        assert!(result.contains(&format!("url({private})")));
+        assert!(result.ends_with(&format!("<p>{url}</p>")));
+        assert_eq!(storage.runtime_file(&file).unwrap(), Some(font));
+        assert_eq!(
+            storage
+                .runtime_file(&format!("{:x}.woff2", Sha256::digest(b"wOF2")))
+                .unwrap(),
+            None
+        );
+    }
 
     #[test]
     fn publishes_that_find_the_runtime_missing_together_all_keep_it() {

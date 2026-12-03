@@ -365,3 +365,28 @@ fn the_runtime_draws_the_arrows_the_exact_rows_kept_and_sized() {
     ];
     runtime_matches_native(&with_size(), &rows);
 }
+
+#[test]
+fn arrows_that_sit_on_zero_do_not_stand_on_a_baseline() {
+    let baseline = |rows: &[Value]| {
+        draw(&spec(), rows).panels[0].items.iter().any(|i| {
+            matches!(
+                i,
+                Item::Line {
+                    role: Role::Baseline,
+                    ..
+                }
+            )
+        })
+    };
+    // Positions from zero up: the plot passes zero only for half an arrow, so the zero line is a
+    // gridline there. A baseline would run through the bottom row of arrows.
+    let grid: Vec<(f64, f64, f64)> = [0.0, 50.0, 100.0]
+        .into_iter()
+        .flat_map(|b| [0.0, 50.0, 100.0].into_iter().map(move |a| (a, b, 45.0)))
+        .collect();
+    assert!(!baseline(&arrows(&grid)), "no baseline under arrows that sit on zero");
+    // Positions on both sides of zero keep their baseline.
+    let around = [(-50.0, -50.0, 0.0), (0.0, 0.0, 90.0), (50.0, 50.0, 180.0)];
+    assert!(baseline(&arrows(&around)), "zero inside the data is the baseline");
+}

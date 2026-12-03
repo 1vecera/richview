@@ -1045,7 +1045,7 @@ fn render_document_in_scope(
         ""
     };
     let mut css = format!(
-        "{}\n{}\n{}\n{}{}{}{}{PRINT_CSS}{}",
+        "{}\n{}body{{{BODY_TEXT}}}.rv-report{{{RHYTHM}}}{TABLE_CSS}\n{}\n{}{TABLE_ELEMENTS_CSS}{}{}{}{PRINT_CSS}{}",
         resolved.font_css,
         style::base_css(),
         resolved.css,
@@ -1327,12 +1327,12 @@ fn drop_refound_files(diagnostics: &mut Vec<Diagnostic>, attached: usize) {
 /// each complete text after decoding; script-safe escaping prevents a notice delimiter from
 /// becoming executable HTML.
 fn used_font_notices(font_css: &str) -> String {
-    // A face that lends a family its script digits or signs names its lender after the rule:
-    // `/* script digits from RichView Serif */`.
-    let lenders = font_css
-        .split("/* script ")
-        .skip(1)
-        .filter_map(|tail| tail.split(" */").next()?.split_once(" from "))
+    // A face that lends a family its script digits or signs, or charts their figures, names its
+    // lender after the rule: `/* script digits from RichView Serif */`, `/* figures from … */`.
+    let lenders = ["/* script ", "/* figures "]
+        .into_iter()
+        .flat_map(|marker| font_css.split(marker).skip(1))
+        .filter_map(|tail| tail.split(" */").next()?.split_once("from "))
         .map(|(_, lender)| lender);
     let used: std::collections::BTreeSet<String> = font_css
         .split("font-family: \"")
@@ -1348,55 +1348,8 @@ fn used_font_notices(font_css: &str) -> String {
             other => other.to_owned(),
         })
         .collect();
-    let fonts = [
-        (
-            "Big Shoulders",
-            include_str!("../assets/font-licenses/big-shoulders.txt"),
-        ),
-        ("Geist", include_str!("../assets/font-licenses/geist.txt")),
-        (
-            "Geist Mono",
-            include_str!("../assets/font-licenses/geist-mono.txt"),
-        ),
-        (
-            "IBM Plex Mono",
-            include_str!("../assets/font-licenses/ibm-plex-mono.txt"),
-        ),
-        (
-            "Newsreader",
-            include_str!("../assets/font-licenses/newsreader.txt"),
-        ),
-        (
-            "Patrick Hand",
-            include_str!("../assets/font-licenses/patrick-hand.txt"),
-        ),
-        (
-            "Source Code Pro",
-            include_str!("../assets/font-licenses/source-code-pro.txt"),
-        ),
-        (
-            "Source Sans 3",
-            include_str!("../assets/font-licenses/source-sans-3.txt"),
-        ),
-        (
-            "Source Serif 4",
-            include_str!("../assets/font-licenses/source-serif-4.txt"),
-        ),
-        (
-            "Space Grotesk",
-            include_str!("../assets/font-licenses/space-grotesk.txt"),
-        ),
-        (
-            "Space Mono",
-            include_str!("../assets/font-licenses/space-mono.txt"),
-        ),
-        (
-            "STIX Two Math",
-            include_str!("../assets/font-licenses/stix-two-math.txt"),
-        ),
-    ];
-    let mut fonts: Vec<Value> = fonts
-        .into_iter()
+    let mut fonts: Vec<Value> = crate::font_assets::LICENSES
+        .iter()
         .filter(|(font, _)| used.contains(&font.to_lowercase()))
         .map(|(font, license)| json!({"font":font,"license":license}))
         .collect();
@@ -2312,6 +2265,7 @@ const SCROLLY_CSS: &str = include_str!("../assets/scrolly.css");
 /// The columns' layout, emitted only by reports that hold them (FEA-RP-68).
 const COLUMNS_CSS: &str = include_str!("../assets/columns.css");
 const TABLE_FILTER_CSS: &str = include_str!("../assets/table-filter.css");
+use richview_chart_spec::css::{BODY_TEXT, RHYTHM, TABLE_CSS, TABLE_ELEMENTS_CSS};
 const TABLE_ACTIONS_CSS: &str = include_str!("../assets/table-actions.css");
 /// A short label of several words in a table cell stands on one line where the runtime found
 /// that the table then fits its box, or scrolls either way, and is no taller than with its
@@ -2327,16 +2281,11 @@ const TABLE_LABEL_CSS: &str = "@media screen{.rv-table[data-rv-labels=line] td.l
 /// that the table fits the page, which does not scroll.
 const EXTRA_CSS: &str = r#"
 .rv-print-only{display:none}
-.rv-report__body :is(th,td),.rv-chart-dialog :is(th,td){vertical-align:baseline}.rv-report__body td:is(.date,.id){white-space:nowrap}@media screen{.rv-report__body td.num,.rv-chart-dialog td.num{white-space:nowrap}}
-.rv-table .center{text-align:center}.rv-table details{margin-block:1rem}.rv-table summary{cursor:pointer;color:var(--rv-link);font-family:var(--rv-font-mono);font-size:.8rem}.rv-table tfoot{font-weight:600;border-top:1px solid var(--rv-rule)}
-.rv-table th button{background:none;border:0;color:inherit;font:inherit;text-align:inherit;padding:0;cursor:pointer}.rv-table th button:focus-visible{outline:2px solid var(--rv-accent);outline-offset:3px}.rv-table th[aria-sort="ascending"] button::after{content:" ↑"}.rv-table th[aria-sort="descending"] button::after{content:" ↓"}
-.rv-chart--svg svg{display:block;width:100%;height:auto}.rv-report__body .rv-notes{clear:both;margin-block:var(--rv-block-gap) 0;padding-block:.6rem 0;border-top:1px solid var(--rv-rule-soft,var(--rv-rule))}.rv-notes h2{font-size:1em;margin:0 0 .4rem}.rv-notes ol{margin:0;padding-inline-start:0;list-style-position:inside}.rv-notes li{margin-block:.25rem}
+.rv-report__body .rv-notes{clear:both;margin-block:var(--rv-block-gap) 0;padding-block:.6rem 0;border-top:1px solid var(--rv-rule-soft,var(--rv-rule))}.rv-notes h2{font-size:1em;margin:0 0 .4rem}.rv-notes ol{margin:0;padding-inline-start:0;list-style-position:inside}.rv-notes li{margin-block:.25rem}
 .rv-image img,.rv-video video{max-width:100%;height:auto}.rv-audio audio{max-width:100%;width:100%}.rv-embed iframe{width:100%;border:0}
 .rv-notes{font-size:.86em;color:var(--rv-ink-soft);max-width:var(--rv-measure-w)}.rv-notes p{display:inline}.footnote-reference{font-family:var(--rv-font-mono);font-size:.7em}.rv-math{padding-block:.7em}.rv-report__body dl{max-width:var(--rv-measure-w)}.rv-report__body dt{font-weight:600}.rv-report__body dd{margin-inline-start:1.5em}
 .rv-report__body blockquote{max-width:var(--rv-measure-w);padding-inline-start:2.5ch;box-sizing:border-box}
-.rv-visually-hidden{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
-.rv-table__title{caption-side:top;text-align:start;font-weight:600;padding-block-end:.5em}@media screen and (max-width:640px){.rv-table .rv-table__part{min-width:var(--rv-min-w)!important}.rv-table col{width:var(--rv-min)!important}}.rv-table__part{width:100%}.rv-table__part td,.rv-table__part th{overflow-wrap:break-word}.rv-table__overflow{margin-block:0}.rv-table__total{border-top:1px solid var(--rv-rule)}.rv-table__total td{font-weight:600}
-@media screen{.rv-table__overflow>.rv-table__part[data-rv-fold-fit]{table-layout:fixed;width:var(--rv-fold-width);min-width:0!important}.rv-table__overflow>.rv-table__part[data-rv-fold-fit] col{width:var(--rv-fold-column)!important}}
+.rv-table__title{caption-side:top;text-align:start;font:600 calc(var(--rv-size-base,1.125rem) * .9)/1.25 var(--rv-font-display,inherit);padding-block-end:.5em}@media screen and (max-width:640px){.rv-table .rv-table__part{min-width:var(--rv-min-w)!important}.rv-table col{width:var(--rv-min)!important}}.rv-table__part{width:100%}.rv-table__part td,.rv-table__part th{overflow-wrap:break-word}.rv-table__overflow{margin-block:0}.rv-table__total{border-top:1px solid var(--rv-rule)}.rv-table__total td{font-weight:600}
 .rv-notice{border-block:1px solid var(--rv-rule);padding-block:.6em;margin-block:calc(var(--rv-line) * 1.25);color:var(--rv-ink)}.rv-notice__line{margin:0;font-family:var(--rv-font-ui);font-size:var(--rv-size-small)}.rv-notice__source{margin:.6em 0 0;overflow-x:auto;font-size:var(--rv-size-small)}
 .rv-embed__card{border-block:1px solid var(--rv-rule);padding-block:1em}.rv-embed__caption{margin:0 0 .25em}.rv-embed__host{margin:0;color:var(--rv-ink-soft);font-size:var(--rv-size-small)}.rv-embed__actions{margin:.75em 0 0;display:flex;flex-wrap:wrap;gap:.5em 1em;align-items:baseline}.rv-embed__load{font:inherit;color:var(--rv-link);background:none;border:1px solid currentColor;padding:.3em .8em;cursor:pointer}.rv-embed__load:focus-visible{outline:2px solid var(--rv-accent);outline-offset:3px}
 .rv-transcript{margin-block:.75em}.rv-transcript summary{cursor:pointer;color:var(--rv-link);font-size:var(--rv-size-small)}

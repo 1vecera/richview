@@ -229,3 +229,21 @@ fn arcs_have_their_extremes_at_end_points() {
         }
     }
 }
+
+#[test]
+fn a_tick_at_the_crown_of_the_arc_keeps_its_label() {
+    // Bands to 50, 100, 150, 200 and 300 on a scale to 300 put the tick 150 at the top of the arc.
+    let spec = json!({"type":"gauge","title":"T","encoding":{"y":"v"},"style":{"min":0,"max":300,"bands":[
+        {"to":50,"label":"Good"},{"to":100,"label":"Moderate"},{"to":150,"label":"Sensitive groups"},
+        {"to":200,"label":"Unhealthy"},{"to":300,"label":"Very unhealthy"}]}});
+    let rows = vec![json!({"v": 132})];
+    for width in [640.0, 390.0] {
+        let g = draw_at(&spec, &rows, width);
+        assert!(g.dropped.iter().all(|d| d.text != "150"), "{width}: {:?}", g.dropped);
+        let printed = g.panels[0]
+            .items
+            .iter()
+            .any(|i| matches!(i, Item::Text(t) if t.role == Role::AxisLabel && t.text == "150"));
+        assert!(printed, "{width}: the tick at the crown is printed");
+    }
+}

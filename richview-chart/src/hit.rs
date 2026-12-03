@@ -166,7 +166,7 @@ pub fn at_touch(g: &Geometry, p: [f64; 2]) -> Option<Target> {
 
 fn at_with_point_reach(g: &Geometry, p: [f64; 2], point_reach: f64) -> Option<Target> {
     for (pi, panel) in g.panels.iter().enumerate() {
-        if panel.failure.is_some() || panel.observations.is_empty() {
+        if panel.failure.is_some() || g.observation_count(pi) == 0 {
             continue;
         }
         let found = match panel.targeting {
@@ -175,7 +175,10 @@ fn at_with_point_reach(g: &Geometry, p: [f64; 2], point_reach: f64) -> Option<Ta
                 if !panel.plot.inflate(POINT_SLACK).contains(p) {
                     continue;
                 }
-                nearest_x(panel, p[0])
+                match g.indexed.get(pi).and_then(Option::as_ref) {
+                    Some(indexed) => indexed.nearest(p[0]),
+                    None => nearest_x(panel, p[0]),
+                }
             }
             Targeting::Radius => nearest_point(panel, p, point_reach),
             Targeting::Contain
@@ -221,6 +224,14 @@ pub fn order(g: &Geometry) -> Vec<Target> {
         if panel.failure.is_some() {
             continue;
         }
+        if let Some(indexed) = g.indexed.get(pi).and_then(Option::as_ref) {
+            out.extend((0..indexed.len()).filter_map(|rank| {
+                indexed
+                    .keyboard_at(rank)
+                    .map(|observation| Target { panel: pi, observation })
+            }));
+            continue;
+        }
         let mut idx: Vec<usize> = (0..panel.observations.len()).collect();
         // A flow chart lists its cards in reading order, rank by rank, then its lines, so a
         // keyboard walks the flow as an ordered list (FEA-CH-76).
@@ -259,6 +270,24 @@ pub fn order(g: &Geometry) -> Vec<Target> {
 
 /// The target a key selects from `current`; `None` from nothing selects the first.
 pub fn step(g: &Geometry, current: Option<Target>, step: Step) -> Option<Target> {
+    if g.panels.len() == 1
+        && g.panels[0].failure.is_none()
+        && let Some(indexed) = g.indexed.first().and_then(Option::as_ref)
+    {
+        let last = indexed.len().checked_sub(1)?;
+        let here = current
+            .filter(|t| t.panel == 0)
+            .and_then(|t| indexed.keyboard_rank(t.observation));
+        let rank = match (step, here) {
+            (Step::First, _) | (Step::Next | Step::Previous, None) => 0,
+            (Step::Last, _) => last,
+            (Step::Next, Some(i)) => (i + 1).min(last),
+            (Step::Previous, Some(i)) => i.saturating_sub(1),
+        };
+        return indexed
+            .keyboard_at(rank)
+            .map(|observation| Target { panel: 0, observation });
+    }
     let order = order(g);
     let last = order.len().checked_sub(1)?;
     let here = current.and_then(|c| order.iter().position(|t| *t == c));
@@ -273,7 +302,7 @@ pub fn step(g: &Geometry, current: Option<Target>, step: Step) -> Option<Target>
 
 /// What a screen reader hears for a target: the readout heading and its lines (FEA-CH-55).
 pub fn announce(g: &Geometry, t: Target) -> Option<String> {
-    let o = g.panels.get(t.panel)?.observations.get(t.observation)?;
+    let o = g.observation(t.panel, t.observation)?;
     let mut parts = vec![o.readout.heading.clone()];
     parts.extend(o.readout.lines.iter().map(|l| format!("{}: {}", l.name, l.value)));
     if let Some(facet) = &g.panels[t.panel].facet {

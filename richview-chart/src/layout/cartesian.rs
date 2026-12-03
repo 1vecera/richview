@@ -15,21 +15,83 @@ use crate::geometry::{
     Anchor, Cap, Cmd, Dot, DropReason, Face, Fill, Item, Legend, Observation, Panel, Path, Readout, ReadoutLine, Rect,
     Role, Shape, Stroke, Swatch, Targeting, XScale, YSpan,
 };
-use crate::numbers::{self, Format, Kind};
-use crate::rows::{self, Num, XKind};
+use crate::numbers::{self, Format, Kind, Locale};
+use crate::rows::{Num, XKind};
 use crate::time::{self, Precision};
 use serde_json::{Value, json};
 use std::rc::Rc;
 
+/// A finite x's exact numeric order, with the two representations of zero in one group.
+fn x_key(x: f64) -> u64 {
+    let bits = if x == 0.0 { 0 } else { x.to_bits() };
+    if bits >> 63 == 0 { bits ^ (1 << 63) } else { !bits }
+}
+
 /// One source row read for this chart.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 struct Obs {
     row: usize,
     series: usize,
     /// Position along x in data units: milliseconds, a number, or a category index.
     x: f64,
+    /// Position from the payload's drawing grid, even in the shown-value layout.
+    position_x: f64,
+    /// The author-precision x used to distinguish source observations on a shared grid step.
+    group_x: f64,
     y: Option<f64>,
+    /// The value already rounded for readout, when columns supply it separately.
+    shown_y: Option<f64>,
     size: Option<f64>,
+}
+
+/// Facts from reading one calendar series in source order. The exact median is known
+/// without storing the distances whenever the first positive distance spans its rank.
+#[derive(Default)]
+struct CalendarScan {
+    previous: Option<f64>,
+    reverse: bool,
+    repeat: Option<usize>,
+    first_step: f64,
+    steps: usize,
+    shorter: usize,
+    longer: usize,
+}
+
+impl CalendarScan {
+    fn push(&mut self, time: f64, index: usize) {
+        let Some(previous) = self.previous.replace(time) else {
+            return;
+        };
+        let step = time - previous;
+        if step < 0.0 {
+            self.reverse = true;
+        } else if step == 0.0 {
+            self.repeat.get_or_insert(index);
+        } else {
+            if self.steps == 0 {
+                self.first_step = step;
+            }
+            self.steps += 1;
+            self.shorter += usize::from(step < self.first_step);
+            self.longer += usize::from(step > self.first_step);
+        }
+    }
+
+    fn proven_spacing(&self) -> Option<f64> {
+        let middle = self.steps / 2;
+        if self.steps == 0 {
+            Some(time::MS_DAY as f64)
+        } else if self.shorter <= middle && middle < self.steps - self.longer {
+            Some(self.first_step)
+        } else {
+            None
+        }
+    }
+
+    fn typical_spacing(&self, obs: &[Obs]) -> f64 {
+        self.proven_spacing()
+            .unwrap_or_else(|| median_spacing(obs.windows(2).map(|pair| pair[1].x - pair[0].x)))
+    }
 }
 
 /// The x scale shared by every panel (or computed per panel when scales are free).
@@ -53,6 +115,7 @@ enum XModel {
 
 struct Parsed {
     obs: Vec<Obs>,
+    calendar_line: Option<Rc<CalendarLine>>,
     x: XModel,
     /// Series count drawn as distinct groups (bars side by side, colours).
     groups: usize,
@@ -65,11 +128,143 @@ struct Parsed {
 }
 
 impl Parsed {
+    fn observation(&self, index: usize) -> Obs {
+        match &self.calendar_line {
+            Some(line) => {
+                let x = line.times[index] as f64;
+                let y = Some(line.values[index] as f64);
+                Obs {
+                    row: index,
+                    series: 0,
+                    x,
+                    position_x: x,
+                    group_x: x,
+                    y,
+                    shown_y: y,
+                    size: None,
+                }
+            }
+            None => self.obs[index],
+        }
+    }
+
+    fn x(&self, index: usize) -> f64 {
+        match &self.calendar_line {
+            Some(line) => line.times[index] as f64,
+            None => self.obs[index].x,
+        }
+    }
+
     /// Observations in panels that draw: what the summary may describe.
     fn drawn(&self) -> impl Iterator<Item = &Obs> {
         self.obs
             .iter()
             .filter(|o| self.panel_of[o.row].is_some_and(|f| self.failures[f].is_none()))
+    }
+}
+
+/// One unfaceted integer series with implicit rows, groups, and source order.
+pub(super) struct CalendarLine {
+    times: std::sync::Arc<[i64]>,
+    values: std::sync::Arc<[i64]>,
+    spacing: i64,
+    extremes: [usize; 2],
+}
+
+impl CalendarLine {
+    pub(super) fn read(ctx: &Ctx) -> Option<Rc<Self>> {
+        use crate::block::{Curve, Points};
+        let block = ctx.block;
+        if !ctx.index_lines
+            || block.kind != ChartType::Line
+            || block.stack
+            || block.encoding.color.is_some()
+            || block.encoding.facet.is_some()
+            || block.encoding.size.is_some()
+            || block.encoding.label.is_some()
+            || !block.encoding.detail.is_empty()
+            || block.highlight.is_some()
+            || !block.annotations.is_empty()
+            || block.raw.get("controls").is_some()
+            || block.style.bridge_gaps
+            || block.style.curve.unwrap_or(ctx.style.curve) != Curve::Linear
+            || !match block.style.points {
+                Some(Points::M4) => ctx.row_count() >= 512,
+                None => ctx.row_count() > crate::limits::max("line", "all-points observations"),
+                _ => false,
+            }
+        {
+            return None;
+        }
+        let x = block.encoding.x.as_deref()?;
+        let y = block.encoding.y.as_deref()?;
+        let key = block.y.label.as_deref().unwrap_or(y);
+        // A single series never gains additional decals from the palette check.
+        if !super::identify(&[key.to_owned()], &ctx.style, ctx.opts)[0]
+            .dash
+            .is_empty()
+        {
+            return None;
+        }
+        let columns = *ctx.columns?;
+        let crate::columns::CalendarIntegers { times, values } = columns.calendar_integer_columns(x, y)?;
+        let shown = crate::columns::View {
+            show_values: true,
+            ..columns
+        };
+        let shown = shown.calendar_integer_columns(x, y)?;
+        if !std::sync::Arc::ptr_eq(&times, &shown.times) || !std::sync::Arc::ptr_eq(&values, &shown.values) {
+            return None;
+        }
+        // The entire supported calendar span is exactly representable in integer milliseconds.
+        if times[0] < time::ms_from_civil(0, 1, 1) || times[times.len() - 1] >= time::ms_from_civil(10_000, 1, 1) {
+            return None;
+        }
+        let mut scan = CalendarScan::default();
+        let mut low = 0;
+        let mut high = 0;
+        for (index, (&time, &value)) in times.iter().zip(values.iter()).enumerate() {
+            scan.push(time as f64, index);
+            if scan.reverse || scan.repeat.is_some() {
+                return None;
+            }
+            if value <= values[low] {
+                low = index;
+            }
+            if value > values[high] {
+                high = index;
+            }
+        }
+        let format = block.readout_format(&block.y, ctx.locale);
+        if values[low].unsigned_abs().max(values[high].unsigned_abs()) >= numbers::unchanged_integer_limit(&format) {
+            return None;
+        }
+        Some(Rc::new(Self {
+            times,
+            values,
+            spacing: scan.proven_spacing()? as i64,
+            extremes: [low, high],
+        }))
+    }
+
+    fn x_extent(&self) -> [f64; 2] {
+        [self.times[0] as f64, self.times[self.times.len() - 1] as f64]
+    }
+
+    fn parse(self: &Rc<Self>, ctx: &Ctx) -> Parsed {
+        Parsed {
+            obs: Vec::new(),
+            calendar_line: Some(Rc::clone(self)),
+            x: XModel::Calendar {
+                precision: Precision::Millisecond,
+                spacing: self.spacing,
+                extent: Fit::widen(self.x_extent(), ctx.wanted().x),
+            },
+            groups: 1,
+            self_colour: false,
+            failures: vec![None],
+            panel_of: Vec::new(),
+        }
     }
 }
 
@@ -84,7 +279,7 @@ pub(crate) struct Data {
 
 /// The observations, with what reading them reported, and each panel's in the order it draws them.
 struct Read {
-    parsed: Result<Parsed, String>,
+    parsed: Result<Rc<Parsed>, String>,
     /// Rows in drawable panels, independent of viewport width and zoom.
     drawn: Vec<usize>,
     /// Valid positions across the data state, counted once before zoom or legend hiding.
@@ -95,7 +290,7 @@ struct Read {
     /// Line and area: each observation's value at the author's precision, once a layout needs it
     /// (NaN until then).
     shown: Vec<std::cell::Cell<f64>>,
-    panels: Vec<std::cell::OnceCell<Members>>,
+    panels: Vec<std::cell::OnceCell<Rc<Members>>>,
     /// Value extents by panel and name, as [`value_extent`] finds them.
     extents: std::cell::RefCell<Vec<(usize, &'static str, [f64; 2])>>,
     summary: std::cell::OnceCell<String>,
@@ -105,15 +300,17 @@ struct Read {
 /// a layout first shows its mark, so a layout on its own formats no more than it shows.
 struct Members {
     /// Indices into [`Parsed::obs`], in row order.
-    obs: Vec<usize>,
+    obs: PanelRows,
     /// This panel's source x extent; viewport fitting applies its padding per layout.
     x_extent: [f64; 2],
     /// A scatter whose source order already follows x can bisect a zoom without reordering.
     x_ordered: bool,
     /// Line and area: each series' observations in x order.
-    series: Vec<Vec<usize>>,
+    series: Rc<Vec<PanelRows>>,
+    /// Indices into `Parsed::obs` grouped by exact x, with series in legend order.
+    x_rows: Rc<PanelRows>,
     /// Line and area: one readout per distinct x, in x order (FEA-CH-41).
-    at_x: Vec<AtX>,
+    at_x: Rc<Vec<AtX>>,
     /// Line and area: for each series, the distinct x of its last, first, lowest and highest
     /// value over all its data (FEA-CH-28).
     kinds: Vec<[Option<usize>; 4]>,
@@ -121,6 +318,69 @@ struct Members {
     readouts: Vec<std::cell::OnceCell<Rc<Readout>>>,
     /// Reusable scatter hash-table storage, emptied before and after each layout.
     pixel_cells: std::cell::RefCell<PixelCells>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+enum PanelRows {
+    All(usize),
+    Selected(Vec<usize>),
+}
+
+impl PanelRows {
+    fn selected(&self) -> &[usize] {
+        let Self::Selected(indices) = self else {
+            unreachable!("the general line has explicit series indices")
+        };
+        indices
+    }
+
+    fn len(&self) -> usize {
+        match self {
+            Self::All(count) => *count,
+            Self::Selected(indices) => indices.len(),
+        }
+    }
+
+    fn at(&self, index: usize) -> usize {
+        match self {
+            Self::All(_) => index,
+            Self::Selected(indices) => indices[index],
+        }
+    }
+
+    fn iter(&self) -> impl ExactSizeIterator<Item = usize> + DoubleEndedIterator + '_ {
+        self.range(0..self.len())
+    }
+
+    fn range(
+        &self,
+        indices: std::ops::Range<usize>,
+    ) -> impl ExactSizeIterator<Item = usize> + DoubleEndedIterator + '_ {
+        indices.map(move |index| self.at(index))
+    }
+
+    fn partition_point(&self, mut advance: impl FnMut(usize) -> bool) -> usize {
+        self.partition_in(0..self.len(), &mut advance)
+    }
+
+    fn partition_in(&self, indices: std::ops::Range<usize>, mut advance: impl FnMut(usize) -> bool) -> usize {
+        let (mut low, mut high) = (indices.start, indices.end);
+        while low < high {
+            let middle = low + (high - low) / 2;
+            if advance(self.at(middle)) {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+        low
+    }
+}
+
+impl Default for PanelRows {
+    fn default() -> Self {
+        Self::All(0)
+    }
 }
 
 type PixelCells = std::collections::HashMap<(usize, i64, i64), usize, std::hash::BuildHasherDefault<PixelCellHasher>>;
@@ -163,17 +423,329 @@ impl std::hash::Hasher for PixelCellHasher {
 }
 
 /// A distinct x of a line or area panel.
+#[derive(Clone, Copy)]
 struct AtX {
-    /// The series, value and x of every observation there, in series order.
-    rows: Vec<(usize, Option<f64>, f64)>,
-    /// Its heading and the visible series' lines; a stack's total is added per layout (TYP-36).
-    readout: std::cell::OnceCell<Rc<Readout>>,
+    /// Range of source row indices in `Members::x_rows`.
+    key: (u64, u64),
+    start: usize,
+    end: usize,
+}
+
+/// Source row ordering and x groups shared by the two precision views of a compact line.
+pub(super) struct LineIndex {
+    parsed: Rc<Parsed>,
+    obs: PanelRows,
+    series: Rc<Vec<PanelRows>>,
+    x_rows: Rc<PanelRows>,
+    at_x: Rc<Vec<AtX>>,
+}
+
+type RecentObservation = Rc<std::cell::RefCell<Option<(usize, Rc<Observation>)>>>;
+
+pub(crate) struct IndexedStack {
+    top: std::collections::HashMap<(u64, u64), f64>,
+    totals: Vec<String>,
+}
+
+/// A viewport over the shared source index; observations are made only when requested.
+#[derive(Clone)]
+pub struct IndexedLine {
+    parsed: Rc<Parsed>,
+    members: Rc<Members>,
+    range: std::ops::Range<usize>,
+    mapping: XMapping,
+    axis: ValueAxis,
+    plot: Rect,
+    block: crate::block::ChartBlock,
+    locale: Locale,
+    stage_values: bool,
+    names: Vec<String>,
+    hidden: Vec<bool>,
+    stack: Option<Rc<IndexedStack>>,
+    recent: RecentObservation,
+    keyboard: Rc<std::cell::OnceCell<(Vec<u32>, Vec<u32>)>>,
+}
+
+impl std::fmt::Debug for IndexedLine {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("IndexedLine").field("len", &self.len()).finish()
+    }
+}
+
+impl PartialEq for IndexedLine {
+    fn eq(&self, other: &Self) -> bool {
+        self.len() == other.len() && (0..self.len()).all(|i| self.get(i) == other.get(i))
+    }
+}
+
+impl IndexedLine {
+    /// Number of distinct source groups in this viewport.
+    pub fn len(&self) -> usize {
+        if self.hidden.iter().all(|hidden| *hidden) {
+            0
+        } else {
+            self.range.len()
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    /// The group's x in CSS pixels, without constructing its observation or readout.
+    pub fn x(&self, index: usize) -> Option<f64> {
+        (index < self.len()).then(|| {
+            self.mapping
+                .at(self.members.group_x(&self.parsed, self.range.start + index))
+        })
+    }
+
+    /// The nearest group, choosing the first when pixel distances tie.
+    pub fn nearest(&self, x: f64) -> Option<usize> {
+        let len = self.len();
+        if len == 0 {
+            return None;
+        }
+        let rising = self.x(0)? <= self.x(len - 1)?;
+        let before = |i| {
+            if rising {
+                self.x(i).unwrap() < x
+            } else {
+                self.x(i).unwrap() > x
+            }
+        };
+        let mut lo = 0;
+        let mut hi = len;
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            if before(mid) { lo = mid + 1 } else { hi = mid }
+        }
+        let next = lo;
+        if next == 0 {
+            return Some(0);
+        }
+        let last = self.x(next - 1)?;
+        let mut lo = 0;
+        let mut hi = next;
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            let earlier = if rising {
+                self.x(mid)? < last
+            } else {
+                self.x(mid)? > last
+            };
+            if earlier { lo = mid + 1 } else { hi = mid }
+        }
+        if next == len || (x - last).abs() <= (self.x(next)? - x).abs() {
+            Some(lo)
+        } else {
+            Some(next)
+        }
+    }
+
+    fn anchor_y(&self, index: usize) -> f64 {
+        let group = self.members.group(&self.parsed, self.range.start + index);
+        if let Some(stack) = &self.stack {
+            let top = stack.top.get(&group.key).copied().unwrap_or(0.0);
+            return self
+                .axis
+                .map(top.clamp(self.axis.lo, self.axis.hi), self.plot.bottom(), self.plot.y);
+        }
+        (0..self.names.len())
+            .filter(|&s| !self.hidden[s])
+            .filter_map(|s| group.rows(&self.members.x_rows, &self.parsed).find(|o| o.series == s))
+            .find_map(|o| o.y)
+            .map_or(self.plot.y + self.plot.h / 2.0, |y| {
+                self.axis.map(y, self.plot.bottom(), self.plot.y)
+            })
+    }
+
+    /// Nearest anchor to a text box, without materializing observations.
+    pub fn nearest_anchor(&self, point: [f64; 2]) -> Option<usize> {
+        let mut best: Option<(usize, f64)> = None;
+        for i in 0..self.len() {
+            let x = self.x(i)?;
+            if (x - point[0]).abs() >= 80.0 {
+                continue;
+            }
+            let distance = (x - point[0]).hypot(self.anchor_y(i) - point[1]);
+            if distance < 80.0 && best.is_none_or(|(_, old)| distance < old - 1e-9) {
+                best = Some((i, distance));
+            }
+        }
+        best.map(|(i, _)| i)
+    }
+
+    /// Dots near a series-name target without creating observation/readout objects.
+    pub fn dots_near(&self, text: Rect, series: usize) -> Vec<[f64; 2]> {
+        if self.hidden.get(series).copied().unwrap_or(true) {
+            return Vec::new();
+        }
+        let x = |i| {
+            self.mapping
+                .at(self.members.group_x(&self.parsed, self.range.start + i))
+        };
+        let near = crate::interaction::name_stretch_indices(self.range.len(), x, text);
+        near.filter_map(|i| {
+            let group = self.members.group(&self.parsed, self.range.start + i);
+            let mut value = group
+                .rows(&self.members.x_rows, &self.parsed)
+                .find(|o| o.series == series)?
+                .y?;
+            if self.stack.is_some() {
+                let positive = value >= 0.0;
+                let mut base = 0.0;
+                for s in 0..series {
+                    if !self.hidden[s]
+                        && let Some(v) = group
+                            .rows(&self.members.x_rows, &self.parsed)
+                            .find(|o| o.series == s)
+                            .and_then(|o| o.y)
+                        && (v >= 0.0) == positive
+                    {
+                        base += v;
+                    }
+                }
+                value = (base + value).clamp(self.axis.lo, self.axis.hi);
+            }
+            Some([x(i), self.axis.map(value, self.plot.bottom(), self.plot.y)])
+        })
+        .collect()
+    }
+
+    fn keyboard_order(&self) -> &(Vec<u32>, Vec<u32>) {
+        self.keyboard.get_or_init(|| {
+            let mut order: Vec<u32> = (0..self.len())
+                .map(|i| u32::try_from(i).expect("bounded column rows"))
+                .collect();
+            order.sort_by(|&a, &b| {
+                let (a, b) = (a as usize, b as usize);
+                self.x(a)
+                    .unwrap()
+                    .total_cmp(&self.x(b).unwrap())
+                    .then_with(|| self.anchor_y(a).total_cmp(&self.anchor_y(b)))
+            });
+            let mut ranks = vec![0; order.len()];
+            for (rank, &index) in order.iter().enumerate() {
+                ranks[index as usize] = u32::try_from(rank).expect("bounded column rows");
+            }
+            (order, ranks)
+        })
+    }
+
+    pub fn keyboard_at(&self, rank: usize) -> Option<usize> {
+        self.keyboard_order().0.get(rank).map(|&i| i as usize)
+    }
+
+    pub fn keyboard_rank(&self, index: usize) -> Option<usize> {
+        self.keyboard_order().1.get(index).map(|&i| i as usize)
+    }
+
+    /// Materialize the requested group at the payload's stored readout precision.
+    pub fn get(&self, index: usize) -> Option<Rc<Observation>> {
+        if index >= self.len() {
+            return None;
+        }
+        if let Some((_, observation)) = self.recent.borrow().as_ref().filter(|(at, _)| *at == index) {
+            return Some(Rc::clone(observation));
+        }
+        let group = self.members.group(&self.parsed, self.range.start + index);
+        let px = self.mapping.at(group.x(&self.members.x_rows, &self.parsed));
+        let rows = || group.rows(&self.members.x_rows, &self.parsed);
+        let mut dots = Vec::new();
+        let mut lines = Vec::new();
+        let (mut up, mut down) = (0.0, 0.0);
+        let format = self.block.readout_format(&self.block.y, self.locale);
+        let digits = self.block.label_digits(&self.block.y);
+        for (series, name) in self.names.iter().enumerate() {
+            if self.hidden[series] {
+                continue;
+            }
+            let row = rows().find(|o| o.series == series);
+            if let Some(mut value) = row.and_then(|o| o.y) {
+                if self.stack.is_some() {
+                    let base = if value >= 0.0 { &mut up } else { &mut down };
+                    *base += value;
+                    value = (*base).clamp(self.axis.lo, self.axis.hi);
+                }
+                dots.push(Dot {
+                    at: [px, self.axis.map(value, self.plot.bottom(), self.plot.y)],
+                    series,
+                });
+            }
+            let (value, label) = match row.and_then(|o| o.shown_y) {
+                Some(value) => {
+                    let label = if self.stage_values {
+                        let format = Format {
+                            digits: digits.min(format.digits),
+                            ..format.clone()
+                        };
+                        Some(numbers::compact(value, &format))
+                    } else {
+                        numbers::printed(value, &format, digits)
+                    };
+                    (numbers::value(value, &format), label)
+                }
+                None if row.is_some() || self.names.len() > 1 => ("No observation".into(), None),
+                None => continue,
+            };
+            lines.push(ReadoutLine {
+                label,
+                name: name.clone(),
+                value,
+                series: Some(series),
+                names_series: self.block.encoding.color.is_some() && !self.parsed.self_colour,
+                derived: false,
+            });
+        }
+        if let Some(stack) = &self.stack {
+            lines.push(ReadoutLine {
+                label: None,
+                name: "Total".into(),
+                value: stack.totals.get(self.range.start + index).cloned().unwrap_or_else(|| {
+                    let total: f64 = rows()
+                        .filter(|o| !self.hidden[o.series])
+                        .filter_map(|o| o.shown_y)
+                        .sum();
+                    numbers::value(total, &format)
+                }),
+                series: None,
+                names_series: false,
+                derived: true,
+            });
+        }
+        let x = rows()
+            .next()
+            .map_or_else(|| group.x(&self.members.x_rows, &self.parsed), |o| o.group_x);
+        let observation = Rc::new(Observation {
+            row: None,
+            at: if self.stack.is_some() {
+                [px, self.anchor_y(index)]
+            } else {
+                dots.first().map_or([px, self.plot.y + self.plot.h / 2.0], |d| d.at)
+            },
+            dots,
+            series: None,
+            wedge: None,
+            area: None,
+            radius: 0.0,
+            x: px,
+            readout: Rc::new(Readout {
+                heading: heading_for_x_data(&self.block, self.locale, &self.parsed, x),
+                lines,
+            }),
+        });
+        *self.recent.borrow_mut() = Some((index, Rc::clone(&observation)));
+        Some(observation)
+    }
 }
 
 impl Read {
     /// Observation `k`'s value `v` at the author's precision.
     fn shown(&self, k: usize, v: f64, readout: &Format) -> f64 {
-        let cell = &self.shown[k];
+        let Some(cell) = self.shown.get(k) else {
+            return v; // The calendar line already proved its values at the readout precision.
+        };
         if cell.get().is_nan() {
             cell.set(numbers::shown(v, readout));
         }
@@ -190,12 +762,13 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &[(Option<String>, Vec<usize>)]) -> 
     let self_colour = kind == ChartType::Bar && color_field.as_deref() == Some(x_field.as_str());
 
     let prepared = ctx.prepared;
+    let calendar_line = prepared.calendar_line.get().and_then(Option::as_ref);
     let data = prepared.cartesian.get_or_init(|| Data {
         keys: match &color_field {
-            Some(field) => rows::distinct(ctx.rows, field),
+            Some(field) => ctx.row_distinct(field),
             None => vec![block.y.label.clone().unwrap_or_else(|| y_field.clone())],
         },
-        x_kind: rows::x_kind(kind, &x_field, ctx.rows),
+        x_kind: calendar_line.map_or_else(|| ctx.row_x_kind(kind, &x_field), |_| XKind::Calendar),
         read: std::cell::OnceCell::new(),
     });
     ctx.set_series(&data.keys);
@@ -204,15 +777,19 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &[(Option<String>, Vec<usize>)]) -> 
 
     let read = data.read.get_or_init(|| {
         let (checks, notes) = (ctx.checks.len(), ctx.note.len());
-        let parsed = parse(
-            ctx,
-            x_kind,
-            &x_field,
-            &y_field,
-            color_field.as_deref(),
-            self_colour,
-            facets,
-        );
+        let parsed = match calendar_line {
+            Some(line) => Ok(line.parse(ctx)),
+            None => parse(
+                ctx,
+                x_kind,
+                &x_field,
+                &y_field,
+                color_field.as_deref(),
+                self_colour,
+                facets,
+            ),
+        }
+        .map(Rc::new);
         let shown = match &parsed {
             Ok(p) if matches!(kind, ChartType::Line | ChartType::Area) => {
                 (0..p.obs.len()).map(|_| std::cell::Cell::new(f64::NAN)).collect()
@@ -232,9 +809,12 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &[(Option<String>, Vec<usize>)]) -> 
         );
         Read {
             drawn,
-            points: parsed
-                .as_ref()
-                .map_or(0, |p| p.drawn().filter(|o| o.y.is_some()).count()),
+            points: match calendar_line {
+                Some(line) => line.times.len(),
+                None => parsed
+                    .as_ref()
+                    .map_or(0, |p| p.drawn().filter(|o| o.y.is_some()).count()),
+            },
             parsed,
             checks: ctx.checks.split_off(checks),
             notes: ctx.note.split_off(notes),
@@ -261,8 +841,10 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &[(Option<String>, Vec<usize>)]) -> 
         }
     };
 
-    let drawn_rows: Vec<(usize, usize)> = parsed.drawn().map(|o| (o.row, o.series)).collect();
-    ctx.resolve_emphasis(&drawn_rows);
+    if block.highlight.is_some() {
+        let drawn_rows: Vec<(usize, usize)> = parsed.drawn().map(|o| (o.row, o.series)).collect();
+        ctx.resolve_emphasis(&drawn_rows);
+    }
     let multi = color_field.is_some() && !self_colour;
     let calendar = matches!(parsed.x, XModel::Calendar { .. });
     let ratio = block.style.ratio.unwrap_or_else(|| kind.default_ratio(calendar));
@@ -374,7 +956,7 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &[(Option<String>, Vec<usize>)]) -> 
                 continue;
             }
             let (current, all_extent) = panel_extents[fi];
-            let members = read.panels[fi].get_or_init(|| Members::new(ctx, parsed, members));
+            let members = read.panels[fi].get_or_init(|| Rc::new(Members::new(ctx, parsed, members, fi)));
             for (extent, all_shown) in
                 std::iter::once((all_extent, true)).chain((!ctx.opts.hidden.is_empty()).then_some((current, false)))
             {
@@ -393,7 +975,7 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &[(Option<String>, Vec<usize>)]) -> 
                 continue;
             }
             let (current, all_extent) = panel_extents[fi];
-            let members = read.panels[fi].get_or_init(|| Members::new(ctx, parsed, members));
+            let members = read.panels[fi].get_or_init(|| Rc::new(Members::new(ctx, parsed, members, fi)));
             for extent in std::iter::once(all_extent).chain((!ctx.opts.hidden.is_empty()).then_some(current)) {
                 let plan = panel_layout(ctx, parsed, members, *frame, title_room, extent, true);
                 let plot = plan.fr.plot;
@@ -441,7 +1023,7 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &[(Option<String>, Vec<usize>)]) -> 
                 continue;
             }
             let y_extent = panel_extents[fi].0;
-            let panel_members = read.panels[fi].get_or_init(|| Members::new(ctx, parsed, members));
+            let panel_members = read.panels[fi].get_or_init(|| Rc::new(Members::new(ctx, parsed, members, fi)));
             let mut panel = paint_panel(
                 ctx,
                 read,
@@ -518,9 +1100,22 @@ fn summarize(ctx: &Ctx, p: &Parsed) -> String {
     let visible = |o: &&Obs| !ctx.is_hidden(o.series);
     match block.kind {
         ChartType::Line | ChartType::Area => {
-            let xs: Vec<f64> = p.drawn().map(|o| o.x).collect();
-            let lo = xs.iter().copied().fold(f64::INFINITY, f64::min);
-            let hi = xs.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+            if let Some(line) = &p.calendar_line {
+                if ctx.is_hidden(0) {
+                    return "No values to show.".into();
+                }
+                let [lo, hi] = line.x_extent();
+                return format!(
+                    "1 series, from {} to {}: {} ends at {}.",
+                    heading_for_x(ctx, p, lo),
+                    heading_for_x(ctx, p, hi),
+                    series_label(ctx, p, 0),
+                    numbers::value(*line.values.last().expect("nonempty line") as f64, &f)
+                );
+            }
+            let [lo, hi] = p.drawn().fold([f64::INFINITY, f64::NEG_INFINITY], |[lo, hi], o| {
+                [lo.min(o.x), hi.max(o.x)]
+            });
             let range = if lo.is_finite() {
                 format!("from {} to {}", heading_for_x(ctx, p, lo), heading_for_x(ctx, p, hi))
             } else {
@@ -659,13 +1254,15 @@ fn parse(
     let mut excluded = 0usize;
     // Rows whose value is missing: drawn as gaps and counted (TYP-91, FEA-CH-38).
     let mut gaps = 0usize;
-    let facet_of = super::facet_index(facets, ctx.rows.len());
+    let facet_of = super::facet_index(facets, ctx.row_count());
     let mut failures: Vec<Option<String>> = vec![None; facets.len().max(1)];
     let mut precision = Precision::Year;
+    let mut calendar_scan =
+        (x_kind == XKind::Calendar && facets.len() == 1 && ctx.series.len() == 1).then(CalendarScan::default);
     // A playback keeps every frame's categories on the axis in their order (FEA-BR-31).
     let categories: Vec<String> = if x_kind == XKind::Category {
         let mut names = ctx.wanted().categories;
-        for name in rows::distinct(ctx.rows, x_field) {
+        for name in ctx.row_distinct(x_field) {
             if !names.contains(&name) {
                 names.push(name);
             }
@@ -674,11 +1271,11 @@ fn parse(
     } else {
         Vec::new()
     };
-    for (i, row) in ctx.rows.iter().enumerate() {
+    for (i, panel) in facet_of.iter().copied().enumerate() {
         // Rows in no facet panel are disclosed once by the layout.
-        let Some(panel) = facet_of[i] else { continue };
+        let Some(panel) = panel else { continue };
         let series = match color {
-            Some(field) => match rows::text(row, field) {
+            Some(field) => match ctx.row_text(i, field) {
                 Some(key) => ctx.series.iter().position(|s| s.key == key).unwrap_or(0),
                 None => {
                     excluded += 1;
@@ -689,14 +1286,14 @@ fn parse(
         };
         let x = match x_kind {
             XKind::Calendar => {
-                let Some((ms, p)) = rows::cell(row, x_field).as_str().and_then(time::parse_iso) else {
+                let Some((ms, p)) = ctx.row_calendar(i, x_field) else {
                     excluded += 1;
                     continue;
                 };
                 precision = precision.max(p);
                 ms as f64
             }
-            XKind::Numeric => match rows::num(row, x_field) {
+            XKind::Numeric => match ctx.row_num(i, x_field) {
                 Num::Value(v) => v,
                 Num::Missing => {
                     excluded += 1;
@@ -705,7 +1302,7 @@ fn parse(
                 Num::Underflow(text) => {
                     ctx.underflow(i, x_field, &text);
                     // Report a y value in the same row too, so one pass names every one.
-                    if let Num::Underflow(y) = rows::num(row, y_field) {
+                    if let Num::Underflow(y) = ctx.row_num(i, y_field) {
                         ctx.underflow(i, y_field, &y);
                     }
                     failures[panel]
@@ -727,7 +1324,7 @@ fn parse(
                     continue;
                 }
             },
-            XKind::Category => match rows::text(row, x_field) {
+            XKind::Category => match ctx.row_text(i, x_field) {
                 Some(name) => categories.iter().position(|c| *c == name).unwrap_or(0) as f64,
                 None => {
                     excluded += 1;
@@ -735,7 +1332,7 @@ fn parse(
                 }
             },
         };
-        let y = match rows::num(row, y_field) {
+        let y = match ctx.row_num(i, y_field) {
             Num::Value(v) => Some(v),
             Num::Missing => {
                 gaps += 1;
@@ -756,7 +1353,7 @@ fn parse(
             }
         };
         let size = match &block.encoding.size {
-            Some(field) => match rows::num(row, field) {
+            Some(field) => match ctx.row_num(i, field) {
                 Num::Value(v) if v >= 0.0 => Some(v),
                 Num::Value(v) => {
                     ctx.check(
@@ -804,11 +1401,53 @@ fn parse(
             },
             None => None,
         };
+        let position_x = if x_kind == XKind::Numeric {
+            ctx.columns
+                .and_then(|columns| {
+                    let mut positions = *columns;
+                    positions.show_values = false;
+                    match crate::rows::num_value(&positions.cell(i, x_field)) {
+                        Num::Value(value) => Some(value),
+                        _ => None,
+                    }
+                })
+                .unwrap_or(x)
+        } else {
+            x
+        };
+        let group_x = if x_kind == XKind::Numeric {
+            ctx.columns
+                .and_then(|columns| {
+                    let mut shown = *columns;
+                    shown.show_values = true;
+                    match crate::rows::num_value(&shown.cell(i, x_field)) {
+                        Num::Value(value) => Some(value),
+                        _ => None,
+                    }
+                })
+                .unwrap_or(x)
+        } else {
+            x
+        };
+        let shown_y = ctx.columns.map_or(y, |columns| {
+            let mut shown = *columns;
+            shown.show_values = true;
+            match crate::rows::num_value(&shown.cell(i, y_field)) {
+                Num::Value(value) => Some(value),
+                _ => None,
+            }
+        });
+        if let Some(scan) = &mut calendar_scan {
+            scan.push(x, obs.len());
+        }
         obs.push(Obs {
             row: i,
             series,
             x,
+            position_x,
+            group_x,
             y,
+            shown_y,
             size,
         });
     }
@@ -853,13 +1492,17 @@ fn parse(
     let x = match x_kind {
         XKind::Calendar => {
             // Repeated timestamps within one series cannot draw (FEA-CH-15).
-            let mut seen = std::collections::HashSet::new();
-            let repeats: Vec<usize> = obs
-                .iter()
-                .enumerate()
-                .filter(|(_, o)| !seen.insert((facet_of[o.row], o.series, o.x as i64)))
-                .map(|(k, _)| k)
-                .collect();
+            let ordered = calendar_scan.as_ref().filter(|scan| !scan.reverse);
+            let repeats: Vec<usize> = if let Some(scan) = ordered {
+                scan.repeat.into_iter().collect()
+            } else {
+                let mut seen = std::collections::HashSet::new();
+                obs.iter()
+                    .enumerate()
+                    .filter(|(_, o)| !seen.insert((facet_of[o.row], o.series, o.x as i64)))
+                    .map(|(k, _)| k)
+                    .collect()
+            };
             for k in repeats {
                 let o = &obs[k];
                 let Some(panel) = facet_of[o.row] else { continue };
@@ -881,11 +1524,22 @@ fn parse(
                 );
                 failures[panel] = Some("Cannot draw this time series · Repeated timestamps".into());
             }
-            let mut xs: Vec<f64> = obs.iter().map(|o| o.x).collect();
-            xs.sort_by(f64::total_cmp);
-            xs.dedup();
-            let spacing = typical_spacing(&xs);
-            let extent = [xs.first().copied().unwrap_or(0.0), xs.last().copied().unwrap_or(1.0)];
+            let (spacing, extent) = if let Some(scan) = ordered {
+                (
+                    scan.typical_spacing(&obs),
+                    [
+                        obs.first().map_or(0.0, |row| row.x),
+                        obs.last().map_or(1.0, |row| row.x),
+                    ],
+                )
+            } else {
+                let mut xs: Vec<f64> = obs.iter().map(|o| o.x).collect();
+                xs.sort_by(f64::total_cmp);
+                (
+                    median_spacing(xs.windows(2).map(|pair| pair[1] - pair[0])),
+                    [xs.first().copied().unwrap_or(0.0), xs.last().copied().unwrap_or(1.0)],
+                )
+            };
             XModel::Calendar {
                 precision,
                 spacing: spacing as i64,
@@ -934,7 +1588,7 @@ fn parse(
                     .facet
                     .as_deref()
                     .zip(f.and_then(|f| obs.iter().find(|o| facet_of[o.row] == Some(f))))
-                    .and_then(|(field, o)| rows::text(&ctx.rows[o.row], field))
+                    .and_then(|(field, o)| ctx.row_text(o.row, field))
             };
             let details: Vec<Value> = repeated
                 .iter()
@@ -1001,6 +1655,7 @@ fn parse(
     }
     Ok(Parsed {
         obs,
+        calendar_line: None,
         x,
         groups,
         self_colour,
@@ -1009,30 +1664,39 @@ fn parse(
     })
 }
 
-/// The median distance between consecutive distinct positions.
-fn typical_spacing(xs: &[f64]) -> f64 {
-    let mut d: Vec<f64> = xs.windows(2).map(|w| w[1] - w[0]).filter(|d| *d > 0.0).collect();
+/// Select the same upper median as a full sort, ignoring repeated positions.
+fn median_spacing(deltas: impl Iterator<Item = f64>) -> f64 {
+    let mut d: Vec<f64> = deltas.filter(|d| *d > 0.0).collect();
     if d.is_empty() {
         return time::MS_DAY as f64;
     }
-    d.sort_by(f64::total_cmp);
-    d[d.len() / 2]
+    let middle = d.len() / 2;
+    *d.select_nth_unstable_by(middle, f64::total_cmp).1
 }
 
 /// Smallest and largest value the value axis must show for visible series and their stack
 /// totals, independent of reader zoom (TYP-36).
 fn value_extent(ctx: &Ctx, p: &Parsed, members: &[usize], all_shown: bool) -> [f64; 2] {
+    if let Some(line) = &p.calendar_line {
+        let wanted = ctx.wanted().y;
+        if !all_shown && ctx.is_hidden(0) {
+            return wanted.unwrap_or([0.0, 1.0]);
+        }
+        return Fit::widen(line.extremes.map(|i| line.values[i] as f64), wanted);
+    }
     let block = ctx.block;
-    let member: std::collections::HashSet<usize> = members.iter().copied().collect();
-    let included = |o: &&Obs| member.contains(&o.row) && (all_shown || !ctx.is_hidden(o.series));
+    let member = (!single_line_panel_covers_source(ctx, members))
+        .then(|| members.iter().copied().collect::<std::collections::HashSet<_>>());
+    let included =
+        |o: &&Obs| member.as_ref().is_none_or(|rows| rows.contains(&o.row)) && (all_shown || !ctx.is_hidden(o.series));
     let mut lo = f64::INFINITY;
     let mut hi = f64::NEG_INFINITY;
     if block.stack {
-        let mut pos: std::collections::HashMap<i64, f64> = Default::default();
-        let mut neg: std::collections::HashMap<i64, f64> = Default::default();
+        let mut pos: std::collections::HashMap<(u64, u64), f64> = Default::default();
+        let mut neg: std::collections::HashMap<(u64, u64), f64> = Default::default();
         for o in p.obs.iter().filter(included) {
             if let Some(y) = o.y {
-                let key = (o.x * 1000.0) as i64;
+                let key = (x_key(o.position_x), x_key(o.group_x));
                 if y >= 0.0 {
                     *pos.entry(key).or_default() += y
                 } else {
@@ -1057,6 +1721,13 @@ fn value_extent(ctx: &Ctx, p: &Parsed, members: &[usize], all_shown: bool) -> [f
     Fit::widen([lo, hi], wanted)
 }
 
+fn single_line_panel_covers_source(ctx: &Ctx, members: &[usize]) -> bool {
+    ctx.block.kind == ChartType::Line
+        && ctx.block.encoding.facet.is_none()
+        && ctx.series.len() == 1
+        && members.len() == ctx.row_count()
+}
+
 /// Record the visible-series extent independently of x zoom. The runtime derives missing
 /// reader subsets from shown rows and replays that same extent for grid marks (TYP-36).
 fn derived_extent(ctx: &Ctx, read: &Read, p: &Parsed, panel: usize, name: &'static str, members: &[usize]) -> [f64; 2] {
@@ -1079,23 +1750,44 @@ fn derived_extent(ctx: &Ctx, read: &Read, p: &Parsed, panel: usize, name: &'stat
 impl Members {
     /// The observations of the panel whose rows are `members`, ordered and given their readouts
     /// once per data state.
-    fn new(ctx: &Ctx, p: &Parsed, members: &[usize]) -> Members {
-        let member: std::collections::HashSet<usize> = members.iter().copied().collect();
-        let obs: Vec<usize> = (0..p.obs.len()).filter(|&k| member.contains(&p.obs[k].row)).collect();
-        let lo = obs.iter().map(|&k| p.obs[k].x).fold(f64::INFINITY, f64::min);
-        let hi = obs.iter().map(|&k| p.obs[k].x).fold(f64::NEG_INFINITY, f64::max);
+    fn new(ctx: &Ctx, p: &Rc<Parsed>, members: &[usize], facet: usize) -> Members {
+        if let Some(line) = &p.calendar_line {
+            let count = line.times.len();
+            return Members {
+                obs: PanelRows::All(count),
+                x_extent: line.x_extent(),
+                x_ordered: true,
+                series: Rc::new(vec![PanelRows::All(count)]),
+                x_rows: Rc::new(PanelRows::All(count)),
+                at_x: Rc::default(),
+                kinds: vec![[Some(count - 1), Some(0), Some(line.extremes[0]), Some(line.extremes[1])]],
+                readouts: Vec::new(),
+                pixel_cells: std::cell::RefCell::default(),
+            };
+        }
+        let obs = if single_line_panel_covers_source(ctx, members) {
+            PanelRows::All(p.obs.len())
+        } else {
+            let member: std::collections::HashSet<usize> = members.iter().copied().collect();
+            PanelRows::Selected((0..p.obs.len()).filter(|&k| member.contains(&p.obs[k].row)).collect())
+        };
+        let [lo, hi] = obs.iter().fold([f64::INFINITY, f64::NEG_INFINITY], |[lo, hi], k| {
+            let x = p.obs[k].x;
+            [lo.min(x), hi.max(x)]
+        });
         let mut out = Members {
             obs,
             x_extent: if lo.is_finite() { [lo, hi] } else { [0.0, 1.0] },
             x_ordered: false,
-            series: Vec::new(),
-            at_x: Vec::new(),
+            series: Rc::default(),
+            x_rows: Rc::default(),
+            at_x: Rc::default(),
             kinds: Vec::new(),
             readouts: Vec::new(),
             pixel_cells: std::cell::RefCell::default(),
         };
         match ctx.block.kind {
-            ChartType::Line | ChartType::Area => out.read_lines(ctx, p),
+            ChartType::Line | ChartType::Area => out.read_lines(ctx, p, facet),
             ChartType::Scatter => out.read_points(p),
             _ => {}
         }
@@ -1103,32 +1795,86 @@ impl Members {
     }
 
     /// Each series' observations in x order, and every distinct x with the observations there.
-    fn read_lines(&mut self, ctx: &Ctx, p: &Parsed) {
-        let key = |x: f64| (x * 1000.0).round() as i64;
-        let mut by_x: std::collections::BTreeMap<i64, Vec<(usize, Option<f64>, f64)>> = Default::default();
-        for s in 0..ctx.series.len() {
-            let mut pts: Vec<usize> = self.obs.iter().copied().filter(|&k| p.obs[k].series == s).collect();
-            pts.sort_by(|&a, &b| p.obs[a].x.total_cmp(&p.obs[b].x));
-            for &k in &pts {
-                let o = &p.obs[k];
-                by_x.entry(key(o.x)).or_default().push((s, o.y, o.x));
+    fn read_lines(&mut self, ctx: &Ctx, p: &Rc<Parsed>, facet: usize) {
+        let shared = if ctx.index_lines {
+            ctx.prepared
+                .line_index
+                .borrow()
+                .get(facet)
+                .and_then(Clone::clone)
+                .filter(|index| {
+                    index.series.len() == ctx.series.len()
+                        && index.obs == self.obs
+                        && index.parsed.obs.len() == p.obs.len()
+                        && self.obs.iter().all(|k| {
+                            let (a, b) = (&index.parsed.obs[k], &p.obs[k]);
+                            a.row == b.row
+                                && a.series == b.series
+                                && x_key(a.position_x) == x_key(b.position_x)
+                                && x_key(a.group_x) == x_key(b.group_x)
+                        })
+                })
+        } else {
+            None
+        };
+        if let Some(index) = shared {
+            self.series = Rc::clone(&index.series);
+            self.x_rows = Rc::clone(&index.x_rows);
+            self.at_x = Rc::clone(&index.at_x);
+        } else {
+            let mut series = Vec::new();
+            let mut x_rows = Vec::new();
+            let key_at = |k: usize| (x_key(p.obs[k].position_x), x_key(p.obs[k].group_x));
+            for s in 0..ctx.series.len() {
+                let mut pts: Vec<usize> = self.obs.iter().filter(|&k| p.obs[k].series == s).collect();
+                if !pts.is_sorted_by_key(|&k| key_at(k)) {
+                    pts.sort_by_key(|&k| key_at(k));
+                }
+                x_rows.extend_from_slice(&pts);
+                series.push(PanelRows::Selected(pts));
             }
-            self.series.push(pts);
+            // Stable sorting preserves the series and within-series order that the readout uses.
+            if series.len() > 1 && !x_rows.is_sorted_by_key(|&k| key_at(k)) {
+                x_rows.sort_by_key(|&k| key_at(k));
+            }
+            let mut at_x = Vec::new();
+            let mut start = 0;
+            while start < x_rows.len() {
+                let key = key_at(x_rows[start]);
+                let mut end = start + 1;
+                while end < x_rows.len() && key_at(x_rows[end]) == key {
+                    end += 1;
+                }
+                at_x.push(AtX { key, start, end });
+                start = end;
+            }
+            self.series = Rc::new(series);
+            self.x_rows = Rc::new(PanelRows::Selected(x_rows));
+            self.at_x = Rc::new(at_x);
+            if ctx.index_lines {
+                let mut indices = ctx.prepared.line_index.borrow_mut();
+                indices.resize_with(facet + 1, || None);
+                if indices[facet].is_none() {
+                    indices[facet] = Some(Rc::new(LineIndex {
+                        parsed: Rc::clone(p),
+                        obs: self.obs.clone(),
+                        series: Rc::clone(&self.series),
+                        x_rows: Rc::clone(&self.x_rows),
+                        at_x: Rc::clone(&self.at_x),
+                    }));
+                }
+            }
         }
-        self.at_x = by_x
-            .into_values()
-            .map(|rows| AtX {
-                rows,
-                readout: std::cell::OnceCell::new(),
-            })
-            .collect();
+        if !ctx.index_lines {
+            self.readouts = self.at_x.iter().map(|_| std::cell::OnceCell::new()).collect();
+        }
         // The value each series' automatic labels name, found once for every zoom: the last
         // lowest value and the first highest, as the readout reads them (FEA-CH-28).
         self.kinds = vec![[None; 4]; ctx.series.len()];
         let mut extremes = vec![[f64::INFINITY, f64::NEG_INFINITY]; ctx.series.len()];
         for (i, a) in self.at_x.iter().enumerate() {
             for (s, kinds) in self.kinds.iter_mut().enumerate() {
-                let Some(v) = a.rows.iter().find(|r| r.0 == s).and_then(|r| r.1) else {
+                let Some(v) = a.rows(&self.x_rows, p).find(|o| o.series == s).and_then(|o| o.y) else {
                     continue;
                 };
                 kinds[0] = Some(i);
@@ -1146,49 +1892,97 @@ impl Members {
     }
 
     fn read_points(&mut self, p: &Parsed) {
-        self.x_ordered = self.obs.windows(2).all(|w| p.obs[w[0]].x <= p.obs[w[1]].x);
+        self.x_ordered = self
+            .obs
+            .iter()
+            .zip(self.obs.iter().skip(1))
+            .all(|(a, b)| p.obs[a].x <= p.obs[b].x);
         self.readouts = self.obs.iter().map(|_| std::cell::OnceCell::new()).collect();
+    }
+
+    fn group(&self, p: &Parsed, index: usize) -> AtX {
+        if p.calendar_line.is_some() {
+            let key = x_key(p.x(index));
+            AtX {
+                key: (key, key),
+                start: index,
+                end: index + 1,
+            }
+        } else {
+            self.at_x[index]
+        }
+    }
+
+    fn group_x(&self, p: &Parsed, index: usize) -> f64 {
+        if p.calendar_line.is_some() {
+            p.x(index)
+        } else {
+            self.at_x[index].x(&self.x_rows, p)
+        }
+    }
+
+    fn groups_in(&self, p: &Parsed, window: Option<[f64; 2]>) -> std::ops::Range<usize> {
+        if p.calendar_line.is_some() {
+            window.map_or(0..self.x_rows.len(), |w| {
+                self.x_rows.partition_point(|i| p.x(i) < w[0] - 1e-9)
+                    ..self.x_rows.partition_point(|i| p.x(i) <= w[1] + 1e-9)
+            })
+        } else {
+            window.map_or(0..self.at_x.len(), |w| {
+                self.at_x.partition_point(|a| a.x(&self.x_rows, p) < w[0] - 1e-9)
+                    ..self.at_x.partition_point(|a| a.x(&self.x_rows, p) <= w[1] + 1e-9)
+            })
+        }
     }
 }
 
 impl AtX {
-    fn x(&self) -> f64 {
-        self.rows[0].2
+    fn x(&self, x_rows: &PanelRows, p: &Parsed) -> f64 {
+        p.x(x_rows.at(self.start))
+    }
+
+    fn rows<'a>(&self, x_rows: &'a PanelRows, p: &'a Parsed) -> impl Iterator<Item = Obs> + 'a {
+        x_rows.range(self.start..self.end).map(|k| p.observation(k))
     }
 
     /// The visible series' values here, in legend order: the first observation of each.
-    fn values<'a>(&'a self, ctx: &'a Ctx) -> impl Iterator<Item = (usize, f64)> + 'a {
+    fn values<'a>(
+        &'a self,
+        ctx: &'a Ctx,
+        members: &'a Members,
+        p: &'a Parsed,
+    ) -> impl Iterator<Item = (usize, f64)> + 'a {
         (0..ctx.series.len())
             .filter(|&s| !ctx.is_hidden(s))
-            .filter_map(|s| self.rows.iter().find(|r| r.0 == s))
-            .filter_map(|r| r.1.map(|v| (r.0, v)))
+            .filter_map(|s| self.rows(&members.x_rows, p).find(|o| o.series == s))
+            .filter_map(|o| o.y.map(|v| (o.series, v)))
     }
 
     /// The sum of the visible series' values here, a stack's total.
-    fn total(&self, ctx: &Ctx) -> f64 {
-        self.rows
-            .iter()
-            .filter(|r| !ctx.is_hidden(r.0))
-            .filter_map(|r| r.1)
+    fn total(&self, ctx: &Ctx, members: &Members, p: &Parsed) -> f64 {
+        self.rows(&members.x_rows, p)
+            .filter(|o| !ctx.is_hidden(o.series))
+            .filter_map(|o| o.y)
             .sum()
     }
 
     /// The heading and one line per visible series in legend order (FEA-CH-41).
-    fn readout(&self, ctx: &Ctx, p: &Parsed, readout: &Format) -> &Rc<Readout> {
-        self.readout.get_or_init(|| {
+    fn readout(&self, ctx: &Ctx, members: &Members, p: &Parsed, readout: &Format, index: usize) -> Rc<Readout> {
+        let assemble = || {
             let n_series = ctx.series.len();
             let mut lines = Vec::new();
             for s in 0..n_series {
                 if ctx.is_hidden(s) {
                     continue;
                 }
-                let (value, label) = match self.rows.iter().find(|r| r.0 == s) {
-                    Some((_, Some(v), _)) => (
-                        numbers::value(*v, readout),
-                        ctx.value_label(*v, readout, ctx.block.label_digits(&ctx.block.y)),
+                let (value, label) = match self.rows(&members.x_rows, p).find(|o| o.series == s).and_then(|o| o.y) {
+                    Some(v) => (
+                        numbers::value(v, readout),
+                        ctx.value_label(v, readout, ctx.block.label_digits(&ctx.block.y)),
                     ),
-                    Some((_, None, _)) => ("No observation".into(), None),
-                    None if n_series > 1 => ("No observation".into(), None),
+                    None if n_series > 1 || self.rows(&members.x_rows, p).any(|o| o.series == s) => {
+                        ("No observation".into(), None)
+                    }
                     None => continue,
                 };
                 lines.push(ReadoutLine {
@@ -1201,10 +1995,14 @@ impl AtX {
                 });
             }
             Rc::new(Readout {
-                heading: heading_for_x(ctx, p, self.x()),
+                heading: heading_for_x(ctx, p, self.x(&members.x_rows, p)),
                 lines,
             })
-        })
+        };
+        match members.readouts.get(index) {
+            Some(cached) => Rc::clone(cached.get_or_init(assemble)),
+            None => assemble(),
+        }
     }
 }
 
@@ -1252,7 +2050,7 @@ fn point_readout(ctx: &Ctx, o: &Obs, v: f64, formats: [&Format; 3]) -> Readout {
             .encoding
             .label
             .as_ref()
-            .and_then(|f| rows::text(&ctx.rows[o.row], f))
+            .and_then(|f| ctx.row_text(o.row, f))
             .or_else(|| block.encoding.color.as_ref().map(|_| ctx.series[o.series].name.clone()))
             .unwrap_or_else(|| format!("Point {}", o.row + 1))
     };
@@ -1286,8 +2084,8 @@ fn point_readout(ctx: &Ctx, o: &Obs, v: f64, formats: [&Format; 3]) -> Readout {
         });
     }
     for field in &block.encoding.detail {
-        if let Some(t) = rows::text(&ctx.rows[o.row], field) {
-            let value = match rows::num(&ctx.rows[o.row], field) {
+        if let Some(t) = ctx.row_text(o.row, field) {
+            let value = match ctx.row_num(o.row, field) {
                 Num::Value(n) => numbers::value(n, size_readout),
                 _ => t,
             };
@@ -1724,8 +2522,14 @@ fn panel_layout(
             _ => x_layout(ctx, p, plot, scatter_extent),
         };
         let rows_needed = xl.ticks.iter().map(|(_, l)| l.len()).max().unwrap_or(1).max(1) as f64;
-        // x labels are centred on their ticks: the first keeps inside the chart.
-        let overhang = |x: f64, lines: &Vec<String>| font.lines_width(lines, size) / 2.0 - (x - frame.x);
+        // x labels are centred on their ticks: the first keeps inside the chart. Dates and
+        // numbers are measured in the figures face that draws them.
+        let tick_font = if matches!(p.x, XModel::Category { .. }) {
+            &font
+        } else {
+            &ctx.style.figures
+        };
+        let overhang = |x: f64, lines: &Vec<String>| tick_font.lines_width(lines, size) / 2.0 - (x - frame.x);
         let left_over = xl.ticks.iter().map(|(x, l)| overhang(*x, l)).fold(0.0, f64::max);
         // The last label leans in from its tick at paint time, so it never narrows the plot.
         let mut settled = rows_needed == bottom_rows && left_over <= 0.5;
@@ -1789,8 +2593,8 @@ fn scatter_zooms_y(ctx: &Ctx) -> bool {
 fn paint_panel(
     ctx: &mut Ctx,
     read: &Read,
-    p: &Parsed,
-    members: &Members,
+    p: &Rc<Parsed>,
+    members: &Rc<Members>,
     frame: Rect,
     title_room: f64,
     y_extent: [f64; 2],
@@ -1819,7 +2623,11 @@ fn paint_panel(
     } else {
         members.obs.len()
     };
-    let obs: Vec<&Obs> = members.obs.iter().take(count).map(|&k| &p.obs[k]).collect();
+    let obs: Vec<&Obs> = if p.calendar_line.is_some() {
+        Vec::new() // The one unfaceted panel has derived-record id zero.
+    } else {
+        members.obs.iter().take(count).map(|k| &p.obs[k]).collect()
+    };
 
     // Bubbles and labels keep room within the data's sign (FEA-CH-19).
     let y_extent = if kind == ChartType::Scatter {
@@ -1888,10 +2696,22 @@ fn paint_panel(
     let (ascent, _) = font.vertical();
     // The previous label's horizontal extent, so a label that leans in never lands on it.
     let mut previous_right = f64::NEG_INFINITY;
+    // Dates and numbers are set in the figures face, which a style may make wider than the data
+    // face: the face that draws a label is the one that measures it.
+    let face = if matches!(p.x, XModel::Category { .. }) {
+        Face::Data
+    } else {
+        Face::Figures
+    };
+    let tick_font = if face == Face::Figures {
+        ctx.style.figures.clone()
+    } else {
+        font.clone()
+    };
     for (x, lines) in &xl.ticks {
         // A label centred on its tick leans inward when it would pass the figure's edge.
-        let half = font.lines_width(lines, size) / 2.0;
-        let at = x.clamp(frame.x + half, (frame.right() - half).max(frame.x + half));
+        let half = tick_font.lines_width(lines, size) / 2.0;
+        let at = super::tick_label_x(*x, half, frame);
         if (at - x).abs() > 0.5 && at - half < previous_right + 4.0 {
             for line in lines {
                 let bounds = Rect::new(at - half, label_top, half * 2.0, lh);
@@ -1901,11 +2721,6 @@ fn paint_panel(
         }
         previous_right = at + half;
         for (k, line) in lines.iter().enumerate().filter(|(_, line)| !line.is_empty()) {
-            let face = if matches!(p.x, XModel::Category { .. }) {
-                Face::Data
-            } else {
-                Face::Figures
-            };
             items.push(Item::Text(ctx.text(
                 line,
                 at,
@@ -1973,6 +2788,7 @@ fn paint_panel(
     }
 
     let mut observations = Vec::new();
+    let indexed_line = ctx.index_lines && kind == ChartType::Line;
     let mut labels_taken: Vec<Rect> = items
         .iter()
         .filter_map(|i| if let Item::Text(t) = i { Some(t.bounds) } else { None })
@@ -2003,6 +2819,8 @@ fn paint_panel(
                 end_names,
                 inside_names,
                 &mut labels_taken,
+                indexed_line,
+                facet,
             );
         }
         ChartType::Bar => paint_bars(ctx, p, &obs, plot, &xl, &ymap, &fr.y, &mut items, &mut observations),
@@ -2076,6 +2894,28 @@ fn paint_panel(
         x: xl.scale.clone(),
         failure: None,
     };
+    if indexed_line {
+        let window = xl.scale.as_ref().map(|s| s.domain);
+        let range = members.groups_in(p, window);
+        let indexed = IndexedLine {
+            parsed: Rc::clone(p),
+            members: Rc::clone(members),
+            range,
+            mapping: xl.mapping,
+            axis: fr.y.clone(),
+            plot,
+            block: block.clone(),
+            locale: ctx.locale,
+            stage_values: ctx.style.stage_values,
+            names: (0..ctx.series.len()).map(|s| series_label(ctx, p, s)).collect(),
+            hidden: ctx.series.iter().map(|s| s.hidden).collect(),
+            stack: ctx.indexed_stack.get_mut(facet).and_then(Option::take).map(Rc::new),
+            recent: Rc::default(),
+            keyboard: Rc::default(),
+        };
+        ctx.indexed.resize_with(facet + 1, || None);
+        ctx.indexed[facet] = Some(indexed);
+    }
     match kind {
         ChartType::Bar => {
             place::value_labels(
@@ -2087,12 +2927,33 @@ fn paint_panel(
                     stacked: block.stack,
                 },
             );
-            break_lines_at_text(&mut panel);
+            break_lines_at_text(&mut panel, false);
         }
         ChartType::Line | ChartType::Area if !block.stack => {
             place::value_labels(ctx, facet, &mut panel, place::ValueLabels::Series)
         }
         _ => {}
+    }
+    if indexed_line {
+        let candidates = &ctx.indexed_candidates[facet];
+        let prefix = format!("{facet}/-/");
+        for item in &mut panel.items {
+            if let Item::Text(text) = item
+                && let Some(mark) = &text.mark
+                && let Some(i) = mark.strip_prefix(&prefix).and_then(|i| i.parse::<usize>().ok())
+                && let Some(logical) = candidates.get(i)
+            {
+                text.mark = Some(format!("{prefix}{logical}"));
+            }
+        }
+        for dropped in &mut ctx.dropped {
+            if let Some([panel, candidate]) = dropped.observation
+                && panel == facet
+                && let Some(&logical) = candidates.get(candidate)
+            {
+                dropped.observation = Some([panel, logical]);
+            }
+        }
     }
     // Names inside the plot come last, so they keep clear of every value and annotation.
     if inside_names {
@@ -2186,7 +3047,7 @@ fn bar_value_room(
         members
             .obs
             .iter()
-            .map(|i| &p.obs[*i])
+            .map(|i| &p.obs[i])
             .filter(shown)
             .filter_map(|o| Some((o.y?, o)))
             .max_by(taller)?
@@ -2266,20 +3127,23 @@ fn pad_extent([lo, hi]: [f64; 2], by: f64) -> [f64; 2] {
 }
 
 fn heading_for_x(ctx: &Ctx, p: &Parsed, x: f64) -> String {
+    heading_for_x_data(ctx.block, ctx.locale, p, x)
+}
+
+fn heading_for_x_data(block: &crate::block::ChartBlock, locale: Locale, p: &Parsed, x: f64) -> String {
     match &p.x {
-        XModel::Calendar { precision, .. } => axis::full_date(x as i64, *precision, ctx.calendar_locale()),
+        XModel::Calendar { precision, .. } => axis::full_date(x as i64, *precision, block.x.locale.unwrap_or(locale)),
         XModel::Numeric { years, .. } => {
             if *years {
                 format!("{}", x.round())
             } else {
-                let name = ctx
-                    .block
+                let name = block
                     .x
                     .label
                     .clone()
-                    .or_else(|| ctx.block.encoding.x.as_deref().map(readable_name))
+                    .or_else(|| block.encoding.x.as_deref().map(readable_name))
                     .unwrap_or_default();
-                let f = ctx.block.readout_format(&ctx.block.x, ctx.locale);
+                let f = block.readout_format(&block.x, locale);
                 format!("{name} {}", numbers::value(x, &f))
             }
         }
@@ -2315,19 +3179,19 @@ fn series_lines(
 ) -> Vec<place::NameLine> {
     let window = xl.scale.as_ref().map(|s| s.domain);
     let stacked = ctx.block.stack && ctx.block.kind == ChartType::Area;
-    let key = |x: f64| (x * 1000.0).round() as i64;
-    let mut bases: [std::collections::HashMap<i64, f64>; 2] = Default::default();
+    let key = |o: &Obs| (x_key(o.position_x), x_key(o.group_x));
+    let mut bases: [std::collections::HashMap<(u64, u64), f64>; 2] = Default::default();
     (0..ctx.series.len())
         .map(|s| {
             let pts = &members.series[s];
             let hidden = !all_shown && ctx.is_hidden(s);
-            let points = pts[line_span(p, pts, window)]
-                .iter()
-                .filter_map(|&k| {
+            let points = pts
+                .range(line_span(p, pts, window))
+                .filter_map(|k| {
                     let o = &p.obs[k];
                     let v = o.y?;
                     let top = if stacked {
-                        let base = bases[usize::from(v < 0.0)].entry(key(o.x)).or_default();
+                        let base = bases[usize::from(v < 0.0)].entry(key(o)).or_default();
                         let top = *base + v;
                         if !hidden {
                             *base = top;
@@ -2343,7 +3207,7 @@ fn series_lines(
                 series: s,
                 points,
                 hidden,
-                // Hover dots are drawn only where the chart is not stacked (`observations`).
+                // An unstacked line's name keeps off its hover dots (`observations`).
                 dots: !ctx.block.stack,
             }
         })
@@ -2351,24 +3215,23 @@ fn series_lines(
 }
 
 /// Source points retained by a line's zoom, including the neighbours that continue its edge.
-fn line_span(p: &Parsed, pts: &[usize], window: Option<[f64; 2]>) -> std::ops::Range<usize> {
-    let x_of = |k: usize| p.obs[k].x;
+fn line_span(p: &Parsed, pts: &PanelRows, window: Option<[f64; 2]>) -> std::ops::Range<usize> {
+    let x_of = |k: usize| p.x(k);
     window.map_or(0..pts.len(), |w| {
-        let first = pts.partition_point(|&k| x_of(k) < w[0]);
-        let end = pts.partition_point(|&k| x_of(k) <= w[1]);
+        let first = pts.partition_point(|k| x_of(k) < w[0]);
+        let end = pts.partition_point(|k| x_of(k) <= w[1]);
         let start = match first.checked_sub(1) {
             Some(last) if first < end => {
-                let before = x_of(pts[last]);
-                pts[..first].partition_point(|&k| x_of(k) < before)
+                let before = x_of(pts.at(last));
+                pts.partition_in(0..first, |k| x_of(k) < before)
             }
             _ => first,
         };
-        let end = match pts.get(end) {
-            Some(&k) => {
-                let after = x_of(k);
-                end + pts[end..].partition_point(|&j| x_of(j) <= after)
-            }
-            None => end,
+        let end = if end < pts.len() {
+            let after = x_of(pts.at(end));
+            pts.partition_in(end..pts.len(), |k| x_of(k) <= after)
+        } else {
+            end
         };
         start..end
     })
@@ -2389,41 +3252,39 @@ fn area_name_values(
         XModel::Calendar { spacing, .. } => Some(*spacing as f64 * 1.5),
         _ => None,
     };
-    let gap = |pts: &[usize], at: usize, start: usize| {
-        at > start && calendar_gap.is_some_and(|d| p.obs[pts[at]].x - p.obs[pts[at - 1]].x > d)
+    let gap = |pts: &PanelRows, at: usize, start: usize| {
+        at > start && calendar_gap.is_some_and(|d| p.x(pts.at(at)) - p.x(pts.at(at - 1)) > d)
     };
-    let key = |x: f64| (x * 1000.0).round() as i64;
+    let key = |o: &Obs| (x_key(o.position_x), x_key(o.group_x));
     let mut out = Vec::new();
     for (s, pts) in members.series.iter().enumerate() {
         let hidden = !all_shown && ctx.is_hidden(s);
         let visible =
-            |&k: &usize| p.obs[k].y.is_some() && window.is_none_or(|w| p.obs[k].x >= w[0] && p.obs[k].x <= w[1]);
-        let valid = |&k: &usize| p.obs[k].y.is_some();
+            |k: usize| p.obs[k].y.is_some() && window.is_none_or(|w| p.obs[k].x >= w[0] && p.obs[k].x <= w[1]);
+        let valid = |k: usize| p.obs[k].y.is_some();
         let selected = if hidden {
             pts.iter().position(visible).or_else(|| pts.iter().position(valid))
         } else {
-            let points = &pts[spans[s].clone()];
-            points
-                .iter()
+            pts.range(spans[s].clone())
                 .position(visible)
-                .or_else(|| points.iter().position(valid))
+                .or_else(|| pts.range(spans[s].clone()).position(valid))
                 .map(|at| spans[s].start + at)
         };
         let Some(at) = selected else { continue };
-        let k = pts[at];
+        let k = pts.at(at);
         let value = p.obs[k].y.expect("selected a valid point");
         let (mut top, mut shown) = (value, read.shown(k, value, &format));
         if ctx.block.stack && !hidden && !gap(pts, at, spans[s].start) {
             top = 0.0;
             shown = 0.0;
-            let wanted = key(p.obs[k].x);
+            let wanted = key(&p.obs[k]);
             for (other, (points, span)) in members.series.iter().zip(&spans).enumerate().take(s + 1) {
                 if !all_shown && ctx.is_hidden(other) {
                     continue;
                 }
                 let span = span.clone();
-                let lo = span.start + points[span.clone()].partition_point(|&k| key(p.obs[k].x) < wanted);
-                let mut hi = span.start + points[span.clone()].partition_point(|&k| key(p.obs[k].x) <= wanted);
+                let lo = points.partition_in(span.clone(), |k| key(&p.obs[k]) < wanted);
+                let mut hi = points.partition_in(span.clone(), |k| key(&p.obs[k]) <= wanted);
                 if other == s {
                     hi = hi.min(at + 1);
                 }
@@ -2432,7 +3293,7 @@ fn area_name_values(
                     if gap(points, j, span.start) {
                         continue;
                     }
-                    let k = points[j];
+                    let k = points.at(j);
                     if let Some(v) = p.obs[k].y
                         && (v >= 0.0) == (value >= 0.0)
                     {
@@ -2460,6 +3321,115 @@ fn line_width(per_px: f64) -> f64 {
     LINE_WIDTH - t * (LINE_WIDTH - DENSE_LINE_WIDTH)
 }
 
+fn run_columns(first: f64, last: f64, plot: Rect, scale: f64) -> f64 {
+    let first = curve::backing_column(first, scale);
+    let last = curve::backing_column(last, scale);
+    let width = (plot.right() * scale).ceil() - curve::backing_column(plot.x, scale);
+    ((last - first).abs() + 1.0).min(width.max(1.0))
+}
+
+#[derive(Clone, Copy)]
+struct LineRaster {
+    plot: Rect,
+    scale: f64,
+    backing_width: f64,
+}
+
+impl LineRaster {
+    fn witnesses(self, points: impl ExactSizeIterator<Item = [f64; 2]>, first: f64, last: f64) -> Vec<(f64, f64, f64)> {
+        let kept = if points.len() as f64 > run_columns(first, last, self.plot, self.scale) {
+            curve::m4_stream(points, self.scale, self.backing_width)
+        } else {
+            points.collect()
+        };
+        kept.into_iter().map(|[x, y]| (x, y, 0.0)).collect()
+    }
+}
+
+fn calendar_runs<'a>(
+    line: &'a CalendarLine,
+    span: std::ops::Range<usize>,
+    xl: &'a XLayout,
+    ymap: &'a impl Fn(f64) -> f64,
+    raster: LineRaster,
+) -> impl Iterator<Item = (LineRun, usize)> + 'a {
+    let gap = line.spacing as f64 * 1.5;
+    let mut end = span.start;
+    std::iter::from_fn(move || {
+        let start = end;
+        if start == span.end {
+            return None;
+        }
+        end = line.times[start..span.end]
+            .windows(2)
+            .position(|pair| (pair[1] - pair[0]) as f64 > gap)
+            .map_or(span.end, |offset| start + offset + 1);
+        let times = &line.times[start..end];
+        let values = &line.values[start..end];
+        let points = times
+            .iter()
+            .zip(values)
+            .map(|(&time, &value)| [xl.map(time as f64), ymap(value as f64)]);
+        Some((
+            raster.witnesses(points, xl.map(times[0] as f64), xl.map(times[times.len() - 1] as f64)),
+            times.len(),
+        ))
+    })
+}
+
+type LineRun = Vec<(f64, f64, f64)>;
+
+/// Read only the run boundaries and emit device-column witnesses from the bound columns.
+#[allow(clippy::too_many_arguments)]
+fn stream_linear_runs(
+    p: &Parsed,
+    indices: &[usize],
+    source: (crate::columns::LineX<'_>, crate::columns::NumericSlice<'_>),
+    calendar_gap: Option<f64>,
+    xl: &XLayout,
+    ymap: &impl Fn(f64) -> f64,
+    raster: LineRaster,
+    runs: &mut Vec<Vec<(f64, f64, f64)>>,
+    counts: &mut Vec<usize>,
+) {
+    let (x_col, y_col) = source;
+    let mut flush = |range: &[usize]| {
+        let project_x = |k: usize| {
+            let obs = &p.obs[k];
+            xl.map(x_col.at(obs.row).unwrap_or(obs.x))
+        };
+        let points = range
+            .iter()
+            .map(|&k| [project_x(k), ymap(y_col.at(p.obs[k].row).unwrap_or(0.0))]);
+        let first = project_x(range[0]);
+        let last = project_x(range[range.len() - 1]);
+        runs.push(raster.witnesses(points, first, last));
+        counts.push(range.len());
+    };
+
+    let mut start = None;
+    let mut previous_x = None;
+    for (i, &k) in indices.iter().enumerate() {
+        let obs = &p.obs[k];
+        let present = y_col.present(obs.row);
+        let gap = calendar_gap.is_some_and(|gap| {
+            let x = x_col.at(obs.row).unwrap_or(obs.x);
+            previous_x.replace(x).is_some_and(|prev| x - prev > gap)
+        });
+        if (!present || gap)
+            && let Some(from) = start.take()
+        {
+            flush(&indices[from..i]);
+        }
+        if present {
+            start.get_or_insert(i);
+        }
+    }
+    if let Some(from) = start {
+        flush(&indices[from..]);
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn paint_lines(
     ctx: &mut Ctx,
@@ -2476,6 +3446,8 @@ fn paint_lines(
     end_names: bool,
     inside_names: bool,
     taken: &mut Vec<Rect>,
+    indexed: bool,
+    facet: usize,
 ) {
     let block = ctx.block;
     let area = block.kind == ChartType::Area;
@@ -2488,33 +3460,78 @@ fn paint_lines(
     };
     let curve_kind = block.style.curve.unwrap_or(ctx.style.curve);
     let strength = block.style.curvature.unwrap_or(ctx.style.curvature);
+    let linear_line = !area && !block.stack && curve_kind == crate::block::Curve::Linear;
+    let draw_scale = if linear_line {
+        ctx.opts
+            .draw_scale
+            .filter(|scale| scale.is_finite() && *scale > 0.0)
+            .unwrap_or(1.0)
+    } else {
+        1.0
+    };
+    let backing_width = if linear_line && ctx.opts.draw_scale.is_some() {
+        ctx.canvas_css_width * draw_scale
+    } else {
+        0.0
+    };
+    let raster = LineRaster {
+        plot,
+        scale: draw_scale,
+        backing_width,
+    };
     let readout = block.readout_format(&block.y, ctx.locale);
     let n_series = ctx.series.len();
     let calendar_gap = match &p.x {
         XModel::Calendar { spacing, .. } => Some(*spacing as f64 * 1.5),
         _ => None,
     };
+    let stream = if p.calendar_line.is_none()
+        && indexed
+        && linear_line
+        && points_mode == crate::block::Points::M4
+        && !block.style.bridge_gaps
+        && ctx.series.len() == 1
+        && ctx.series[0].dash.is_empty()
+        && !matches!(p.x, XModel::Category { .. })
+    {
+        ctx.columns.and_then(|columns| {
+            columns.line_slices(
+                block.encoding.x.as_deref()?,
+                block.encoding.y.as_deref()?,
+                calendar_gap.is_some(),
+            )
+        })
+    } else {
+        None
+    };
+    let streamed = p.calendar_line.is_some() || stream.is_some();
     let window = xl.scale.as_ref().map(|s| s.domain);
     let baseline = ymap(0.0f64.clamp(y.lo, y.hi));
     // Stack bases per x, for stacked areas (FEA-CH-05).
-    let mut stack_pos: std::collections::HashMap<i64, f64> = Default::default();
-    let mut stack_neg: std::collections::HashMap<i64, f64> = Default::default();
-    let mut shown_stack_pos: std::collections::HashMap<i64, f64> = Default::default();
-    let mut shown_stack_neg: std::collections::HashMap<i64, f64> = Default::default();
+    let mut stack_pos: std::collections::HashMap<(u64, u64), f64> = Default::default();
+    let mut stack_neg: std::collections::HashMap<(u64, u64), f64> = Default::default();
+    let mut shown_stack_pos: std::collections::HashMap<(u64, u64), f64> = Default::default();
+    let mut shown_stack_neg: std::collections::HashMap<(u64, u64), f64> = Default::default();
     let mut ends: Vec<(usize, f64, f64)> = Vec::new();
     let mut dense_note = None;
-    let key = |x: f64| (x * 1000.0).round() as i64;
+    let key = |o: &Obs| (x_key(o.position_x), x_key(o.group_x));
     let painted_from = items.len();
     for s in 0..n_series {
         let pts = &members.series[s];
         if ctx.is_hidden(s) {
             // A hidden series keeps its name at its line's end, dimmed, so it can come back
             // (FEA-CH-27, FEA-CH-33).
-            if let Some(&last) = pts.iter().rev().find(|&&k| {
-                let o = &p.obs[k];
-                o.y.is_some() && window.is_none_or(|w| o.x >= w[0] && o.x <= w[1])
-            }) {
-                let value = p.obs[last].y.unwrap_or(0.0);
+            let last = if p.calendar_line.is_some() {
+                let end = window.map_or(pts.len(), |w| pts.partition_point(|k| p.x(k) <= w[1]));
+                end.checked_sub(1).filter(|&k| window.is_none_or(|w| p.x(k) >= w[0]))
+            } else {
+                pts.iter().rev().find(|&k| {
+                    let o = &p.obs[k];
+                    o.y.is_some() && window.is_none_or(|w| o.x >= w[0] && o.x <= w[1])
+                })
+            };
+            if let Some(last) = last {
+                let value = p.observation(last).y.unwrap_or(0.0);
                 ends.push((s, ymap(value.clamp(y.lo, y.hi)), read.shown(last, value, &readout)));
             }
             continue;
@@ -2525,57 +3542,86 @@ fn paint_lines(
         // neighbours, and a zoomed layout reads only the points it draws (PRF-19).
         let span = line_span(p, pts, window);
         // Runs split at missing values and calendar gaps (FEA-CH-38).
-        let mut runs: Vec<Vec<(f64, f64, f64)>> = vec![Vec::with_capacity(span.len())];
+        let pixels = plot.w.max(1.0);
+        let mut runs = Vec::new();
+        let mut counts = Vec::new();
         let mut previous_x: Option<f64> = None;
         let mut last_shown_value = None;
-        for &k in &pts[span] {
-            let o = &p.obs[k];
-            let gap = matches!((previous_x, calendar_gap), (Some(px), Some(g)) if o.x - px > g);
-            previous_x = Some(o.x);
-            match o.y {
-                Some(v) if !gap => {
-                    let shown = read.shown(k, v, &readout);
-                    let shown_top = if block.stack {
-                        let base = if v >= 0.0 {
-                            shown_stack_pos.entry(key(o.x)).or_default()
+        if let Some(line) = &p.calendar_line {
+            last_shown_value = span.clone().next_back().map(|i| line.values[i] as f64);
+            (runs, counts) = calendar_runs(line, span, xl, ymap, raster).unzip();
+        } else if let Some(columns) = stream {
+            stream_linear_runs(
+                p,
+                &pts.selected()[span.clone()],
+                columns,
+                calendar_gap,
+                xl,
+                ymap,
+                raster,
+                &mut runs,
+                &mut counts,
+            );
+            last_shown_value = pts.selected()[span]
+                .iter()
+                .rev()
+                .find_map(|&k| p.obs[k].y.map(|v| read.shown(k, v, &readout)));
+        } else {
+            runs.push(Vec::with_capacity(span.len()));
+            for k in pts.range(span) {
+                let o = &p.obs[k];
+                let gap = matches!((previous_x, calendar_gap), (Some(px), Some(g)) if o.x - px > g);
+                previous_x = Some(o.x);
+                match o.y {
+                    Some(v) if !gap => {
+                        let shown = read.shown(k, v, &readout);
+                        let shown_top = if block.stack {
+                            let base = if v >= 0.0 {
+                                shown_stack_pos.entry(key(o)).or_default()
+                            } else {
+                                shown_stack_neg.entry(key(o)).or_default()
+                            };
+                            *base += shown;
+                            numbers::shown(*base, &readout)
                         } else {
-                            shown_stack_neg.entry(key(o.x)).or_default()
+                            shown
                         };
-                        *base += shown;
-                        numbers::shown(*base, &readout)
-                    } else {
-                        shown
-                    };
-                    last_shown_value = Some(shown_top);
-                    let (lo, hi) = if block.stack {
-                        let base = if v >= 0.0 {
-                            stack_pos.entry(key(o.x)).or_default()
+                        last_shown_value = Some(shown_top);
+                        let (lo, hi) = if block.stack {
+                            let base = if v >= 0.0 {
+                                stack_pos.entry(key(o)).or_default()
+                            } else {
+                                stack_neg.entry(key(o)).or_default()
+                            };
+                            let lo = *base;
+                            *base += v;
+                            (lo, *base)
                         } else {
-                            stack_neg.entry(key(o.x)).or_default()
+                            (0.0, v)
                         };
-                        let lo = *base;
-                        *base += v;
-                        (lo, *base)
-                    } else {
-                        (0.0, v)
-                    };
-                    runs.last_mut()
-                        .expect("run")
-                        .push((xl.map(o.x), ymap(hi), ymap(lo.clamp(y.lo, y.hi))));
+                        runs.last_mut()
+                            .expect("run")
+                            .push((xl.map(o.x), ymap(hi), ymap(lo.clamp(y.lo, y.hi))));
+                    }
+                    Some(v) => {
+                        last_shown_value = Some(read.shown(k, v, &readout));
+                        runs.push(Vec::new());
+                        let (lo, hi) = (0.0, v);
+                        runs.last_mut().expect("run").push((xl.map(o.x), ymap(hi), ymap(lo)));
+                    }
+                    None if block.style.bridge_gaps => {}
+                    None => runs.push(Vec::new()),
                 }
-                Some(v) => {
-                    last_shown_value = Some(read.shown(k, v, &readout));
-                    runs.push(Vec::new());
-                    let (lo, hi) = (0.0, v);
-                    runs.last_mut().expect("run").push((xl.map(o.x), ymap(hi), ymap(lo)));
-                }
-                None if block.style.bridge_gaps => {}
-                None => runs.push(Vec::new()),
             }
+            runs.retain(|r| !r.is_empty());
         }
-        runs.retain(|r| !r.is_empty());
         let color = Style::rgba(ctx.series_color(s));
-        let per_px = runs.iter().map(Vec::len).sum::<usize>() as f64 / plot.w.max(1.0);
+        let total_points = if streamed {
+            counts.iter().sum::<usize>()
+        } else {
+            runs.iter().map(Vec::len).sum::<usize>()
+        };
+        let per_px = total_points as f64 / pixels;
         let mut stroke = Stroke::solid(color, line_width(per_px));
         stroke.cap = Cap::Butt;
         stroke.dash = ctx.series[s].dash.clone();
@@ -2595,10 +3641,10 @@ fn paint_lines(
             }
         }
         let (mut total, mut kept) = (0, 0);
-        for run in &runs {
-            total += run.len();
-            let pixels = plot.w.max(1.0);
-            let density = run.len() as f64 / pixels;
+        for (i, run) in runs.iter().enumerate() {
+            let count = counts.get(i).copied().unwrap_or(run.len());
+            total += count;
+            let density = count as f64 / pixels;
             let points: Vec<[f64; 2]> = run.iter().map(|r| [r.0, r.1]).collect();
             if points_mode == crate::block::Points::Band && density > 6.0 && !block.stack {
                 // Mean line and range band per pixel column (FEA-CH-17).
@@ -2632,7 +3678,19 @@ fn paint_lines(
                 dense_note = Some(density.round());
                 continue;
             }
-            let reduced = if points_mode != crate::block::Points::All && density > 1.0 {
+            // Dash phase uses the retained path's length. Keep the whole-plot gate and CSS
+            // buckets for dashed strokes and for the fallback in the author's band mode.
+            let canvas_reduction = linear_line && stroke.dash.is_empty() && points_mode == crate::block::Points::M4;
+            let reduced = if streamed || points_mode == crate::block::Points::All {
+                points
+            } else if canvas_reduction {
+                let columns = run_columns(points[0][0], points[points.len() - 1][0], plot, draw_scale);
+                if count as f64 > columns {
+                    curve::m4_at_scale(&points, draw_scale, backing_width)
+                } else {
+                    points
+                }
+            } else if density > 1.0 {
                 curve::m4(&points)
             } else {
                 points
@@ -2776,35 +3834,71 @@ fn paint_lines(
             members
                 .at_x
                 .iter()
-                .map(|a| numbers::value(a.total(ctx), &readout))
+                .map(|a| numbers::value(a.total(ctx, members, p), &readout))
                 .collect()
         })
     } else {
         Vec::new()
     };
     // The distinct x values are in x order, so bisection finds the window's (PRF-19).
-    let at = &members.at_x;
-    let shown = window.map_or(0..at.len(), |w| {
-        at.partition_point(|a| a.x() < w[0] - 1e-9)..at.partition_point(|a| a.x() <= w[1] + 1e-9)
-    });
-    if ctx.series.iter().any(|s| !s.hidden) {
+    let shown = members.groups_in(p, window);
+    if !indexed && ctx.series.iter().any(|s| !s.hidden) {
         observations.reserve(shown.len().saturating_sub(observations.len()));
     }
     let recycled = !observations.is_empty();
     let mut emitted = 0;
+    let shown_start = shown.start;
     // Where the observations of each series' labelled values land in this window.
     let wanted: Vec<usize> = members.kinds.iter().flatten().flatten().copied().collect();
+    let mut candidates = Vec::new();
+    if indexed {
+        candidates.extend(&wanted);
+        // A visible series with no global first/last/extreme in this window still counts as
+        // present for the automatic-label policy.
+        for series in 0..ctx.series.len() {
+            if ctx.is_hidden(series) {
+                continue;
+            }
+            if let Some(i) = shown.clone().find(|&i| {
+                members
+                    .group(p, i)
+                    .rows(&members.x_rows, p)
+                    .find(|o| o.series == series)
+                    .is_some_and(|o| o.y.is_some())
+            }) {
+                candidates.push(i);
+            }
+        }
+        candidates.retain(|i| shown.contains(i));
+        candidates.sort_unstable();
+        candidates.dedup();
+    }
     let mut landed: Vec<(usize, usize)> = Vec::new();
-    for (at_x, a) in at.iter().enumerate().take(shown.end).skip(shown.start) {
-        let x = a.x();
+    let mut logical_indices = Vec::new();
+    let eager = if indexed { shown.start..shown.start } else { shown };
+    for at_x in candidates.into_iter().chain(eager) {
+        let a = members.group(p, at_x);
+        let x = a.x(&members.x_rows, p);
         let px = xl.map(x);
         let mut dots = observations
             .get_mut(emitted)
             .map(|o| std::mem::take(&mut o.dots))
             .unwrap_or_default();
         dots.clear();
-        if !block.stack {
-            let mut values = a.values(ctx).map(|(s, v)| Dot {
+        if block.stack {
+            // Each layer's dot stands on its upper edge, where the runtime draws it, positive
+            // layers stacked up from zero and negative ones down (FEA-CH-05, FEA-CH-53).
+            let (mut up, mut down) = (0.0, 0.0);
+            dots.extend(a.values(ctx, members, p).map(|(s, v)| {
+                let base = if v >= 0.0 { &mut up } else { &mut down };
+                *base += v;
+                Dot {
+                    at: [px, ymap(base.clamp(y.lo, y.hi))],
+                    series: s,
+                }
+            }));
+        } else {
+            let mut values = a.values(ctx, members, p).map(|(s, v)| Dot {
                 at: [px, ymap(v)],
                 series: s,
             });
@@ -2819,7 +3913,7 @@ fn paint_lines(
                 dots.extend(values);
             }
         }
-        let mut shown = Rc::clone(a.readout(ctx, p, &readout));
+        let mut shown = a.readout(ctx, members, p, &readout, at_x);
         if block.stack {
             Rc::make_mut(&mut shown).lines.push(ReadoutLine {
                 label: None,
@@ -2827,7 +3921,7 @@ fn paint_lines(
                 value: totals
                     .get(at_x)
                     .cloned()
-                    .unwrap_or_else(|| numbers::value(a.total(ctx), &readout)),
+                    .unwrap_or_else(|| numbers::value(a.total(ctx, members, p), &readout)),
                 series: None,
                 names_series: false,
                 derived: true,
@@ -2836,7 +3930,15 @@ fn paint_lines(
         if shown.lines.is_empty() {
             continue;
         }
-        let at = dots.first().map_or([px, plot.y + plot.h / 2.0], |d| d.at);
+        // A stack's anchor is its top, where its total is read and its highest layer's dot
+        // stands (FEA-CH-05, FEA-CH-53): the middle of the plot lies inside the layers, on no
+        // mark, and often under a series' name.
+        let at = if block.stack {
+            let top = stack_pos.get(&a.key).copied().unwrap_or(0.0);
+            [px, ymap(top.clamp(y.lo, y.hi))]
+        } else {
+            dots.first().map_or([px, plot.y + plot.h / 2.0], |d| d.at)
+        };
         let observation = Observation {
             row: None,
             dots,
@@ -2856,9 +3958,20 @@ fn paint_lines(
         if wanted.contains(&at_x) {
             landed.push((at_x, emitted));
         }
+        if indexed {
+            logical_indices.push(at_x - shown_start);
+        }
         emitted += 1;
     }
     observations.truncate(emitted);
+    if indexed {
+        ctx.indexed_candidates.resize_with(facet + 1, Vec::new);
+        ctx.indexed_candidates[facet] = logical_indices;
+        if block.stack {
+            ctx.indexed_stack.resize_with(facet + 1, || None);
+            ctx.indexed_stack[facet] = Some(IndexedStack { top: stack_pos, totals });
+        }
+    }
     ctx.value_kinds = members
         .kinds
         .iter()
@@ -3132,7 +4245,7 @@ fn paint_horizontal_bars(
     let XModel::Category { names, reader, .. } = &p.x else {
         unreachable!("bars are categorical")
     };
-    let obs: Vec<&Obs> = members.obs.iter().map(|&k| &p.obs[k]).collect();
+    let obs: Vec<&Obs> = members.obs.iter().map(|k| &p.obs[k]).collect();
     let narrow = frame.w < 480.0;
     // Names in a gutter of at most 40% of the width, or above each bar under 480 px.
     let gutter = if narrow {
@@ -3172,7 +4285,7 @@ fn paint_horizontal_bars(
             .last()
             .map_or(0.0, |l| ctx.style.figures.width(l, size) / 2.0);
         let left = frame.x + gutter.max(first);
-        let right = frame.right() - last.max(4.0);
+        let right = frame.right() - last - super::TICK_EDGE;
         if (left - plot.x).abs() < 0.5 && (right - plot.right()).abs() < 0.5 {
             break;
         }
@@ -3431,6 +4544,43 @@ fn paint_horizontal_bars(
         series: None,
         obs: None,
     });
+    // The author's annotations keep the upright chart's anchors (FEA-CH-32): `y` is a value,
+    // here a place across the page, and `x` a category, here the middle of its bars. They come
+    // before the automatic values (FEA-CH-29), clear of the names already drawn.
+    if !block.annotations.is_empty() {
+        let x_field = block.encoding.x.clone().unwrap_or_default();
+        let y_field = block.encoding.y.clone().unwrap_or_default();
+        let mut taken: Vec<Rect> = items
+            .iter()
+            .filter_map(|item| match item {
+                Item::Text(text) => Some(text.bounds),
+                _ => None,
+            })
+            .collect();
+        let middle = |value: &Value| {
+            let key = match value {
+                Value::String(text) => text.clone(),
+                other => other.to_string(),
+            };
+            let cat = names.iter().position(|name| *name == key)?;
+            Some(plot.y + cat as f64 * band + name_room + (band - name_room) / 2.0)
+        };
+        place::annotations_along(
+            ctx,
+            plot,
+            place::Along {
+                keys: &["y", &y_field],
+                map: &|value| place::numeric_anchor(value).map(xmap),
+            },
+            place::Along {
+                keys: &["x", &x_field],
+                map: &middle,
+            },
+            &mut items,
+            &mut taken,
+            &[],
+        );
+    }
     let mut panel = Panel {
         facet: None,
         frame,
@@ -3450,7 +4600,7 @@ fn paint_horizontal_bars(
             stacked: block.stack,
         },
     );
-    break_lines_at_text(&mut panel);
+    break_lines_at_text(&mut panel, true);
     panel
 }
 
@@ -3460,26 +4610,29 @@ const TEXT_GAP: f64 = 2.0;
 /// Each straight gridline or zero line of a bar chart breaks where it would run through text,
 /// `TEXT_GAP` past the text's box, and runs on everywhere else: through the names set above
 /// horizontal bars under 480 px, and through values set across a gridline at any width. No
-/// knockout box is painted, so a tinted plot stays true (FEA-CH-26, FEA-CH-28).
-fn break_lines_at_text(panel: &mut Panel) {
-    let boxes: Vec<Rect> = panel
+/// knockout box is painted, so a tinted plot stays true (FEA-CH-26, FEA-CH-28). With `rules`,
+/// the author's annotation rules break the same way at the names and values, never at an
+/// annotation's own text, which already stands beside its rule: on horizontal bars a rule runs
+/// down through the rows of names.
+fn break_lines_at_text(panel: &mut Panel, rules: bool) {
+    let texts: Vec<(Rect, bool)> = panel
         .items
         .iter()
         .filter_map(|item| match item {
-            Item::Text(t) => Some(t.bounds),
+            Item::Text(t) => Some((t.bounds, t.role == Role::Annotation)),
             _ => None,
         })
         .collect();
     for item in &mut panel.items {
-        let Item::Line {
-            path,
-            stroke,
-            role: Role::Grid | Role::Baseline,
-            ..
-        } = item
-        else {
+        let Item::Line { path, stroke, role, .. } = item else {
             continue;
         };
+        let rule = match role {
+            Role::Grid | Role::Baseline => false,
+            Role::Annotation if rules => true,
+            _ => continue,
+        };
+        let boxes = texts.iter().filter(|(_, note)| !(rule && *note)).map(|(r, _)| r);
         let [Cmd::M { p: a }, Cmd::L { p: b }] = path.cmds[..] else {
             continue;
         };
@@ -3496,7 +4649,6 @@ fn break_lines_at_text(panel: &mut Panel) {
         let extent = |r: &Rect, axis: usize| if axis == 1 { [r.y, r.bottom()] } else { [r.x, r.right()] };
         let reach = TEXT_GAP + stroke.width / 2.0;
         let mut gaps: Vec<[f64; 2]> = boxes
-            .iter()
             .filter_map(|r| {
                 let ([lo, hi], [low, high]) = (extent(r, 1 - along), extent(r, along));
                 (at >= lo - reach && at <= hi + reach && high + TEXT_GAP > start && low - TEXT_GAP < end)
@@ -3561,7 +4713,7 @@ fn paint_points(
     // unselected points need no paint item. Indices preserve the source observation order.
     let mut points: Vec<(usize, f64)> = Vec::new();
     let span = window.filter(|_| members.x_ordered).map_or(0..members.obs.len(), |w| {
-        members.obs.partition_point(|&i| p.obs[i].x < w[0])..members.obs.partition_point(|&i| p.obs[i].x <= w[1])
+        members.obs.partition_point(|i| p.obs[i].x < w[0])..members.obs.partition_point(|i| p.obs[i].x <= w[1])
     });
     if ctx.series.len() == 1 && !ctx.is_hidden(0) {
         if automatic {
@@ -3571,7 +4723,7 @@ fn paint_points(
         }
         observations.reserve(span.len());
     }
-    for (&index, readout) in members.obs[span.clone()].iter().zip(&members.readouts[span]) {
+    for (index, readout) in members.obs.range(span.clone()).zip(&members.readouts[span]) {
         let o = &p.obs[index];
         let Some(v) = o.y else { continue };
         if ctx.is_hidden(o.series) {
@@ -3708,7 +4860,7 @@ fn paint_points(
         );
     }
     // Muted points paint first, so none covers a highlighted one (TYP-78).
-    if ctx.emphasis.is_some() {
+    if ctx.mutes_rest() {
         let muted = |i: &Item| match i {
             Item::Point {
                 obs: Some(k),
@@ -3888,6 +5040,495 @@ mod tests {
     use crate::geometry::{Geometry, Item, Rect, Role, Text};
     use crate::layout::{ChartTheme, Options, layout};
     use serde_json::json;
+    use std::rc::Rc;
+
+    fn calendar_columns(rows: usize, gapped: bool) -> (crate::columns::Columns, Vec<String>) {
+        use crate::columns::Column;
+        let times = (0..rows)
+            .map(|r| (r + if gapped { (r / 17) * 3 } else { 0 }) as i64 * crate::time::MS_HOUR)
+            .collect();
+        let values = (0..rows)
+            .map(|r| if r % 37 == 0 { 900 } else { (r % 31) as i64 - 17 })
+            .collect();
+        (
+            crate::columns::Columns {
+                rows,
+                columns: vec![Column::TimestampMillis(times), Column::IntegerMeasures(values)],
+            },
+            vec!["x".into(), "y".into()],
+        )
+    }
+
+    fn calendar_spec() -> ChartBlock {
+        ChartBlock::from_value(&json!({
+            "type": "line",
+            "encoding": {"x": "x", "y": "y"},
+            "style": {"curve": "linear", "points": "m4"},
+            "digits": 4
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn calendar_slices_match_general_layout_groups_and_reader_order() {
+        use crate::columns::View;
+        use crate::layout::{Prepared, layout_columns_indexed};
+
+        for gapped in [false, true] {
+            let (data, names) = calendar_columns(10_017, gapped);
+            let view = View {
+                names: &names,
+                data: &data,
+                quant: &Default::default(),
+                shown: &[],
+                show_values: true,
+                kept: None,
+            };
+            for points in [None, Some(crate::block::Points::M4)] {
+                let mut block = calendar_spec();
+                block.style.points = points;
+                let theme = ChartTheme::default();
+                let sliced = Prepared::default();
+                let general = Prepared::default();
+                general.calendar_line.set(None).ok().unwrap();
+                for (width, dpr, zoom) in [
+                    (801.0_f64, 1.25, None),
+                    (
+                        801.0,
+                        1.75,
+                        Some([92.0 * crate::time::MS_HOUR as f64, 257.0 * crate::time::MS_HOUR as f64]),
+                    ),
+                    (997.0, 2.625, None),
+                ] {
+                    let opts = Options {
+                        width,
+                        draw_scale: Some((width * dpr).round() / width),
+                        zoom,
+                        ..Options::default()
+                    };
+                    let fast = layout_columns_indexed(&block, &view, &theme, &opts, &sliced);
+                    let slow = layout_columns_indexed(&block, &view, &theme, &opts, &general);
+                    assert!(sliced.calendar_line.get().unwrap().is_some());
+                    assert_eq!(fast, slow, "gapped={gapped} width={width} dpr={dpr} zoom={zoom:?}");
+                    assert_eq!(crate::hit::order(&fast), crate::hit::order(&slow));
+                    let index = fast.indexed[0].as_ref().unwrap();
+                    let reference = slow.indexed[0].as_ref().unwrap();
+                    for row in [0, index.len() / 2, index.len() - 1] {
+                        assert_eq!(
+                            index.nearest(index.x(row).unwrap()),
+                            reference.nearest(reference.x(row).unwrap())
+                        );
+                        assert_eq!(index.keyboard_at(row), reference.keyboard_at(row));
+                        assert_eq!(index.keyboard_rank(row), reference.keyboard_rank(row));
+                        assert_eq!(fast.observation(0, row).as_deref(), slow.observation(0, row).as_deref());
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn calendar_slice_admission_preserves_general_layout_on_each_fallback() {
+        use crate::block::{Curve, Points};
+        use crate::columns::{Column, View};
+        use crate::layout::{Prepared, layout_columns_indexed};
+
+        for condition in [
+            "short auto",
+            "missing y",
+            "missing x",
+            "number x",
+            "number y",
+            "reverse",
+            "duplicate",
+            "irregular median",
+            "changed shown",
+            "overprecision",
+            "filtered",
+            "facet",
+            "colour",
+            "stack",
+            "size",
+            "label",
+            "detail",
+            "all",
+            "band",
+            "dash",
+            "step",
+            "monotone",
+            "bridge",
+            "controls",
+            "highlight",
+            "annotation",
+            "area",
+        ] {
+            let (mut data, mut names) = calendar_columns(520, false);
+            let mut shown_names = Vec::new();
+            let mut block = calendar_spec();
+            let mut theme = ChartTheme::default();
+            let mut opts = Options {
+                width: 801.0,
+                draw_scale: Some(1001.0 / 801.0),
+                ..Options::default()
+            };
+            let kept = (1..data.rows).collect::<Vec<_>>();
+            let mut selection = None;
+            match condition {
+                "short auto" => block.style.points = None,
+                "missing y" => {
+                    let Column::IntegerMeasures(values) = &data.columns[1] else {
+                        unreachable!()
+                    };
+                    let values = values
+                        .iter()
+                        .enumerate()
+                        .map(|(i, &v)| (i != 4).then(|| serde_json::Number::from(v)))
+                        .collect();
+                    data.columns[1] = Column::Numbers(values);
+                }
+                "missing x" => {
+                    let Column::TimestampMillis(times) = &mut data.columns[0] else {
+                        unreachable!()
+                    };
+                    *times = times[..times.len() - 1].into();
+                }
+                "number x" | "number y" => {
+                    let index = usize::from(condition == "number y");
+                    data.columns[index] =
+                        Column::Numbers((0..data.rows).map(|r| Some(serde_json::Number::from(r))).collect());
+                }
+                "reverse" | "duplicate" | "irregular median" => {
+                    let Column::TimestampMillis(times) = &mut data.columns[0] else {
+                        unreachable!()
+                    };
+                    let times = std::sync::Arc::make_mut(times);
+                    match condition {
+                        "reverse" => times.swap(7, 8),
+                        "duplicate" => times[8] = times[7],
+                        _ => times[0] -= crate::time::MS_HOUR,
+                    }
+                }
+                "changed shown" => {
+                    shown_names.push("y".into());
+                    data.columns.push(Column::IntegerMeasures(vec![1; data.rows].into()));
+                }
+                "overprecision" => {
+                    block.y.format = Some(crate::numbers::Kind::Percent);
+                    block.readout_digits = 1;
+                }
+                "filtered" => selection = Some(kept.as_slice()),
+                "facet" | "colour" => {
+                    names.push("group".into());
+                    data.columns.push(Column::Text {
+                        dictionary: vec!["A".into(), "B".into()],
+                        indices: (0..data.rows).map(|r| Some((r % 2) as u32)).collect(),
+                    });
+                    if condition == "facet" {
+                        block.encoding.facet = Some("group".into());
+                    } else {
+                        block.encoding.color = Some("group".into());
+                    }
+                }
+                "stack" => block.stack = true,
+                "size" => block.encoding.size = Some("y".into()),
+                "label" => block.encoding.label = Some("y".into()),
+                "detail" => block.encoding.detail.push("y".into()),
+                "all" => block.style.points = Some(Points::All),
+                "band" => block.style.points = Some(Points::Band),
+                "dash" => {
+                    theme.decals = true;
+                    opts.colors.push(("y".into(), 2));
+                }
+                "step" => block.style.curve = Some(Curve::Step),
+                "monotone" => block.style.curve = Some(Curve::Monotone),
+                "bridge" => block.style.bridge_gaps = true,
+                "controls" => block.raw["controls"] = json!({}),
+                "highlight" | "annotation" => {
+                    let mut raw = block.raw.clone();
+                    if condition == "highlight" {
+                        raw["highlight"] = json!({"by": "y", "include": ["900"]});
+                    } else {
+                        raw["annotations"] =
+                            json!([{"kind": "point", "at": {"x": "1970-01-02", "y": 900}, "text": "Note"}]);
+                    }
+                    block = ChartBlock::from_value(&raw).unwrap();
+                }
+                "area" => block.kind = crate::block::ChartType::Area,
+                _ => unreachable!(),
+            }
+            let view = View {
+                names: &names,
+                data: &data,
+                quant: &Default::default(),
+                shown: &shown_names,
+                show_values: false,
+                kept: selection,
+            };
+            let candidate = Prepared::default();
+            let general = Prepared::default();
+            general.calendar_line.set(None).ok().unwrap();
+            let result = layout_columns_indexed(&block, &view, &theme, &opts, &candidate);
+            let reference = layout_columns_indexed(&block, &view, &theme, &opts, &general);
+            assert!(candidate.calendar_line.get().unwrap().is_none(), "{condition}");
+            assert_eq!(result, reference, "{condition}");
+            if condition == "duplicate" {
+                assert!(result.checks.iter().any(|c| c.kind == "source-error"));
+            }
+            if condition == "dash" {
+                assert!(!result.series[0].dash.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn indexed_observation_access_reuses_one_materialization() {
+        let encoded = crate::columns::encode(&[
+            vec![json!(1), json!(2), json!(3)],
+            vec![json!(10), json!(20), json!(30)],
+        ])
+        .unwrap();
+        let data = crate::columns::decode(&encoded).unwrap();
+        let names = vec!["x".to_owned(), "y".to_owned()];
+        let quant = Default::default();
+        let view = crate::columns::View {
+            names: &names,
+            data: &data,
+            quant: &quant,
+            shown: &encoded.shown,
+            show_values: true,
+            kept: None,
+        };
+        let block =
+            ChartBlock::from_value(&json!({"type":"line", "title":"T", "encoding":{"x":"x", "y":"y"}})).unwrap();
+        let geometry = crate::layout::layout_columns_indexed(
+            &block,
+            &view,
+            &ChartTheme::default(),
+            &opts(640.0),
+            &crate::layout::Prepared::default(),
+        );
+        let indexed = geometry.indexed[0].as_ref().unwrap();
+        indexed.recent.borrow_mut().take();
+        let first = geometry.observation(0, 0).unwrap();
+        let second = geometry.observation(0, 0).unwrap();
+        assert!(
+            std::ptr::eq(&*first, &*second),
+            "both accesses reuse the same observation"
+        );
+        let recent = indexed.recent.borrow();
+        let (_, cached) = recent.as_ref().unwrap();
+        assert!(std::ptr::eq(&*first, Rc::as_ptr(cached)));
+
+        let area = ChartBlock::from_value(&json!({"type":"area", "title":"T", "encoding":{"x":"x", "y":"y"}})).unwrap();
+        let rows = vec![json!({"x":1,"y":10}), json!({"x":2,"y":20})];
+        let eager = layout(&area, &rows, &ChartTheme::default(), &opts(640.0));
+        let observed = eager.observation(0, 0).unwrap();
+        assert!(matches!(&observed, crate::geometry::ObservationRef::Borrowed(_)));
+        assert!(std::ptr::eq(&*observed, &eager.panels[0].observations[0]));
+    }
+
+    #[test]
+    fn paired_compact_layouts_share_only_compatible_source_indices() {
+        for same_members in [true, false] {
+            let shown_x = if same_members {
+                vec![json!(1), json!(1), json!(2)]
+            } else {
+                vec![json!(1), serde_json::Value::Null, json!(2)]
+            };
+            let mut encoded = crate::columns::encode(&[
+                vec![json!(2), json!(4), json!(5)],
+                vec![json!(10), json!(20), json!(30)],
+                shown_x,
+            ])
+            .unwrap();
+            encoded.shown.push("x".into());
+            let data = crate::columns::decode(&encoded).unwrap();
+            let names = vec!["x".to_owned(), "y".to_owned()];
+            let quant = [(
+                "x".to_owned(),
+                crate::payload::Quant {
+                    min: 1.0,
+                    max: 1.5,
+                    steps: 5,
+                    resolution: None,
+                },
+            )]
+            .into();
+            let mut view = crate::columns::View {
+                names: &names,
+                data: &data,
+                quant: &quant,
+                shown: &encoded.shown,
+                show_values: true,
+                kept: None,
+            };
+            let block =
+                ChartBlock::from_value(&json!({"type":"line", "title":"T", "encoding":{"x":"x", "y":"y"}})).unwrap();
+            let (grid, shown) = crate::layout::Prepared::paired();
+            crate::layout::layout_columns_indexed(&block, &view, &ChartTheme::default(), &opts(640.0), &shown);
+            view.show_values = false;
+            crate::layout::layout_columns_indexed(&block, &view, &ChartTheme::default(), &opts(640.0), &grid);
+            let members = |prepared: &crate::layout::Prepared| {
+                Rc::clone(
+                    prepared.cartesian.get().unwrap().read.get().unwrap().panels[0]
+                        .get()
+                        .unwrap(),
+                )
+            };
+            let (a, b) = (members(&shown), members(&grid));
+            assert_eq!(Rc::ptr_eq(&a.at_x, &b.at_x), same_members);
+            assert_eq!(Rc::ptr_eq(&a.x_rows, &b.x_rows), same_members);
+            assert_eq!(Rc::ptr_eq(&a.series, &b.series), same_members);
+        }
+    }
+
+    #[test]
+    fn line_groups_keep_source_ties_and_keyboard_order_for_selected_and_full_panels() {
+        use super::PanelRows;
+        use crate::columns::{Column, Columns, View};
+        use crate::hit;
+        use crate::layout::{Prepared, layout_columns_indexed, layout_columns_prepared_reusing};
+
+        let rows = [
+            (0, 0.1, Some(4), "A"),
+            (1, 1.1, Some(-7), "A"),
+            (1, 1.1, Some(11), "A"),
+            (1, 1.2, Some(20), "B"),
+            (2, 2.1, Some(10), "A"),
+            (2, 2.1, Some(17), "B"),
+            (3, 3.1, None, "A"),
+        ];
+        let quant = [(
+            "x".into(),
+            crate::payload::Quant {
+                min: 0.0,
+                max: 3.0,
+                steps: 3,
+                resolution: None,
+            },
+        )]
+        .into();
+        let names = ["x".into(), "y".into(), "series".into()];
+        let shown = ["x".into()];
+        for order in [[0, 1, 2, 3, 4, 5, 6], [4, 5, 3, 1, 2, 0, 6]] {
+            let cells = [
+                order.map(|i| json!(rows[i].0)),
+                order.map(|i| json!(rows[i].2)),
+                order.map(|i| json!(rows[i].3)),
+                order.map(|i| json!(rows[i].1)),
+            ];
+            let data = Columns {
+                rows: order.len(),
+                columns: cells
+                    .iter()
+                    .map(|column| Column::from_cells(column.iter()).unwrap())
+                    .collect(),
+            };
+            for multi in [false, true] {
+                let mut spec = json!({
+                    "type":"line","title":"Ties","encoding":{"x":"x","y":"y"},
+                    "axes":{"x":{"format":"number","digits":3}},"readout_digits":3,
+                });
+                if multi {
+                    spec["encoding"]["color"] = json!("series");
+                }
+                let block = ChartBlock::from_value(&spec).unwrap();
+                let mut view = View {
+                    names: &names,
+                    data: &data,
+                    quant: &quant,
+                    shown: &shown,
+                    show_values: false,
+                    kept: None,
+                };
+                let theme = ChartTheme::default();
+                let options = opts(800.0);
+                let indexed_data = Prepared::default();
+                let indexed = layout_columns_indexed(&block, &view, &theme, &options, &indexed_data);
+                let members = indexed_data.cartesian.get().unwrap().read.get().unwrap().panels[0]
+                    .get()
+                    .unwrap();
+                assert_eq!(matches!(members.obs, PanelRows::All(_)), !multi);
+                let grid =
+                    layout_columns_prepared_reusing(&block, &view, &theme, &options, &Prepared::default(), Vec::new());
+                view.show_values = true;
+                let shown =
+                    layout_columns_prepared_reusing(&block, &view, &theme, &options, &Prepared::default(), Vec::new());
+                let expected_order = hit::order(&grid);
+                assert_eq!(hit::order(&indexed), expected_order);
+                assert_eq!(
+                    expected_order
+                        .iter()
+                        .map(|target| target.observation)
+                        .collect::<Vec<_>>(),
+                    [0, 2, 1, 3, 4],
+                );
+                assert_eq!(indexed.observation_count(0), 5);
+                assert_eq!(
+                    indexed.observation(0, 1).unwrap().x,
+                    indexed.observation(0, 2).unwrap().x
+                );
+                for target in expected_order {
+                    assert_eq!(hit::announce(&indexed, target), hit::announce(&shown, target));
+                    assert_eq!(
+                        indexed.observation(0, target.observation).unwrap().at,
+                        grid.observation(0, target.observation).unwrap().at,
+                    );
+                }
+                assert!(
+                    hit::announce(
+                        &indexed,
+                        hit::Target {
+                            panel: 0,
+                            observation: 4
+                        }
+                    )
+                    .unwrap()
+                    .contains("No observation")
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn duplicate_calendar_diagnostic_is_identical_in_indexed_and_general_layouts() {
+        use crate::columns::{Column, Columns, View};
+        use crate::layout::{Prepared, layout_columns_indexed};
+
+        let timestamps = [0, 3_600_000, 3_600_000];
+        let rows = timestamps.map(|x| json!({"x": crate::time::iso_millis(x), "y":1}));
+        let data = Columns {
+            rows: timestamps.len(),
+            columns: vec![
+                Column::TimestampMillis(timestamps.into()),
+                Column::Numbers(vec![Some(serde_json::Number::from(1)); timestamps.len()]),
+            ],
+        };
+        let view = View {
+            names: &["x".into(), "y".into()],
+            data: &data,
+            quant: &Default::default(),
+            shown: &[],
+            show_values: true,
+            kept: None,
+        };
+        let block = ChartBlock::from_value(&json!({
+            "type":"line","title":"Calendar with repeat","encoding":{"x":"x","y":"y"},
+        }))
+        .unwrap();
+        let theme = ChartTheme::default();
+        let options = opts(800.0);
+        let packed = layout_columns_indexed(&block, &view, &theme, &options, &Prepared::default());
+        let general = layout(&block, &rows, &theme, &options);
+        assert_eq!(packed.failure, general.failure);
+        assert_eq!(packed.checks, general.checks);
+        assert!(
+            packed
+                .checks
+                .iter()
+                .any(|check| { check.kind == "source-error" && check.path.as_deref() == Some("rows[2].x") })
+        );
+    }
 
     fn opts(width: f64) -> Options {
         Options {

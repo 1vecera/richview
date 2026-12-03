@@ -23,7 +23,7 @@
 //! the proof: only the provider's id for the account is kept.
 use super::{
     AppState, auth, encode_value, form_caller, hosted_error_page, hosted_page, hosted_pages,
-    hosted_session, redirect, report_date, safe_next, signups_paused_page,
+    hosted_session, local_page, redirect, report_date, safe_next, signups_paused_page,
 };
 use crate::{
     access::{AccessError, Identity, Principal, SignedIn, UnsentNotice},
@@ -33,6 +33,7 @@ use crate::{
 };
 use axum::{
     Form,
+    body::Bytes,
     extract::{Path as AxumPath, Query, State},
     http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
@@ -61,6 +62,14 @@ fn account_redirect(kind: &str, provider: Provider) -> Response {
 /// The Account page's messages. The page shows only these texts, for these codes; any other
 /// `?m=` shows nothing, so an address cannot make the page say anything.
 pub fn account_notice(code: &str) -> String {
+    match code {
+        "editing-on" => {
+            return "Editing in the browser is on. Reports you may change now offer Edit."
+                .to_owned();
+        }
+        "editing-off" => return "Editing in the browser is off.".to_owned(),
+        _ => {}
+    }
     let (kind, rest) = code.split_once('-').unwrap_or((code, ""));
     // Every part after the kind must be a provider, or the code is not one of ours.
     let names: Vec<&str> = rest
@@ -139,8 +148,22 @@ fn add_cookie(response: &mut Response, cookie: &str) {
 
 /// A page that sends the browser on after the moment it takes to read, by the `Refresh` header and
 /// by a link. See the module's third detail for why it is not a redirect.
-pub(super) fn moving_on(title: &str, message: &str, target: &str) -> Response {
-    let mut response = hosted_page(title, &hosted_pages::continue_on(title, message, target));
+pub(crate) fn moving_on(title: &str, message: &str, target: &str) -> Response {
+    refresh_to(
+        hosted_page(title, &hosted_pages::continue_on(title, message, target)),
+        target,
+    )
+}
+
+/// The same interim page on a self-hosted server, without the hosted service's legal links.
+pub(crate) fn moving_on_local(title: &str, message: &str, target: &str) -> Response {
+    refresh_to(
+        local_page(title, &hosted_pages::continue_on(title, message, target)),
+        target,
+    )
+}
+
+fn refresh_to(mut response: Response, target: &str) -> Response {
     if let Ok(value) = HeaderValue::try_from(format!("0; url={target}")) {
         response
             .headers_mut()
@@ -269,6 +292,95 @@ pub async fn social_start(
         &auth::flow_cookie(&state, &begun.browser, social::FLOW_SECONDS),
     );
     response
+}
+
+/// The provider and the intent of a fresh sign-in that a deletion asks for: the person's own
+/// connected provider, bound to the browser session that asks.
+fn deletion_challenge(
+    state: &AppState,
+    caller: &auth::Caller,
+    slug: &str,
+) -> Result<(Provider, Arc<Social>, Intent), Response> {
+    let (Some(session), Principal::User(user)) = (&caller.session, &caller.principal) else {
+        return Err(auth::unauthorized());
+    };
+    let Some((provider, social)) = provider_of(state, slug) else {
+        return Err(auth::not_found());
+    };
+    if !state
+        .access
+        .identities_of(&user.id)
+        .iter()
+        .any(|i| i.provider == provider.slug())
+    {
+        return Err(auth::not_found());
+    }
+    let intent = Intent::VerifyDeletion {
+        person: user.id.clone(),
+        session: crate::access::digest(session),
+    };
+    Ok((provider, social, intent))
+}
+
+/// Start an explicit fresh provider challenge, bound to the current browser session.
+pub async fn social_verify_deletion(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    AxumPath(slug): AxumPath<String>,
+    body: Bytes,
+) -> Response {
+    let caller = match auth::mutating(&state, &headers) {
+        Ok(caller) => caller,
+        Err(response) => return response,
+    };
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct EmptyBody {}
+    if !body.is_empty() && serde_json::from_slice::<EmptyBody>(&body).is_err() {
+        return super::super::api_error(StatusCode::BAD_REQUEST, "Invalid verification request");
+    }
+    let (provider, social, intent) = match deletion_challenge(&state, &caller, &slug) {
+        Ok(challenge) => challenge,
+        Err(response) => return response,
+    };
+    let begun = match begin(&state, &headers, &social, provider, intent, None) {
+        Ok(begun) => begun,
+        Err(response) => return response,
+    };
+    let mut response = axum::Json(serde_json::json!({"url":begun.location})).into_response();
+    add_cookie(
+        &mut response,
+        &auth::flow_cookie(&state, &begun.browser, social::FLOW_SECONDS),
+    );
+    response
+}
+
+#[derive(Deserialize)]
+pub struct VerifyDeletionForm {
+    csrf: String,
+}
+
+/// `POST /ui/account/deletion/verify/{provider}`: the Account page's form for the fresh sign-in a
+/// deletion asks for. The same guard as the JSON route decides who may ask (`mutating_form`); the
+/// browser goes to the provider as the connect form does, and the answer comes back to `/account`.
+pub async fn social_verify_deletion_form(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    AxumPath(slug): AxumPath<String>,
+    Form(form): Form<VerifyDeletionForm>,
+) -> Response {
+    let caller = match auth::mutating_form(&state, &headers, &form.csrf) {
+        Ok(caller) => caller,
+        Err(response) => return response,
+    };
+    let (provider, social, intent) = match deletion_challenge(&state, &caller, &slug) {
+        Ok(challenge) => challenge,
+        Err(response) => return response,
+    };
+    match begin(&state, &headers, &social, provider, intent, None) {
+        Ok(begun) => to_provider(&state, provider, &begun),
+        Err(response) => response,
+    }
 }
 
 /// The page that takes a browser to the provider after a form post. A redirect from a form post is
@@ -491,6 +603,35 @@ pub async fn social_callback(
                             "{} confirmed your account. Finishing the connection.",
                             provider.name()
                         ),
+                        &format!(
+                            "/sign-in/{}/finish?c={}",
+                            provider.slug(),
+                            encode_value(&id)
+                        ),
+                    );
+                    add_cookie(
+                        &mut response,
+                        &auth::flow_cookie(&state, &browser, social::FLOW_SECONDS),
+                    );
+                    response
+                }
+                Err(_) => ended(&state, busy()),
+            }
+        }
+        Intent::VerifyDeletion { person, session } => {
+            match social.hold(
+                Held::VerifyDeletion {
+                    person,
+                    session,
+                    profile,
+                },
+                provider,
+                &browser,
+            ) {
+                Ok(id) => {
+                    let mut response = moving_on(
+                        "Finishing verification",
+                        "Returning to RichView.",
                         &format!(
                             "/sign-in/{}/finish?c={}",
                             provider.slug(),
@@ -753,7 +894,102 @@ pub async fn social_finish(
     };
     let browser = auth::cookie(&headers, social::COOKIE);
     let held = social.release(&query.c, browser.as_deref(), provider);
-    let Ok(Held::Connect { person, profile }) = held else {
+    let held = match held {
+        Ok(held) => held,
+        Err(_) => return ended(&state, stale()),
+    };
+    if let Held::VerifyDeletion {
+        person,
+        session,
+        profile,
+    } = held
+    {
+        let caller = auth::caller(&state, &headers);
+        let (Some(cookie), Principal::User(user)) = (caller.session, &caller.principal) else {
+            return ended(&state, stale());
+        };
+        if user.id != person {
+            return ended(&state, stale());
+        }
+        if let Some(at) = profile.auth_time {
+            let result = state.access.confirm_deletion_social(
+                &cookie,
+                &session,
+                &person,
+                provider.slug(),
+                &profile.subject,
+                at,
+            );
+            let _ = state.access.audit(
+                &caller.principal,
+                "account.deletion-verification",
+                provider.slug(),
+                result.is_ok(),
+            );
+            return ended(
+                &state,
+                match result {
+                    Ok(()) => moving_on(
+                        "Identity verified",
+                        "Return to your deletion request.",
+                        "/account",
+                    ),
+                    Err(_) => problem(
+                        StatusCode::FORBIDDEN,
+                        "Verification expired",
+                        "Start verification again.",
+                    ),
+                },
+            );
+        }
+        let privacy = state.access.mail_privacy.clone().lock_owned().await;
+        let worker = state.clone();
+        let result = tokio::spawn(async move {
+            let _privacy = privacy;
+            let issued = worker.access.deletion_verification_email(
+                &cookie, &session, &person, provider.slug(), &profile.subject,
+            );
+            match issued {
+                Ok((email, session_digest)) => match worker.access.mail_queue() {
+                    Some(queue) if worker.access.manual_outbox() == Some(true) => queue
+                        .enqueue_manual_deletion_verification(email, session_digest).await.map_err(|_| ()),
+                    Some(queue) => match (
+                        worker.access.issue_deletion_verification_link(&email, &session_digest),
+                        worker.public_origin.as_ref(),
+                    ) {
+                        (Ok(Some(token)), Some(origin)) => {
+                            let link = format!("{}/link/{token}", origin.trim_end_matches('/'));
+                            queue.enqueue_link(Mail { to: email, subject: "Confirm your RichView deletion request".into(),
+                                body: format!("Confirm your identity in the browser where you started:\n{link}\nThis link expires in one hour."),
+                                html: None }, token).await.map_err(|_| ())
+                        }
+                        _ => Err(()),
+                    },
+                    None => Err(()),
+                },
+                Err(_) => Err(()),
+            }
+        }).await.unwrap_or(Err(()));
+        let _ = state.access.audit(
+            &caller.principal,
+            "account.deletion-verification-mail",
+            provider.slug(),
+            result.is_ok(),
+        );
+        return ended(
+            &state,
+            if result.is_ok() {
+                moving_on(
+                    "Check your email",
+                    "Open the confirmation link in this browser.",
+                    "/account",
+                )
+            } else {
+                hosted_error_page(StatusCode::SERVICE_UNAVAILABLE)
+            },
+        );
+    }
+    let Held::Connect { person, profile } = held else {
         return ended(&state, stale());
     };
     // The session must still be the person's who started the connection.
@@ -934,7 +1170,7 @@ fn notify_joined(state: &AppState, person: &str, email: &str, provider: Provider
     };
     let (state, person, email) = (state.clone(), person.to_owned(), email.to_owned());
     tokio::spawn(async move {
-        if !mail_notice(&state, &email, &notice).await {
+        if !mail_notice(&state, &person, &email, &notice).await {
             let kept = state.access.keep_unsent_notice(&person, notice.clone());
             let _ = state.access.audit(
                 &Principal::Anonymous,
@@ -949,7 +1185,7 @@ fn notify_joined(state: &AppState, person: &str, email: &str, provider: Provider
 /// Mails the person's kept join notices that the budget now allows, and forgets each one queued.
 pub(super) async fn retry_unsent_notices(state: &AppState, person: &str, email: &str) {
     for notice in state.access.unsent_notices(person) {
-        if !mail_notice(state, email, &notice).await {
+        if !mail_notice(state, person, email, &notice).await {
             break;
         }
         let _ = state.access.notice_sent(person, &notice);
@@ -967,7 +1203,7 @@ pub(super) fn unsent_view(state: &AppState, person: &str) -> Vec<(&'static str, 
 }
 
 /// Queues one join notice; `false` when there is no mail queue or it refuses the mail.
-async fn mail_notice(state: &AppState, email: &str, notice: &UnsentNotice) -> bool {
+async fn mail_notice(state: &AppState, person: &str, email: &str, notice: &UnsentNotice) -> bool {
     let (Some(queue), Some(origin), Some(provider)) = (
         state.access.mail_queue().cloned(),
         state.public_origin.clone(),
@@ -975,17 +1211,60 @@ async fn mail_notice(state: &AppState, email: &str, notice: &UnsentNotice) -> bo
     ) else {
         return false;
     };
-    let link = format!("{}/account", origin.trim_end_matches('/'));
-    let name = provider.name();
-    queue
-        .enqueue(Mail {
-            to: email.to_owned(),
-            subject: mail_texts::connected_subject(name),
-            body: mail_texts::connected(name, &notice.at, &link),
-            html: Some(mail_texts::connected_html(name, &notice.at, &link)),
+    let privacy = state.access.mail_privacy.clone().lock_owned().await;
+    let (state, person, email, notice) = (
+        state.clone(),
+        person.to_owned(),
+        email.to_owned(),
+        notice.clone(),
+    );
+    tokio::spawn(async move {
+        let _privacy = privacy;
+        if !state
+            .access
+            .user_by_email(&email)
+            .is_some_and(|user| user.id == person && !user.disabled)
+        {
+            return false;
+        }
+        let link = format!("{}/account", origin.trim_end_matches('/'));
+        let name = provider.name();
+        queue
+            .enqueue(Mail {
+                to: email,
+                subject: mail_texts::connected_subject(name),
+                body: mail_texts::connected(name, &notice.at, &link),
+                html: Some(mail_texts::connected_html(name, &notice.at, &link)),
+            })
+            .await
+            .is_ok()
+    })
+    .await
+    .unwrap_or(false)
+}
+
+/// The providers a person is connected to that the server still offers: slug and name. A deletion
+/// can ask a fresh sign-in of each of them.
+pub(super) fn verification_providers(
+    state: &AppState,
+    person: &str,
+) -> Vec<(&'static str, &'static str)> {
+    let enabled = state
+        .access
+        .social()
+        .map(|social| social.providers())
+        .unwrap_or_default();
+    let identities = state.access.identities_of(person);
+    Provider::ALL
+        .into_iter()
+        .filter(|provider| {
+            enabled.contains(provider)
+                && identities
+                    .iter()
+                    .any(|identity| identity.provider == provider.slug())
         })
-        .await
-        .is_ok()
+        .map(|provider| (provider.slug(), provider.name()))
+        .collect()
 }
 
 /// The rows of the Account page's sign-in section, owned so the page can borrow them.
@@ -1057,6 +1336,66 @@ pub(super) fn sign_in_options(state: &AppState, person: &str) -> Option<SignInVi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn deletion_stops_a_queued_identity_notice_after_revocation() {
+        use crate::{access::Access, mail::Outbox, storage::FsStorage};
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join(".access");
+        std::fs::create_dir_all(&dir).unwrap();
+        let at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let seed = serde_json::json!({"schema":2,"tenancy":"hosted",
+            "organizations":[{"id":"aaaa0001","name":"A","created":"now"}],
+            "memberships":[{"person":"person-a","org":"aaaa0001","role":"owner","created":"now"}],
+            "users":[{"id":"person-a","name":"Alice","email":"alice@example.test","created":"now","verified":"now"}],
+            "sessions":[{"sha256":crate::access::digest("session-a"),"csrf":"csrf","user":"person-a","expires":at+3600,"verified_at":at}],"acls":{}});
+        std::fs::write(dir.join("state.json"), serde_json::to_vec(&seed).unwrap()).unwrap();
+        let access = Access::open_hosted(root.path()).unwrap();
+        access
+            .configure_mail(
+                Arc::new(Outbox::open(&root.path().join("outbox")).unwrap()),
+                20,
+                true,
+            )
+            .unwrap();
+        let state = AppState {
+            storage: FsStorage::new(root.path()).unwrap().with_hosted(true),
+            access: access.clone(),
+            preview: None,
+            public_origin: Some("https://app.test".into()),
+            report_origin: None,
+        };
+        let held = access.mail_privacy.clone().lock_owned().await;
+        let notice = UnsentNotice {
+            provider: "github".into(),
+            at: "now".into(),
+        };
+        let task = tokio::spawn(async move {
+            mail_notice(&state, "person-a", "alice@example.test", &notice).await
+        });
+        tokio::task::yield_now().await;
+        let plan = access.deletion_preflight("person-a").unwrap();
+        access
+            .begin_deletion_job(
+                "session-a",
+                plan["scope"].as_str().unwrap(),
+                &std::collections::BTreeMap::new(),
+            )
+            .unwrap();
+        drop(held);
+        assert!(!task.await.unwrap());
+        assert!(
+            access
+                .mail_queue()
+                .unwrap()
+                .pending_manual()
+                .unwrap()
+                .is_empty()
+        );
+    }
 
     #[test]
     fn a_person_goes_back_to_where_they_were_going_and_a_hosted_report_to_its_page() {

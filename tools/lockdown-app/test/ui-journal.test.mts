@@ -90,7 +90,10 @@ before(async () => {
 	const part = { id: PART, order: 1, title: "Purpose", status: "ready", summary: "Test part.", items: ["INT-01", "INT-02", "INT-03", "INT-04"].map(item) };
 	await writeFile(path.join(root, "docs", "lockdown", "parts", `${PART}.json`), JSON.stringify(part));
 	({ child: server, port } = await startServer(root));
-	browser = await chromium!.launch();
+	// Full Chromium in headless mode, not the headless shell: under a macOS launchd job, a headless shell
+	// installed on an external volume runs no animation frames, so every click waits forever for the
+	// element to be stable (probe of 29 Nov 2026). Full Chromium runs frames there.
+	browser = await chromium!.launch({ channel: "chromium" });
 });
 
 after(async () => {

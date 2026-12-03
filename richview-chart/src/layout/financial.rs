@@ -8,7 +8,7 @@
 
 use super::kit::{self, ValueSide};
 use super::types::Facets;
-use super::{Ctx, Painted, Style};
+use super::{Ctx, Painted, Style, place};
 use crate::axis::Zero;
 use crate::diag::Level;
 use crate::geometry::{Anchor, Face, Fill, Item, Observation, Path, Readout, ReadoutLine, Rect, Role, Stroke, Swatch};
@@ -652,9 +652,14 @@ fn paint(ctx: &mut Ctx, facets: &Facets, glyph: Glyph) -> Painted {
                 line,
             });
         }
+        // The author's annotations before the automatic values (FEA-CH-29): `x` names a period
+        // and `y` a price, whichever way the chart lies (FEA-CH-32), so the event a title cites
+        // is marked on its day.
+        let periods: Vec<&str> = candles.iter().map(|candle| candle.name.as_str()).collect();
+        kit::category_annotations(ctx, &frame, &periods, [x_field.as_str(), "y"], &mut marks);
         let mut panel = kit::panel(ctx, outer, frame, marks, observations, name);
         let bounds = Rect::new(plot.x, plot.y, (outer.right() - plot.x).max(plot.w), plot.h);
-        super::place::price_values(ctx, fi, &mut panel, tag, extremes, bounds);
+        place::price_values(ctx, fi, &mut panel, tag, extremes, bounds);
         panels.push(panel);
     }
     ctx.summary = match all.last() {

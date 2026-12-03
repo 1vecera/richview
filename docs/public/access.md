@@ -26,7 +26,7 @@ Publishing the same slug/version again returns `created: false` and preserves th
 
 A new report is private to its owner and the people the owner names; the owner or an admin can share it with the whole organisation or with anyone who has the link (`richview server --default-visibility` changes the starting point for the server). People sign in with an email and a password, or a script uses a person's token. Admins add people and roles on the `/governance` page and see the audit trail there. A report you may not see answers exactly like one that does not exist.
 
-Sign-in accepts email addresses up to 254 bytes and passwords up to 4,096 bytes. An existing longer password needs an administrator to reset it.
+Sign-in accepts email addresses up to 254 bytes and passwords up to 4,096 bytes. Someone whose existing password is longer chooses a new one: through the reset mail on the hosted service, or through a sign-in link from an administrator on your own server.
 
 Report pages are served from an origin of their own, apart from sign-in and the API: `richview server` listens on a second port (`--report-port`, one above `--port` by default) and takes its public name from `--report-origin`; `--public-url` and `--report-origin` go together. Give the report origin a different host name from the app's, not only another port, because browsers share cookies between the ports of one host (the loopback example uses `127.0.0.1` for the app and `localhost` for the reports). The app's sign-in cookie is never sent on to report pages. Opening a report from the app hands a signed-in person over to the report origin with a one-minute, single-use ticket for that one report. "Anyone with the link" reports are not listed to anonymous callers.
 
@@ -36,24 +36,13 @@ A server for a team needs a machine of your own with HTTPS names and storage you
 
 ## Run a server for your team
 
-[Run your own server](https://richview.ai/docs/self-hosting) is the walkthrough: the machine, the names, HTTPS, your colleagues and their first report. The command itself, in short:
-
-Use two HTTPS hostnames behind a TLS reverse proxy: one for the application and sign-in, one for rendered reports. This example listens only on loopback for that proxy. Replace the example domains and admin email with your own before using it as a service. The data directory needs persistent storage and backups.
-
-In Bash, read the first admin password without echoing it or placing it in shell history:
+The [Cowork setup guide](https://richview.ai/docs/self-hosting) covers the container, persistent storage, separate HTTPS names and organization sign-in. To run the binary behind a local TLS proxy, set the two public origins and your storage directory.
 
 ```sh
-read -r -s -p 'Initial admin password: ' RICHVIEW_ADMIN_PASSWORD
-export RICHVIEW_ADMIN_PASSWORD
 richview server --bind 127.0.0.1 --port 4832 --report-port 4833 \
   --public-url https://richview.example.org \
   --report-origin https://reports.example.org \
-  --admin-email admin@example.org --quota-bytes 1073741824 \
-  --data-dir ./team-reports
+  --quota-bytes 1073741824 --data-dir ./team-reports
 ```
 
-The first start creates the admin only when the server has no people yet. Open the application's sign-in page through your HTTPS proxy, then use `/governance` to manage people and roles. The byte quota is one GiB; choose a capacity appropriate to your retained source and exports. Leave the normal private visibility default in place.
-
-Use `--bind 0.0.0.0` only when the listener must accept connections beyond loopback, with the network and HTTPS proxy deliberately configured for it. Different ports on one hostname do not separate cookies; keep the two hostnames distinct. This command starts the server but does not provision DNS, certificates, a proxy or a managed host.
-
-Stop it with Ctrl+C, then clear the password from this shell with `unset RICHVIEW_ADMIN_PASSWORD`. For a disposable local publishing exercise with no DNS or proxy, use the [loopback walkthrough](https://richview.ai/docs/publishing).
+Open the one-time setup link printed in the server console to create the first administrator. Sign in and open **People and roles** to add colleagues and review the audit trail. The example quota is one GiB. Back up the whole data directory and choose a quota that fits your retained reports. For a disposable local publishing exercise, follow the [loopback walkthrough](https://richview.ai/docs/publishing).

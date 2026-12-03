@@ -7,7 +7,7 @@ styles: [scientific]
 
 ## Two kinds of ride
 
-These illustrative taxi rides are too many to read as separate points. Each hexagon counts the rides whose distance and fare fall inside it; darker hexagons hold more.
+These illustrative taxi rides are too many to read as separate points. Each hexagon counts the rides whose distance and fare fall inside it; hexagons in a stronger colour hold more.
 
 ```chart
 type: hexbin

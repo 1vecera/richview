@@ -8,39 +8,49 @@ Use a vector chart for a field that has a direction as well as a size, such as w
 
 ```chart
 type: vector
-title: The wind swings from east to north as it strengthens
-subtitle: Wind at a 5 km grid, direction in degrees counter-clockwise from east, illustrative values
+title: The wind circles the low and blows hardest on its eastern side
+subtitle: Wind on a 50 km grid around a low-pressure centre; direction in degrees counter-clockwise from east
 data:
   inline:
-    - {east: 0, north: 0, direction: 10, speed: 2.0}
-    - {east: 5, north: 0, direction: 24, speed: 2.8}
-    - {east: 10, north: 0, direction: 38, speed: 3.6}
-    - {east: 15, north: 0, direction: 52, speed: 4.4}
-    - {east: 20, north: 0, direction: 66, speed: 5.2}
-    - {east: 25, north: 0, direction: 80, speed: 6.0}
-    - {east: 0, north: 5, direction: 4, speed: 2.4}
-    - {east: 5, north: 5, direction: 18, speed: 3.5}
-    - {east: 10, north: 5, direction: 32, speed: 4.6}
-    - {east: 15, north: 5, direction: 46, speed: 4.8}
-    - {east: 20, north: 5, direction: 60, speed: 5.9}
-    - {east: 25, north: 5, direction: 74, speed: 7.0}
-    - {east: 0, north: 10, direction: -2, speed: 2.8}
-    - {east: 5, north: 10, direction: 12, speed: 4.2}
-    - {east: 10, north: 10, direction: 26, speed: 4.7}
-    - {east: 15, north: 10, direction: 40, speed: 5.2}
-    - {east: 20, north: 10, direction: 54, speed: 6.6}
-    - {east: 25, north: 10, direction: 68, speed: 7.1}
-    - {east: 0, north: 15, direction: -8, speed: 3.2}
-    - {east: 5, north: 15, direction: 6, speed: 4.0}
-    - {east: 10, north: 15, direction: 20, speed: 4.8}
-    - {east: 15, north: 15, direction: 34, speed: 5.6}
-    - {east: 20, north: 15, direction: 48, speed: 6.4}
-    - {east: 25, north: 15, direction: 62, speed: 7.2}
-encoding: {x: east, y: north, angle: direction, size: speed}
+    - { east: 0, north: 0, direction: 322, speed: 15 }
+    - { east: 50, north: 0, direction: 333, speed: 18 }
+    - { east: 100, north: 0, direction: 351, speed: 19 }
+    - { east: 150, north: 0, direction: 18, speed: 20 }
+    - { east: 200, north: 0, direction: 45, speed: 25 }
+    - { east: 250, north: 0, direction: 63, speed: 22 }
+    - { east: 300, north: 0, direction: 74, speed: 19 }
+    - { east: 0, north: 50, direction: 306, speed: 16 }
+    - { east: 50, north: 50, direction: 315, speed: 19 }
+    - { east: 100, north: 50, direction: 333, speed: 19 }
+    - { east: 150, north: 50, direction: 18, speed: 17 }
+    - { east: 200, north: 50, direction: 63, speed: 25 }
+    - { east: 250, north: 50, direction: 81, speed: 25 }
+    - { east: 300, north: 50, direction: 90, speed: 21 }
+    - { east: 0, north: 100, direction: 288, speed: 17 }
+    - { east: 50, north: 100, direction: 288, speed: 20 }
+    - { east: 100, north: 100, direction: 288, speed: 17 }
+    - { east: 200, north: 100, direction: 108, speed: 22 }
+    - { east: 250, north: 100, direction: 108, speed: 25 }
+    - { east: 300, north: 100, direction: 108, speed: 22 }
+    - { east: 0, north: 150, direction: 270, speed: 16 }
+    - { east: 50, north: 150, direction: 261, speed: 19 }
+    - { east: 100, north: 150, direction: 243, speed: 19 }
+    - { east: 150, north: 150, direction: 198, speed: 17 }
+    - { east: 200, north: 150, direction: 153, speed: 25 }
+    - { east: 250, north: 150, direction: 135, speed: 25 }
+    - { east: 300, north: 150, direction: 126, speed: 21 }
+    - { east: 0, north: 200, direction: 254, speed: 15 }
+    - { east: 50, north: 200, direction: 243, speed: 18 }
+    - { east: 100, north: 200, direction: 225, speed: 19 }
+    - { east: 150, north: 200, direction: 198, speed: 20 }
+    - { east: 200, north: 200, direction: 171, speed: 25 }
+    - { east: 250, north: 200, direction: 153, speed: 22 }
+    - { east: 300, north: 200, direction: 142, speed: 19 }
+encoding: { x: east, y: north, angle: direction, size: speed }
 axes:
-  x: {label: East (km)}
-  y: {label: North (km)}
-  color: {label: Wind speed (m/s)}
+  x: { label: East (km) }
+  y: { label: North (km) }
+  color: { label: Wind speed (m/s) }
 ```
 
 ## Source
@@ -48,39 +58,49 @@ axes:
 ````rmd
 ```chart
 type: vector
-title: The wind swings from east to north as it strengthens
-subtitle: Wind at a 5 km grid, direction in degrees counter-clockwise from east, illustrative values
+title: The wind circles the low and blows hardest on its eastern side
+subtitle: Wind on a 50 km grid around a low-pressure centre; direction in degrees counter-clockwise from east
 data:
   inline:
-    - {east: 0, north: 0, direction: 10, speed: 2.0}
-    - {east: 5, north: 0, direction: 24, speed: 2.8}
-    - {east: 10, north: 0, direction: 38, speed: 3.6}
-    - {east: 15, north: 0, direction: 52, speed: 4.4}
-    - {east: 20, north: 0, direction: 66, speed: 5.2}
-    - {east: 25, north: 0, direction: 80, speed: 6.0}
-    - {east: 0, north: 5, direction: 4, speed: 2.4}
-    - {east: 5, north: 5, direction: 18, speed: 3.5}
-    - {east: 10, north: 5, direction: 32, speed: 4.6}
-    - {east: 15, north: 5, direction: 46, speed: 4.8}
-    - {east: 20, north: 5, direction: 60, speed: 5.9}
-    - {east: 25, north: 5, direction: 74, speed: 7.0}
-    - {east: 0, north: 10, direction: -2, speed: 2.8}
-    - {east: 5, north: 10, direction: 12, speed: 4.2}
-    - {east: 10, north: 10, direction: 26, speed: 4.7}
-    - {east: 15, north: 10, direction: 40, speed: 5.2}
-    - {east: 20, north: 10, direction: 54, speed: 6.6}
-    - {east: 25, north: 10, direction: 68, speed: 7.1}
-    - {east: 0, north: 15, direction: -8, speed: 3.2}
-    - {east: 5, north: 15, direction: 6, speed: 4.0}
-    - {east: 10, north: 15, direction: 20, speed: 4.8}
-    - {east: 15, north: 15, direction: 34, speed: 5.6}
-    - {east: 20, north: 15, direction: 48, speed: 6.4}
-    - {east: 25, north: 15, direction: 62, speed: 7.2}
-encoding: {x: east, y: north, angle: direction, size: speed}
+    - { east: 0, north: 0, direction: 322, speed: 15 }
+    - { east: 50, north: 0, direction: 333, speed: 18 }
+    - { east: 100, north: 0, direction: 351, speed: 19 }
+    - { east: 150, north: 0, direction: 18, speed: 20 }
+    - { east: 200, north: 0, direction: 45, speed: 25 }
+    - { east: 250, north: 0, direction: 63, speed: 22 }
+    - { east: 300, north: 0, direction: 74, speed: 19 }
+    - { east: 0, north: 50, direction: 306, speed: 16 }
+    - { east: 50, north: 50, direction: 315, speed: 19 }
+    - { east: 100, north: 50, direction: 333, speed: 19 }
+    - { east: 150, north: 50, direction: 18, speed: 17 }
+    - { east: 200, north: 50, direction: 63, speed: 25 }
+    - { east: 250, north: 50, direction: 81, speed: 25 }
+    - { east: 300, north: 50, direction: 90, speed: 21 }
+    - { east: 0, north: 100, direction: 288, speed: 17 }
+    - { east: 50, north: 100, direction: 288, speed: 20 }
+    - { east: 100, north: 100, direction: 288, speed: 17 }
+    - { east: 200, north: 100, direction: 108, speed: 22 }
+    - { east: 250, north: 100, direction: 108, speed: 25 }
+    - { east: 300, north: 100, direction: 108, speed: 22 }
+    - { east: 0, north: 150, direction: 270, speed: 16 }
+    - { east: 50, north: 150, direction: 261, speed: 19 }
+    - { east: 100, north: 150, direction: 243, speed: 19 }
+    - { east: 150, north: 150, direction: 198, speed: 17 }
+    - { east: 200, north: 150, direction: 153, speed: 25 }
+    - { east: 250, north: 150, direction: 135, speed: 25 }
+    - { east: 300, north: 150, direction: 126, speed: 21 }
+    - { east: 0, north: 200, direction: 254, speed: 15 }
+    - { east: 50, north: 200, direction: 243, speed: 18 }
+    - { east: 100, north: 200, direction: 225, speed: 19 }
+    - { east: 150, north: 200, direction: 198, speed: 20 }
+    - { east: 200, north: 200, direction: 171, speed: 25 }
+    - { east: 250, north: 200, direction: 153, speed: 22 }
+    - { east: 300, north: 200, direction: 142, speed: 19 }
+encoding: { x: east, y: north, angle: direction, size: speed }
 axes:
-  x: {label: East (km)}
-  y: {label: North (km)}
-  color: {label: Wind speed (m/s)}
+  x: { label: East (km) }
+  y: { label: North (km) }
+  color: { label: Wind speed (m/s) }
 ```
 ````
 
@@ -95,6 +115,6 @@ axes:
 
 ## Interactions
 
-- Hover or focus an arrow to read its position, direction and value.
+- Hover or focus an arrow to read its position, direction and value. A dark outline marks the arrow.
 - Zoom a rectangle of the field with a drag, or either axis alone with a drag along it; Ctrl or ⌘ with the wheel zooms around the pointer, Shift-drag pans, and double-click, Escape or Reset zoom returns. Arrows outside the window are not drawn.
 - Open the Table view, Download PNG or CSV, or Expand the chart.

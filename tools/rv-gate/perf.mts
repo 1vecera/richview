@@ -172,7 +172,7 @@ export function stageAllTypes({ cwd, out }: Pick<PerfPaths, "cwd" | "out">) {
 	const root = join(out, "inputs", "all-types-charts");
 	rmSync(root, { recursive: true, force: true });
 	// A chart's baseline key hashes its own block, its data files and its type's registry entry (PRF-05), not the fixture.
-	const registry = readText(join(cwd, "crates/richview-core/src/registry.rs"));
+	const registry = readText(join(cwd, "crates/richview-chart-spec/src/registry.rs"));
 	const dataDir = join(folder, "data");
 	const dataFiles = new Map(readdirSync(dataDir).sort().map((file) => [file, read(join(dataDir, file))]));
 	const charts = chartBlocks(source).map((chart) => {

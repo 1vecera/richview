@@ -239,11 +239,11 @@
 									</div>
 									<span class="sheet__hint">Editable</span>
 								</div>
-								<!-- Two tools over the report's source. The picker lists the chart types the core draws for the chart the caret is in without a finding; the buttons add a block built from the example's own data. The engine fills and enables them (browser/toolbar.rs). -->
+								<!-- Two tools over the report's source. The picker lists the chart types the core draws for the chart the caret is in without a finding; the buttons add a block built from the example's own data. The build lists every chart type the core draws and the engine narrows the list to the types that fit the example, and enables the tools (browser/toolbar.rs). -->
 								<div class="tools" id="demo-tools" role="group" aria-label="Edit the report">
 									<div class="tools__group">
 										<label class="tools__label" for="demo-chart-type">Chart type</label>
-										<select id="demo-chart-type" class="tools__select" aria-describedby="demo-fit" disabled><option value="line" selected>line</option></select>
+										<select id="demo-chart-type" class="tools__select" aria-describedby="demo-fit" disabled><!-- rv-chart-type-options --></select>
 										<span class="tools__note" id="demo-fit"></span>
 									</div>
 									<div class="tools__group" role="group" aria-labelledby="tools-add">
@@ -354,7 +354,7 @@
 					<li class="element element--charts">
 						<h3>Charts</h3>
 						<!-- The number is the registry's chart types, written in by the build; never type one (DEL-18). The link names the gallery, which lists all but the flow chart and the pivot table (FEA-SF-30). -->
-						<p>RichView has its own charting library: <span data-chart-count><!-- rv-chart-count --></span> chart types, from line and bar to Sankey diagrams, treemaps and maps, each drawn from the data beside it. The <a href="/docs/charts">chart gallery</a> shows them, with flow charts and pivot tables on pages of their own.</p>
+						<p>RichView has its own charting library: <span data-chart-count><!-- rv-chart-count --></span> chart types, from line and bar to Sankey diagrams, treemaps and maps, each drawn from the data beside it. The <a href="/docs/charts">chart gallery</a> shows them, with flow charts and pivot tables on pages of their own. The same charts work on their own as <a href="/docs/charts-library">RichView Charts</a>, for JavaScript, Python and Rust.</p>
 						<div class="element__spec">
 							<!-- rv-elements-chart -->
 							<p class="spec-chart__source">Life expectancy at birth, 1950&#8211;2019. Data: Gapminder (CC BY 4.0).</p>

@@ -1,0 +1,55 @@
+[project]
+name = "richview-charts"
+version = "0.1.0"
+description = "Build and display RichView charts from Python."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = ["anywidget==0.9.21"]
+
+[project.urls]
+Homepage = "https://richview.ai/docs/charts-library"
+Documentation = "https://richview.ai/docs/charts-library"
+
+[build-system]
+requires = ["maturin==1.10.2"]
+build-backend = "maturin"
+
+[dependency-groups]
+dev = ["maturin==1.10.2", "pytest", "ruff", "pyrefly"]
+adapters = ["pandas", "polars", "pyarrow"]
+
+[tool.maturin]
+python-source = "src"
+module-name = "richview_charts._native"
+locked = true
+include = [
+  "richview_charts/assets/*.js",
+  "richview_charts/assets/*.wasm",
+  "richview_charts/assets/fonts/*.woff2",
+  "richview_charts/assets/fonts/licenses/*.txt",
+  { path = "src/richview_charts/assets/**/*", format = "sdist" },
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["src/richview_charts/_spec.py", "src/richview_charts/__init__.py", "src/richview_charts/__init__.pyi"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "D", "PLR0917"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.pylint]
+max-positional-args = 2
+
+[tool.pyrefly]
+project-includes = ["src", "tests"]
+python-version = "3.11"
+
+[tool.pytest.ini_options]
+addopts = "--strict-markers"
+pythonpath = ["src"]

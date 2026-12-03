@@ -4,9 +4,11 @@ description: Change a hosted report's source in your browser, see the report bes
 styles: [scientific]
 ---
 
-The online editor changes a report that is already on RichView's hosted app. You edit its Rich Markdown source on the left. The real report shows on the right and follows your edits. When you are done, you save the result as a new version of the same report.
+The online editor changes a report that is in your Cowork library. You edit its Rich Markdown source on the left. The real report shows on the right and follows your edits. When you are done, you save the result as a new version of the same report.
 
-The editor is part of the hosted app, so it needs an account and the right to edit the report. To try the same editing without an account, follow [the walk-through in the playground](https://richview.ai/docs/online-editor#try-the-editing-in-the-playground) below.
+The editor is an experiment, and it is off until you turn it on. Your agent stays the way to write and change reports, as [change a published report](https://richview.ai/docs/publishing#change-a-published-report) shows; the editor is for a quick fix.
+
+The editor works on both the hosted app and a self-hosted Cowork server. Sign in with an account that has the right to edit the report. To try the same editing without an account, follow [the walk-through in the playground](https://richview.ai/docs/online-editor#try-the-editing-in-the-playground) below.
 
 ## What the editor is
 
@@ -19,11 +21,15 @@ It has two panes.
 
 Drag the divider between the panes to give one of them more room. On a phone only one pane shows at a time. Switch between **Source** and **Report** at the top.
 
+## Turn the editor on
+
+Open **Account** and switch on **Edit in the browser**. The switch is kept for your account, so it holds in every browser you sign in with, and you switch it off the same way. While it is off, reports open as reports, nothing offers the editor, and **New report** gives the words for your agent instead.
+
 ## Open a report in the editor
 
-Sign in to the [hosted app](https://app.richview.ai) and open **Reports**. Select a report's row: it opens in the editor when you may edit it, and on the report's page when you may not. You can also open the report's address with `/edit` at the end: `/reports/<organization>/<report address>/edit`.
+Sign in to your Cowork server or the [hosted app](https://app.richview.ai) and open **Reports**. Selecting a report's row opens the report. With the editor on, **Edit** sits beside each report you may change, in the list and in its ⋯ menu, on the report's page and in the bar above the report. You can also open the report's address with `/edit` at the end. On your own server, use `/reports/<report address>/edit`. The hosted app includes the organization in that path.
 
-Only people who may edit the report see the editor. Someone who can only read it goes to the report page instead.
+Only people who may edit the report and have turned the editor on see it. Someone who can only read it goes to the report page instead, and so does someone whose editor is off; that page says how to change the report with your agent.
 
 ## Fix problems as you write
 
@@ -62,7 +68,7 @@ A report you have not saved yet is created by its first save, and only created: 
 
 ## Start a new report
 
-**New report** on the **Reports** page opens the editor on a starter. Nothing is stored until your first save.
+With the editor on, **New report** on the **Reports** page opens it on a starter. Nothing is stored until your first save.
 
 The first save creates the report, private by default. Choose who else can open it later with **Share**. The report's address comes from the title. The editor writes the address into the `slug` line, so changing the title later keeps the address. Creating a report needs permission to publish. Saving a version of an existing report needs the right to edit it.
 

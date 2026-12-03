@@ -8,17 +8,25 @@ Use a tree to show how parts belong to the parts above them, read from left to r
 
 ```chart
 type: tree
-title: Engineering has the most teams
-subtitle: Each node is a part; colour is the top-level unit
+title: Strings fill four of the orchestra's ten sections
+subtitle: Sections and their instruments; the readout gives the number of players
 data:
   inline:
-    - {unit: Engineering}
-    - {unit: Platform, reports_to: Engineering, headcount: 14}
-    - {unit: Product, reports_to: Engineering, headcount: 22}
-    - {unit: Sales}
-    - {unit: EMEA, reports_to: Sales, headcount: 12}
-    - {unit: Americas, reports_to: Sales, headcount: 16}
-encoding: {label: unit, parent: reports_to, y: headcount}
+    - { part: Orchestra }
+    - { part: Strings, section: Orchestra }
+    - { part: Violins, section: Strings, players: 30 }
+    - { part: Violas, section: Strings, players: 12 }
+    - { part: Cellos, section: Strings, players: 10 }
+    - { part: Basses, section: Strings, players: 8 }
+    - { part: Woodwind, section: Orchestra }
+    - { part: Flutes, section: Woodwind, players: 4 }
+    - { part: Oboes, section: Woodwind, players: 4 }
+    - { part: Clarinets, section: Woodwind, players: 4 }
+    - { part: Brass, section: Orchestra }
+    - { part: Horns, section: Brass, players: 6 }
+    - { part: Trumpets, section: Brass, players: 6 }
+    - { part: Percussion, section: Orchestra, players: 6 }
+encoding: { label: part, parent: section, y: players }
 ```
 
 ## Source
@@ -26,17 +34,25 @@ encoding: {label: unit, parent: reports_to, y: headcount}
 ````rmd
 ```chart
 type: tree
-title: Engineering has the most teams
-subtitle: Each node is a part; colour is the top-level unit
+title: Strings fill four of the orchestra's ten sections
+subtitle: Sections and their instruments; the readout gives the number of players
 data:
   inline:
-    - {unit: Engineering}
-    - {unit: Platform, reports_to: Engineering, headcount: 14}
-    - {unit: Product, reports_to: Engineering, headcount: 22}
-    - {unit: Sales}
-    - {unit: EMEA, reports_to: Sales, headcount: 12}
-    - {unit: Americas, reports_to: Sales, headcount: 16}
-encoding: {label: unit, parent: reports_to, y: headcount}
+    - { part: Orchestra }
+    - { part: Strings, section: Orchestra }
+    - { part: Violins, section: Strings, players: 30 }
+    - { part: Violas, section: Strings, players: 12 }
+    - { part: Cellos, section: Strings, players: 10 }
+    - { part: Basses, section: Strings, players: 8 }
+    - { part: Woodwind, section: Orchestra }
+    - { part: Flutes, section: Woodwind, players: 4 }
+    - { part: Oboes, section: Woodwind, players: 4 }
+    - { part: Clarinets, section: Woodwind, players: 4 }
+    - { part: Brass, section: Orchestra }
+    - { part: Horns, section: Brass, players: 6 }
+    - { part: Trumpets, section: Brass, players: 6 }
+    - { part: Percussion, section: Orchestra, players: 6 }
+encoding: { label: part, parent: section, y: players }
 ```
 ````
 

@@ -9,6 +9,7 @@ mod bin2d;
 mod bullet;
 mod calendar;
 mod cartesian;
+pub use cartesian::IndexedLine;
 mod checks;
 pub(crate) use checks::dropped_checks;
 mod chord;
@@ -79,6 +80,7 @@ use crate::rows;
 use crate::text::Font;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::rc::Rc;
 
 /// The chart section of a resolved style, as the report payload carries it (T-STYLE-CHART,
 /// STY-18, STY-39, STY-40). Colours are CSS colour strings the engine parses.
@@ -198,6 +200,9 @@ impl Default for ChartTheme {
 pub struct Options {
     /// Width the chart occupies, in CSS pixels.
     pub width: f64,
+    /// Actual backing pixels per CSS pixel along x for linear line reduction. Defaults to one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub draw_scale: Option<f64>,
     /// Report language (TYP-08).
     pub lang: String,
     /// Report-level entity colours: category value to 1-based palette slot (FEA-CH-63).
@@ -230,6 +235,17 @@ pub struct Options {
     /// The report's column grids, shared by layout records that carry data-scale positions.
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub grids: std::collections::BTreeMap<String, crate::payload::Quant>,
+}
+
+/// Horizontal backing pixels per CSS pixel for a canvas whose renderer rounds its pixel width.
+#[doc(hidden)]
+pub fn canvas_draw_scale(css_width: f64, dpr: f64) -> f64 {
+    let pixels = (css_width * dpr).round() as u32;
+    if css_width.is_finite() && css_width > 0.0 && dpr.is_finite() && pixels > 0 {
+        f64::from(pixels) / css_width
+    } else {
+        1.0
+    }
 }
 
 /// Data extents a chart's scales cover. A layout records the extents it used in
@@ -279,6 +295,18 @@ pub(crate) const BUBBLE_MAX: f64 = 16.0;
 pub(crate) const MIN_PLOT: f64 = 120.0;
 /// Gap between axis labels and the plot.
 pub(crate) const LABEL_GAP: f64 = 8.0;
+/// Room a tick label under the plot keeps from the figure's right edge: flush on the edge it
+/// reads as cut off (chart design, 28 Nov 2026). The left edge is the figure's text margin,
+/// where titles and value labels start, so a label may stand on it.
+pub(crate) const TICK_EDGE: f64 = 4.0;
+
+/// Where a tick label of half-width `half` stands along x when its tick is at `x`: centred on
+/// the tick, or leaning inward as far as keeps it inside `outer` and [`TICK_EDGE`] off its
+/// right edge. A label wider than `outer` starts at its left edge.
+pub(crate) fn tick_label_x(x: f64, half: f64, outer: Rect) -> f64 {
+    let least = outer.x + half;
+    x.clamp(least, (outer.right() - TICK_EDGE - half).max(least))
+}
 
 /// The style's resolved colours and faces.
 #[derive(Debug, Clone)]
@@ -389,13 +417,21 @@ impl Ctx<'_> {
 pub(crate) struct Ctx<'a> {
     pub block: &'a ChartBlock,
     pub rows: &'a [Value],
+    pub columns: Option<&'a crate::columns::View<'a>>,
     pub style: Style,
     pub opts: &'a Options,
+    pub canvas_css_width: f64,
     pub locale: Locale,
     /// What the layouts of this data state share (see [`Prepared`]).
     pub prepared: &'a Prepared,
     /// Outgoing per-panel buffers, consumed by an eligible line painter during this call.
     pub observations: Vec<Vec<Observation>>,
+    /// Indexed line views produced by the opt-in compact runtime path.
+    pub indexed: Vec<Option<IndexedLine>>,
+    /// For each indexed panel, logical indices of the materialized label candidates.
+    pub indexed_candidates: Vec<Vec<usize>>,
+    pub indexed_stack: Vec<Option<cartesian::IndexedStack>>,
+    pub index_lines: bool,
     pub series: Vec<Series>,
     pub checks: Vec<Check>,
     pub dropped: Vec<Dropped>,
@@ -415,6 +451,64 @@ pub(crate) struct Ctx<'a> {
 }
 
 impl<'a> Ctx<'a> {
+    fn row_count(&self) -> usize {
+        self.columns.map_or(self.rows.len(), crate::columns::View::len)
+    }
+
+    fn row_num(&self, row: usize, field: &str) -> rows::Num {
+        match self.columns {
+            Some(columns) => rows::num_value(&columns.cell(row, field)),
+            None => self.rows.get(row).map_or(rows::Num::Missing, |r| rows::num(r, field)),
+        }
+    }
+
+    fn row_calendar(&self, row: usize, field: &str) -> Option<(i64, crate::time::Precision)> {
+        match self.columns {
+            Some(columns) => columns.calendar(row, field),
+            None => crate::time::parse_iso(self.rows.get(row)?.get(field)?.as_str()?),
+        }
+    }
+
+    fn row_text(&self, row: usize, field: &str) -> Option<String> {
+        match self.columns {
+            Some(columns) => rows::text_value(&columns.cell(row, field)),
+            None => self.rows.get(row).and_then(|r| rows::text(r, field)),
+        }
+    }
+
+    fn row_distinct(&self, field: &str) -> Vec<String> {
+        if self.columns.is_none() {
+            return rows::distinct(self.rows, field);
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        (0..self.row_count())
+            .filter_map(|row| self.row_text(row, field))
+            .filter(|value| seen.insert(value.clone()))
+            .collect()
+    }
+
+    fn row_x_kind(&self, kind: ChartType, field: &str) -> rows::XKind {
+        if self.columns.is_none() {
+            return rows::x_kind(kind, field, self.rows);
+        }
+        use rows::XKind;
+        match kind {
+            ChartType::Scatter => XKind::Numeric,
+            ChartType::Line | ChartType::Area if self.row_count() != 0 => {
+                if (0..self.row_count()).all(|i| self.row_calendar(i, field).is_some()) {
+                    XKind::Calendar
+                } else if (0..self.row_count())
+                    .all(|i| matches!(self.row_num(i, field), rows::Num::Value(_) | rows::Num::Underflow(_)))
+                {
+                    XKind::Numeric
+                } else {
+                    XKind::Category
+                }
+            }
+            _ => XKind::Category,
+        }
+    }
+
     /// A structure that jumps with the data, computed once from the exact rows and handed back
     /// as the geometry's `derived` list (TYP-36). A layout given the record in its options
     /// returns that instead of computing: grid rows then draw the marks the exact rows drew.
@@ -670,6 +764,11 @@ impl<'a> Ctx<'a> {
         self.emphasis.as_ref().is_some_and(|e| e.mutes_mark(row, index))
     }
 
+    /// Whether the author's highlight mutes the rest of the chart (TYP-78).
+    pub fn mutes_rest(&self) -> bool {
+        self.emphasis.as_ref().is_some_and(emphasis::Emphasis::mutes_rest)
+    }
+
     /// Whether the author's highlight mutes series `index` as a whole (TYP-78).
     pub fn mutes_series(&self, index: usize) -> bool {
         self.emphasis.as_ref().is_some_and(|e| e.mutes_series(index))
@@ -679,7 +778,7 @@ impl<'a> Ctx<'a> {
     /// series the quiet ink, so the legend and readout swatches follow their marks (TYP-78).
     pub fn resolve_emphasis(&mut self, members: &[(usize, usize)]) {
         self.emphasis = emphasis::Emphasis::resolve(self, members);
-        if self.emphasis.is_some() {
+        if self.mutes_rest() {
             let quiet = Style::rgba(self.style.ink_faint);
             for s in 0..self.series.len() {
                 if self.mutes_series(s) {
@@ -814,10 +913,31 @@ pub(crate) fn decals_on(series: &mut [Series]) {
 /// theme, and the options apart from `width`, `zoom` and the records derived for a zoom. So a
 /// filter, a playback frame, a hidden series, the language and a style each need a new one. Layout
 /// fills it on first use and reads it after that; a new one gives what [`layout`] gives.
+type LineIndices = Rc<std::cell::RefCell<Vec<Option<Rc<cartesian::LineIndex>>>>>;
+
 #[derive(Default)]
 pub struct Prepared {
     facets: std::cell::OnceCell<Vec<(Option<String>, Vec<usize>)>>,
+    calendar_line: std::cell::OnceCell<Option<Rc<cartesian::CalendarLine>>>,
     cartesian: std::cell::OnceCell<cartesian::Data>,
+    line_index: LineIndices,
+}
+
+impl Prepared {
+    /// Pair grid and shown-value preparations so compatible line rows share one source index.
+    pub fn paired() -> (Self, Self) {
+        let line_index = Rc::default();
+        (
+            Self {
+                line_index: Rc::clone(&line_index),
+                ..Self::default()
+            },
+            Self {
+                line_index,
+                ..Self::default()
+            },
+        )
+    }
 }
 
 impl std::fmt::Debug for Prepared {
@@ -859,6 +979,46 @@ pub fn layout_prepared_reusing(
     prepared: &Prepared,
     observations: Vec<Vec<Observation>>,
 ) -> Geometry {
+    layout_inner(block, rows, None, theme, opts, prepared, (observations, false))
+}
+
+/// Lay out a line over decoded columns using the same painter as the legacy row path.
+pub fn layout_columns_prepared_reusing<'a>(
+    block: &'a ChartBlock,
+    columns: &'a crate::columns::View<'a>,
+    theme: &'a ChartTheme,
+    opts: &'a Options,
+    prepared: &'a Prepared,
+    observations: Vec<Vec<Observation>>,
+) -> Geometry {
+    if block.kind != ChartType::Line {
+        return layout_inner(block, &[], None, theme, opts, prepared, (observations, false));
+    }
+    layout_inner(block, &[], Some(columns), theme, opts, prepared, (observations, false))
+}
+
+/// Lay out a compact line with on-demand observations backed by its source index.
+pub fn layout_columns_indexed<'a>(
+    block: &'a ChartBlock,
+    columns: &'a crate::columns::View<'a>,
+    theme: &'a ChartTheme,
+    opts: &'a Options,
+    prepared: &'a Prepared,
+) -> Geometry {
+    let columns = (block.kind == ChartType::Line).then_some(columns);
+    layout_inner(block, &[], columns, theme, opts, prepared, (Vec::new(), true))
+}
+
+fn layout_inner<'a>(
+    block: &'a ChartBlock,
+    rows: &'a [Value],
+    columns: Option<&'a crate::columns::View<'a>>,
+    theme: &'a ChartTheme,
+    opts: &'a Options,
+    prepared: &'a Prepared,
+    reuse: (Vec<Vec<Observation>>, bool),
+) -> Geometry {
+    let (observations, index_lines) = reuse;
     let mut style = Style::from_theme(theme);
     // A chart's own palette, by builtin name or as colours, wins over the style's (STY-15, STY-53).
     if let Some(palette) = &block.style.palette {
@@ -879,6 +1039,11 @@ pub fn layout_prepared_reusing(
     } else {
         640.0
     };
+    let canvas_css_width = if opts.width.is_finite() {
+        opts.width.max(width)
+    } else {
+        width
+    };
     let normalized;
     let opts = if width == opts.width {
         opts
@@ -889,11 +1054,17 @@ pub fn layout_prepared_reusing(
     let mut ctx = Ctx {
         block,
         rows,
+        columns,
         style,
         opts,
+        canvas_css_width,
         locale,
         prepared,
         observations,
+        indexed: Vec::new(),
+        indexed_candidates: Vec::new(),
+        indexed_stack: Vec::new(),
+        index_lines,
         series: Vec::new(),
         checks: Vec::new(),
         dropped: Vec::new(),
@@ -904,12 +1075,21 @@ pub fn layout_prepared_reusing(
         derived: std::cell::RefCell::new(Vec::new()),
         emphasis: None,
     };
-    let facets = prepared.facets.get_or_init(|| facet_groups(block, rows));
+    let implicit_panel = [(None, Vec::new())];
+    let facets = if prepared
+        .calendar_line
+        .get_or_init(|| cartesian::CalendarLine::read(&ctx))
+        .is_some()
+    {
+        implicit_panel.as_slice()
+    } else {
+        prepared.facets.get_or_init(|| facet_groups_view(&ctx)).as_slice()
+    };
     // Rows without a facet value sit in no panel; they are disclosed, never dropped silently
     // (FEA-CH-18).
     if let Some(field) = &block.encoding.facet {
         let placed: usize = facets.iter().map(|(_, m)| m.len()).sum();
-        let missing = rows.len() - placed;
+        let missing = ctx.row_count() - placed;
         if missing > 0 && !facets.is_empty() {
             ctx.check(
                 "excluded-observations",
@@ -931,7 +1111,7 @@ pub fn layout_prepared_reusing(
             ));
         }
     }
-    let empty = if rows.is_empty() {
+    let empty = if ctx.row_count() == 0 {
         Some("Nothing to draw · The data has no rows".to_owned())
     } else if facets.is_empty() {
         let field = block.encoding.facet.as_deref().unwrap_or_default();
@@ -980,8 +1160,11 @@ pub fn layout_prepared_reusing(
                 .as_deref()
                 .and_then(|p| p.strip_prefix("rows["))
                 .and_then(|p| p.split(']').next());
-            if let Some(row) = row.and_then(|r| r.parse::<usize>().ok()).and_then(|r| rows.get(r)) {
-                check.facet = crate::rows::text(row, field);
+            if let Some(row) = row.and_then(|r| r.parse::<usize>().ok()) {
+                check.facet = match columns {
+                    Some(columns) => rows::text_value(&columns.cell(row, field)),
+                    None => rows.get(row).and_then(|r| rows::text(r, field)),
+                };
             }
         }
     }
@@ -992,6 +1175,7 @@ pub fn layout_prepared_reusing(
         Style::rgba(ctx.style.ink),
     );
     checks::run(&mut ctx, &mut out);
+    emphasis::rest_outline(&ctx, &mut out);
     let entrance = ctx.style.motion.then(|| entrance(block.kind, &out));
     let summary = if ctx.summary.is_empty() {
         format!("{} chart", block.kind.name())
@@ -1006,8 +1190,9 @@ pub fn layout_prepared_reusing(
         series: ctx.series,
         legend: out.legend,
         panels: out.panels,
+        indexed: ctx.indexed,
         figure_items: out.figure_items,
-        note: (!ctx.note.is_empty()).then(|| ctx.note.join(" · ")),
+        note: (!ctx.note.is_empty()).then(|| opening_capital(&ctx.note.join(" · "))),
         summary,
         checks: ctx.checks,
         dropped: ctx.dropped,
@@ -1049,6 +1234,25 @@ pub(crate) fn facet_groups(block: &ChartBlock, data: &[Value]) -> Vec<(Option<St
     }
 }
 
+fn facet_groups_view(ctx: &Ctx<'_>) -> Vec<(Option<String>, Vec<usize>)> {
+    if ctx.columns.is_none() {
+        return facet_groups(ctx.block, ctx.rows);
+    }
+    match &ctx.block.encoding.facet {
+        None => vec![(None, (0..ctx.row_count()).collect())],
+        Some(field) => ctx
+            .row_distinct(field)
+            .into_iter()
+            .map(|name| {
+                let members = (0..ctx.row_count())
+                    .filter(|&i| ctx.row_text(i, field).as_deref() == Some(&name))
+                    .collect();
+                (Some(name), members)
+            })
+            .collect(),
+    }
+}
+
 /// Facet grid: two columns when the figure is at least 600 px wide (FEA-CH-35).
 pub(crate) fn facet_columns(count: usize, width: f64) -> usize {
     if count > 1 && width >= 600.0 { 2 } else { 1 }
@@ -1078,6 +1282,17 @@ pub(crate) fn count(n: usize, one: &str, many: &str) -> String {
 /// The verb that agrees with a count: `is` for 1 and `are` for 3.
 pub(crate) fn verb<'a>(n: usize, one: &'a str, many: &'a str) -> &'a str {
     if n == 1 { one } else { many }
+}
+
+/// `note` opening with a capital letter. The layouts write a note's parts as fragments, and the
+/// note stands as a line of its own under the plot (FEA-CH-14), where a small first letter reads
+/// as a sentence that lost its beginning.
+fn opening_capital(note: &str) -> String {
+    let mut rest = note.chars();
+    match rest.next() {
+        Some(first) => first.to_uppercase().chain(rest).collect(),
+        None => String::new(),
+    }
 }
 
 /// A facet panel's title above its plot.

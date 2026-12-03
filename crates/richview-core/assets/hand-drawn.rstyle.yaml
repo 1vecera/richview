@@ -89,8 +89,6 @@ components:
     letter-spacing: "0.02em"
   table-head:
     font: display
-    transform: uppercase
-    letter-spacing: "0.04em"
   source-label:
     font: display
     transform: uppercase
@@ -111,7 +109,10 @@ components:
     stage: sketchbook
 chart:
   legend: bottom
-  font-family: "Patrick Hand, cursive"
+  # Lettered by hand, with RichView Sans figures: Patrick Hand's 7 reads as a 1 and its 4 is open
+  # at tick size, so a 70% tick looks like 10%. The figures face draws only the ten digits, in
+  # Patrick Hand's digit cell; signs, letters and titles stay hand-lettered (STY-39).
+  font-family: "Patrick Hand Figures, Patrick Hand, cursive"
   decals: true
   # A highlighted mark keeps one flat 4 px band: a soft glow on paper reads as a drop shadow, which
   # a pen drawing does not have (FEA-CH-53).

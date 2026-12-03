@@ -226,7 +226,8 @@ async function nativePhase() {
   observations.push({ caseKey: 'native/downloadable-examples', ok: true, count: downloads.length });
   // The extension guide offers the release's VSIX downloads when the install guide offers the release itself (the Windows one with its switch), and says
   // none exists otherwise; tools/rv-release/steps/assets.sh names the files.
-  const stagedPage = (name: string) => readFileSync(join(publicRoot, 'docs', `${name}.html`), 'utf8');
+  // A long address in a command carries break offers for a narrow page; they are no part of its text.
+  const stagedPage = (name: string) => readFileSync(join(publicRoot, 'docs', `${name}.html`), 'utf8').replaceAll('<wbr>', '');
   const released = stagedPage('first-report').includes('releases/latest/download/install.sh');
   const windowsPreview = stagedPage('install').includes('install.ps1 | iex');
   const extensionGuide = stagedPage('vscode');
@@ -355,7 +356,7 @@ async function checkNavigationBatch(width: number, pages: readonly string[], lin
       const elements = await page.locator(`${menu} [data-nav=elements] > a`).evaluateAll(nodes => nodes.map(node => node.getAttribute('href')));
       assert.ok(elements.includes('/docs/charts') && elements.length > 1, `${name} lists the elements: ${elements}`);
       const navLinks = docPages + 1 /* the Playground link */ + elements.length - 1 /* the chart gallery is a page already counted */;
-      const inGallery = name.startsWith('charts') && !elementPages[name];
+      const inGallery = (name === 'charts' || name.startsWith('charts/')) && !elementPages[name];
       const opened = async () => {
         const types = await page.locator(`${menu} .docs-chart-types[open] a:visible`).count();
         const topics = await page.locator(`${menu} [data-nav=topics][open] a:visible`).count();

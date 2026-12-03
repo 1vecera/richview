@@ -128,7 +128,10 @@ before(async () => {
 		await writeFile(path.join(root, "docs", "lockdown", "parts", `${id}.json`), JSON.stringify(body));
 	}
 	({ child: server, port } = await startServer(root));
-	browser = await chromium!.launch();
+	// Full Chromium in headless mode, not the headless shell: under a macOS launchd job, a headless shell
+	// installed on an external volume runs no animation frames, so every click waits forever for the
+	// element to be stable (probe of 29 Nov 2026). Full Chromium runs frames there.
+	browser = await chromium!.launch({ channel: "chromium" });
 });
 
 after(async () => {

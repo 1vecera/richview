@@ -167,8 +167,10 @@ const deferredStrip = async () => {
     await page.waitForFunction(count => document.querySelectorAll('.voices__sheet[data-ready] .voices__page > iframe').length === count, named.length, { timeout: 60_000 });
     const made = await page.locator('.voices__page > iframe').evaluateAll(frames => frames.map(frame => (frame as HTMLIFrameElement | HTMLImageElement | HTMLScriptElement | HTMLMediaElement | HTMLSourceElement).src));
     expectEqual('strip frames', made, named);
+    // No address ends in a fragment: following one, the browser would scroll the page around the frame too.
+    for (const url of made) expectEqual(`fragment of ${url}`, new URL(url).hash, '');
     for (const url of named) {
-      const path = new URL(url).pathname; // Fragments target the chart in the frame; HTTP requests omit them.
+      const path = new URL(url).pathname;
       expectEqual(`requests of ${path}`, requested.filter(p => p === path).length, 1);
     }
   } finally { releaseImage?.(); await context.close(); }
@@ -601,7 +603,7 @@ try {
   // Report CSP allows inline styles and data fonts; the trusted parent must resolve math first.
   await inputValue(page.locator('#source'), '---\ntitle: Offline mathematics\n---\n\nInline $x^2 + \\alpha$.\n\n$$\\sum_{i=1}^n i$$\n');
   await preview.locator('math').first().waitFor();
-  const mathFace = JSON.parse(readFileSync(join(root, 'crates/richview-core/assets/font-manifest.json'), 'utf8')).faces.find((face: { family: string; }) => face.family === 'STIX Two Math');
+  const mathFace = JSON.parse(readFileSync(join(root, 'crates/richview-chart-spec/assets/font-manifest.json'), 'utf8')).faces.find((face: { family: string; }) => face.family === 'STIX Two Math');
   const mathPayload = (html: string) => {
     const encoded = html.match(/@font-face\s*\{\s*font-family:\s*"STIX Two Math";[^}]*?base64,([A-Za-z0-9+/=]+)/);
     assert.ok(encoded, 'Rendered MathML must carry its inline math face');
@@ -838,7 +840,7 @@ try {
   const pagedOffline=await context.newPage();watchErrors(pagedOffline,evidence.errors,'paged offline: ');
   await pagedOffline.route('**/*',route=>/^(file|data|blob):/.test(route.request().url())?route.continue():route.abort());
   await pagedOffline.goto(pathToFileURL(pagedOfflineFile).href);await settledCharts(pagedOffline, 1);
-  const offlineRows=await pagedOffline.locator('script[data-rv-payload]').evaluate(script=>JSON.parse(script.textContent).rows.length);
+  const offlineRows=await pagedOffline.evaluate(()=>window.__richview!.charts(true)[0].data!.rows.length);
   assert.equal(offlineRows,35040,'Paged-source offline HTML must retain every original observation');await pagedOffline.close();
   evidence.paged_source = { source_bytes:Buffer.byteLength(editedSource), visible_bytes:Buffer.byteLength(await sourceInput.inputValue()), first_line:Number(await sourceInput.getAttribute('data-source-start')), total_lines:Number(await sourceInput.getAttribute('data-source-lines')), complete_sha256:createHash('sha256').update(editedSource).digest('hex') };
   await sourcePager.screenshot({path:join(h.dir,'paged-source-desktop.png')});

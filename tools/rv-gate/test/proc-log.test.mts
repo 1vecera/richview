@@ -67,7 +67,7 @@ test("abort drains a command's grandchild before releasing its caller", {timeout
  const dir=mkdtempSync(join(process.cwd(),'tmp/rv-process-group-'));
  t.after(()=>rmSync(dir,{recursive:true,force:true}));
  const marker=join(dir,'pid'), controller=new AbortController();
- const grandchild=`const fs=require('node:fs');fs.writeFileSync(process.argv[1],String(process.pid));process.on('SIGTERM',()=>setTimeout(()=>process.exit(0),150));setInterval(()=>{},1000);`;
+ const grandchild=`const fs=require('node:fs');process.on('SIGTERM',()=>setTimeout(()=>process.exit(0),150));fs.writeFileSync(process.argv[1]+'.ready',String(process.pid));fs.renameSync(process.argv[1]+'.ready',process.argv[1]);setInterval(()=>{},1000);`;
  const parent=`const {spawn}=require('node:child_process');const fs=require('node:fs');fs.writeFileSync(${JSON.stringify(marker+'-group')},String(process.pid));spawn(process.execPath,['-e',${JSON.stringify(grandchild)},${JSON.stringify(marker)}],{stdio:'ignore'});setInterval(()=>{if(process.ppid===1)process.kill(-process.pid,'SIGTERM')},100);`;
  const running=runLogged(process.execPath,['-e',parent],{cwd:dir,logPath:join(dir,'out.log'),signal:controller.signal});
  let pid: number | undefined;

@@ -8,47 +8,57 @@ Use a calendar chart to show a daily value over weeks and months, such as activi
 
 ```chart
 type: calendar
-title: Commits come in bursts and stop on Sundays
-subtitle: Commits per day, 10 February to 20 March 2025
+title: The weekly long run grows for six weeks, then tapers before the race
+subtitle: Kilometres run per day in eight weeks of marathon training; rest days are empty
 data:
   inline:
-    - {day: 2025-02-10, commits: 3}
-    - {day: 2025-02-11, commits: 8}
-    - {day: 2025-02-12, commits: 1}
-    - {day: 2025-02-13, commits: 6}
-    - {day: 2025-02-14, commits: 11}
-    - {day: 2025-02-15, commits: 4}
-    - {day: 2025-02-17, commits: 2}
-    - {day: 2025-02-18, commits: 7}
-    - {day: 2025-02-19, commits: 0}
-    - {day: 2025-02-20, commits: 5}
-    - {day: 2025-02-21, commits: 10}
-    - {day: 2025-02-22, commits: 3}
-    - {day: 2025-02-24, commits: 1}
-    - {day: 2025-02-25, commits: 6}
-    - {day: 2025-02-26, commits: 11}
-    - {day: 2025-02-27, commits: 4}
-    - {day: 2025-02-28, commits: 9}
-    - {day: 2025-03-01, commits: 2}
-    - {day: 2025-03-03, commits: 0}
-    - {day: 2025-03-04, commits: 5}
-    - {day: 2025-03-05, commits: 10}
-    - {day: 2025-03-06, commits: 3}
-    - {day: 2025-03-07, commits: 8}
-    - {day: 2025-03-08, commits: 1}
-    - {day: 2025-03-10, commits: 11}
-    - {day: 2025-03-11, commits: 4}
-    - {day: 2025-03-12, commits: 9}
-    - {day: 2025-03-13, commits: 2}
-    - {day: 2025-03-14, commits: 7}
-    - {day: 2025-03-15, commits: 0}
-    - {day: 2025-03-17, commits: 10}
-    - {day: 2025-03-18, commits: 3}
-    - {day: 2025-03-19, commits: 8}
-    - {day: 2025-03-20, commits: 1}
-encoding: {x: day, y: commits}
+    - { day: 2025-03-04, km: 9 }
+    - { day: 2025-03-05, km: 10 }
+    - { day: 2025-03-06, km: 6 }
+    - { day: 2025-03-08, km: 5 }
+    - { day: 2025-03-09, km: 18 }
+    - { day: 2025-03-11, km: 8 }
+    - { day: 2025-03-12, km: 11 }
+    - { day: 2025-03-13, km: 8 }
+    - { day: 2025-03-14, km: 6 }
+    - { day: 2025-03-15, km: 5 }
+    - { day: 2025-03-16, km: 21 }
+    - { day: 2025-03-18, km: 6 }
+    - { day: 2025-03-19, km: 12 }
+    - { day: 2025-03-20, km: 7 }
+    - { day: 2025-03-22, km: 5 }
+    - { day: 2025-03-23, km: 24 }
+    - { day: 2025-03-25, km: 9 }
+    - { day: 2025-03-26, km: 13 }
+    - { day: 2025-03-27, km: 8 }
+    - { day: 2025-03-28, km: 8 }
+    - { day: 2025-03-29, km: 5 }
+    - { day: 2025-03-30, km: 26 }
+    - { day: 2025-04-01, km: 8 }
+    - { day: 2025-04-02, km: 14 }
+    - { day: 2025-04-03, km: 6 }
+    - { day: 2025-04-05, km: 5 }
+    - { day: 2025-04-06, km: 29 }
+    - { day: 2025-04-08, km: 8 }
+    - { day: 2025-04-09, km: 15 }
+    - { day: 2025-04-10, km: 8 }
+    - { day: 2025-04-11, km: 7 }
+    - { day: 2025-04-12, km: 5 }
+    - { day: 2025-04-13, km: 32 }
+    - { day: 2025-04-15, km: 8 }
+    - { day: 2025-04-16, km: 8 }
+    - { day: 2025-04-17, km: 9 }
+    - { day: 2025-04-19, km: 5 }
+    - { day: 2025-04-20, km: 22 }
+    - { day: 2025-04-22, km: 9 }
+    - { day: 2025-04-23, km: 8 }
+    - { day: 2025-04-24, km: 6 }
+    - { day: 2025-04-25, km: 7 }
+    - { day: 2025-04-26, km: 5 }
+    - { day: 2025-04-27, km: 12 }
+encoding: { x: day, y: km }
 axes:
-  y: {label: Commits}
+  y: { label: Distance, unit: km }
 ```
 
 ## Source
@@ -56,47 +66,57 @@ axes:
 ````rmd
 ```chart
 type: calendar
-title: Commits come in bursts and stop on Sundays
-subtitle: Commits per day, 10 February to 20 March 2025
+title: The weekly long run grows for six weeks, then tapers before the race
+subtitle: Kilometres run per day in eight weeks of marathon training; rest days are empty
 data:
   inline:
-    - {day: 2025-02-10, commits: 3}
-    - {day: 2025-02-11, commits: 8}
-    - {day: 2025-02-12, commits: 1}
-    - {day: 2025-02-13, commits: 6}
-    - {day: 2025-02-14, commits: 11}
-    - {day: 2025-02-15, commits: 4}
-    - {day: 2025-02-17, commits: 2}
-    - {day: 2025-02-18, commits: 7}
-    - {day: 2025-02-19, commits: 0}
-    - {day: 2025-02-20, commits: 5}
-    - {day: 2025-02-21, commits: 10}
-    - {day: 2025-02-22, commits: 3}
-    - {day: 2025-02-24, commits: 1}
-    - {day: 2025-02-25, commits: 6}
-    - {day: 2025-02-26, commits: 11}
-    - {day: 2025-02-27, commits: 4}
-    - {day: 2025-02-28, commits: 9}
-    - {day: 2025-03-01, commits: 2}
-    - {day: 2025-03-03, commits: 0}
-    - {day: 2025-03-04, commits: 5}
-    - {day: 2025-03-05, commits: 10}
-    - {day: 2025-03-06, commits: 3}
-    - {day: 2025-03-07, commits: 8}
-    - {day: 2025-03-08, commits: 1}
-    - {day: 2025-03-10, commits: 11}
-    - {day: 2025-03-11, commits: 4}
-    - {day: 2025-03-12, commits: 9}
-    - {day: 2025-03-13, commits: 2}
-    - {day: 2025-03-14, commits: 7}
-    - {day: 2025-03-15, commits: 0}
-    - {day: 2025-03-17, commits: 10}
-    - {day: 2025-03-18, commits: 3}
-    - {day: 2025-03-19, commits: 8}
-    - {day: 2025-03-20, commits: 1}
-encoding: {x: day, y: commits}
+    - { day: 2025-03-04, km: 9 }
+    - { day: 2025-03-05, km: 10 }
+    - { day: 2025-03-06, km: 6 }
+    - { day: 2025-03-08, km: 5 }
+    - { day: 2025-03-09, km: 18 }
+    - { day: 2025-03-11, km: 8 }
+    - { day: 2025-03-12, km: 11 }
+    - { day: 2025-03-13, km: 8 }
+    - { day: 2025-03-14, km: 6 }
+    - { day: 2025-03-15, km: 5 }
+    - { day: 2025-03-16, km: 21 }
+    - { day: 2025-03-18, km: 6 }
+    - { day: 2025-03-19, km: 12 }
+    - { day: 2025-03-20, km: 7 }
+    - { day: 2025-03-22, km: 5 }
+    - { day: 2025-03-23, km: 24 }
+    - { day: 2025-03-25, km: 9 }
+    - { day: 2025-03-26, km: 13 }
+    - { day: 2025-03-27, km: 8 }
+    - { day: 2025-03-28, km: 8 }
+    - { day: 2025-03-29, km: 5 }
+    - { day: 2025-03-30, km: 26 }
+    - { day: 2025-04-01, km: 8 }
+    - { day: 2025-04-02, km: 14 }
+    - { day: 2025-04-03, km: 6 }
+    - { day: 2025-04-05, km: 5 }
+    - { day: 2025-04-06, km: 29 }
+    - { day: 2025-04-08, km: 8 }
+    - { day: 2025-04-09, km: 15 }
+    - { day: 2025-04-10, km: 8 }
+    - { day: 2025-04-11, km: 7 }
+    - { day: 2025-04-12, km: 5 }
+    - { day: 2025-04-13, km: 32 }
+    - { day: 2025-04-15, km: 8 }
+    - { day: 2025-04-16, km: 8 }
+    - { day: 2025-04-17, km: 9 }
+    - { day: 2025-04-19, km: 5 }
+    - { day: 2025-04-20, km: 22 }
+    - { day: 2025-04-22, km: 9 }
+    - { day: 2025-04-23, km: 8 }
+    - { day: 2025-04-24, km: 6 }
+    - { day: 2025-04-25, km: 7 }
+    - { day: 2025-04-26, km: 5 }
+    - { day: 2025-04-27, km: 12 }
+encoding: { x: day, y: km }
 axes:
-  y: {label: Commits}
+  y: { label: Distance, unit: km }
 ```
 ````
 

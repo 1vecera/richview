@@ -4,16 +4,16 @@
 
 use super::kit::{self, ValueSide, XAxis};
 use super::types::Facets;
-use super::{Ctx, LINE_WIDTH, Painted, Style};
+use super::{Ctx, LINE_WIDTH, Painted, Style, place};
 use crate::axis::Zero;
 use crate::derived::Positions;
 use crate::diag::Level;
-use crate::geometry::{Dot, Item, Observation, Path, Readout, ReadoutLine, Role, Stroke, Swatch};
+use crate::geometry::{Dot, Item, Observation, Path, Readout, ReadoutLine, Rect, Role, Stroke, Swatch};
 use crate::numbers::{self, Format, Kind};
 use crate::payload::Quant;
 use crate::rows::{self, Num};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 
 const RATIO: f64 = 16.0 / 9.0;
 /// Room either side of the data, as a share of its range.
@@ -364,6 +364,35 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
                 }
                 .into(),
             });
+        }
+        // The author's annotations (FEA-CH-32): `x` is a value on the chart's own axis and `y` a
+        // share at or below, as a fraction, so a rule can mark the value or the share a title cites.
+        if !block.annotations.is_empty() {
+            let mut taken: Vec<Rect> = frame
+                .items
+                .iter()
+                .filter_map(|item| match item {
+                    Item::Text(text) => Some(text.bounds),
+                    _ => None,
+                })
+                .collect();
+            let x_at = |value: &Value| place::numeric_anchor(value).map(|v| frame.x(v));
+            let y_at = |value: &Value| place::numeric_anchor(value).map(|v| frame.y(v));
+            place::annotations_along(
+                ctx,
+                frame.plot,
+                place::Along {
+                    keys: &["x", &x_field],
+                    map: &x_at,
+                },
+                place::Along {
+                    keys: &["y"],
+                    map: &y_at,
+                },
+                &mut marks,
+                &mut taken,
+                &[],
+            );
         }
         panels.push(kit::xy_panel(ctx, outer, frame, marks, observations, name));
     }

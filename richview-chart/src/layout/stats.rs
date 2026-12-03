@@ -414,7 +414,7 @@ fn histogram(ctx: &mut Ctx, facets: &[(Option<String>, Vec<usize>)]) -> Painted 
         let top = frame.y + title_room + lh + 4.0 + lh / 2.0;
         let plot_h = (frame.bottom() - top - lh - LABEL_GAP - if block.x.label.is_some() { lh } else { 0.0 })
             .max(MIN_PLOT * 0.5);
-        let y = axis::value_axis(&ValueSpec {
+        let y_spec = ValueSpec {
             data: [0.0, y_hi.max(f64::MIN_POSITIVE)],
             zero: Zero::Include,
             min: block.y.min.is_some().then_some(0.0),
@@ -424,7 +424,12 @@ fn histogram(ctx: &mut Ctx, facets: &[(Option<String>, Vec<usize>)]) -> Painted 
             format: &y_format,
             font: &ctx.style.figures,
             size,
-        });
+        };
+        // A count of observations has no halves; a share or a density does.
+        let y = match measure {
+            Measure::Count => axis::count_axis(&y_spec),
+            _ => axis::value_axis(&y_spec),
+        };
         let left = frame.x + y.widest(&ctx.style.figures, size) + LABEL_GAP;
         let mut plot = Rect::new(left, top, frame.right() - left - 6.0, plot_h);
         let x_axis = axis::value_axis(&ValueSpec {
@@ -1141,7 +1146,7 @@ fn grouped(ctx: &mut Ctx, facets: &[(Option<String>, Vec<usize>)], kind: Kind2) 
                 .last()
                 .map_or(0.0, |l| ctx.style.figures.width(l, size) / 2.0);
             let left = frame.x + gutter.max(first);
-            Rect::new(left, top, frame.right() - left - last.max(4.0), plot_h)
+            Rect::new(left, top, frame.right() - left - last - super::TICK_EDGE, plot_h)
         } else {
             let left = frame.x + value.widest(&ctx.style.figures, size) + LABEL_GAP;
             Rect::new(left, top, frame.right() - left - 6.0, plot_h)
@@ -1555,6 +1560,41 @@ fn grouped(ctx: &mut Ctx, facets: &[(Option<String>, Vec<usize>)], kind: Kind2) 
                     });
                 }
             }
+        }
+        // The author's annotations before the values (FEA-CH-29): `x` names a category and `y`
+        // a value, whichever way the chart lies (FEA-CH-32).
+        if !block.annotations.is_empty() {
+            let mut taken: Vec<Rect> = items
+                .iter()
+                .filter_map(|item| match item {
+                    Item::Text(text) => Some(text.bounds),
+                    _ => None,
+                })
+                .collect();
+            let value_at = |value: &Value| place::numeric_anchor(value).map(vmap);
+            let category_at = |value: &Value| {
+                let key = match value {
+                    Value::String(text) => text.clone(),
+                    other => other.to_string(),
+                };
+                let category = categories.iter().position(|name| *name == key)?;
+                Some(if horizontal { plot.y } else { plot.x } + (category as f64 + 0.5) * band)
+            };
+            let x_keys = ["x", x_field.as_deref().unwrap_or("x")];
+            let categories_along = place::Along {
+                keys: &x_keys,
+                map: &category_at,
+            };
+            let values_along = place::Along {
+                keys: &["y", &y_field],
+                map: &value_at,
+            };
+            let (across, down) = if horizontal {
+                (values_along, categories_along)
+            } else {
+                (categories_along, values_along)
+            };
+            place::annotations_along(ctx, plot, across, down, &mut items, &mut taken, &[]);
         }
         let mut panel = Panel {
             facet: None,

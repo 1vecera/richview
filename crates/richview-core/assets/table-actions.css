@@ -1,11 +1,12 @@
 /* The tools of a table block (DRAFT-33), in a report that has a table: Download, which opens a CSV and
    an Excel file beside it, and Expand, which opens the table at the width of the window and is
-   Close while it is open. They are icons alone, as the chart's actions are, on the line under the
-   table's title: beside the filter box where the table has one, on a line of their own where it
-   has none. The static page has none of it, so no control is dead before the runtime runs. A page
-   that runs scripts keeps the line's room from the first paint, under the title where the tools
-   will stand, so neither the title nor the rows move when they arrive; a page whose runtime has
-   not started after 10 s gives the room back. */
+   Close while it is open. They are icons alone, as the chart's actions are: on the title's line at its
+   right edge, as a chart's are, where the table has a title and no filter; beside the filter box, on the
+   line under the title, where it has one; on a line of their own where it has neither (a table that
+   scrolls sideways keeps the line under its title too, its title standing still while the columns move).
+   The static page has none of it, so no control is dead before the runtime runs. A page that runs
+   scripts keeps the tools' room from the first paint, where they will stand, so neither the title nor
+   the rows move when they arrive; a page whose runtime has not started after 10 s gives the room back. */
 .rv-table { --rv-bar-room: max(calc(var(--rv-line) * 1.25), 2rem); --rv-bar-gap: calc(var(--rv-line) * .25); }
 @media (pointer: coarse) { .rv-table { --rv-bar-room: max(calc(var(--rv-line) * 1.25), 44px); } }
 .rv-table[data-rv-filter] { --rv-filter-room: var(--rv-bar-room); }
@@ -16,8 +17,17 @@
   display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; box-sizing: border-box;
   min-height: var(--rv-bar-room); margin: 0 0 var(--rv-bar-gap); max-width: none;
 }
-/* A table with no filter lifts its caption into a paragraph, as a filtered table does. */
-.rv-report__body p.rv-table__title { margin: 0; max-width: none; font-size: var(--rv-size-small); line-height: 1.45; }
+/* A table with no filter lifts its caption into a paragraph, as a filtered table does: set in the face of a
+   chart's title, which it shares the line with the tools of, as a chart's title does with its icons. */
+.rv-report__body p.rv-table__title { margin: 0; max-width: none; }
+.rv-table[data-rv-actions]:not([data-rv-filter], [data-rv-cues]):has(> p.rv-table__title) {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: .75rem; row-gap: var(--rv-bar-gap);
+}
+.rv-table[data-rv-actions]:not([data-rv-filter], [data-rv-cues]):has(> p.rv-table__title) > * { grid-column: 1 / -1; }
+.rv-table[data-rv-actions]:not([data-rv-filter], [data-rv-cues]) > p.rv-table__title { grid-column: 1; grid-row: 1; }
+.rv-report__body .rv-table[data-rv-actions]:not([data-rv-filter], [data-rv-cues]):has(> p.rv-table__title) > .rv-table__bar {
+  grid-column: 2; grid-row: 1; margin: 0;
+}
 .rv-table__actions { display: inline-flex; align-items: center; gap: .25rem; flex: none; margin-inline-start: auto; }
 /* The two formats open over the line, on the left of the Download button: it stays under the pointer, and
    nothing on the line or under it moves, in a narrow table too, where the formats would otherwise push
@@ -51,13 +61,14 @@
 @media screen and (scripting: enabled) {
   .rv-report__body .rv-table:not([data-rv-filter], [data-rv-actions], .rv-slot *):not(:has(> script[data-rv-table])) { padding-top: calc(var(--rv-bar-room) + var(--rv-bar-gap)); }
   .rv-report__body .rv-table:not([data-rv-filter], [data-rv-actions], .rv-slot *):not(:has(> script[data-rv-table])):has(caption) { padding-top: 0; }
-  .rv-report__body .rv-table:not([data-rv-filter], [data-rv-actions], .rv-slot *):not(:has(> script[data-rv-table])) caption { padding-block-end: calc(.5em + var(--rv-bar-room) + var(--rv-bar-gap)); }
+  .rv-report__body .rv-table:not([data-rv-filter], [data-rv-actions], .rv-slot *):not(:has(> script[data-rv-table])) caption { padding-block-end: max(.5em, calc(var(--rv-bar-room) + var(--rv-bar-gap) - 1.25em)); padding-inline-end: calc(2 * max(2rem, 32px) + 1rem); }
+  @media (pointer: coarse) { .rv-report__body .rv-table:not([data-rv-filter], [data-rv-actions], .rv-slot *):not(:has(> script[data-rv-table])) caption { padding-inline-end: calc(2 * 44px + 1rem); } }
   /* The step is a wait, not motion, so it also runs for a reader who asked for less motion. */
   html:not([data-rv-runtime]) .rv-report__body .rv-table:not([data-rv-filter], [data-rv-actions], .rv-slot *):not(:has(> script[data-rv-table])) { animation: rv-bar-room-out 1ms 10s forwards !important; }
   html:not([data-rv-runtime]) .rv-report__body .rv-table:not([data-rv-filter], [data-rv-actions], .rv-slot *):not(:has(> script[data-rv-table])) caption { animation: rv-bar-title-out 1ms 10s forwards !important; }
 }
 @keyframes rv-bar-room-out { to { padding-top: 0; } }
-@keyframes rv-bar-title-out { to { padding-block-end: .5em; } }
+@keyframes rv-bar-title-out { to { padding-block-end: .5em; padding-inline-end: 0; } }
 /* An expanded table: the block itself, in a modal dialog as wide as the window allows, keeping its
    place on the page as a hold of its height. On a phone it fills the screen. */
 .rv-table-hold { margin: var(--rv-block-gap) 0; }

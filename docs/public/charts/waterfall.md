@@ -8,25 +8,19 @@ Use a waterfall chart to show how a start value becomes an end value through a s
 
 ```chart
 type: waterfall
-title: Profit is three quarters of revenue after a grant
-subtitle: Thousands of dollars; each bar starts where the last one ended
+title: Referrals more than made up for every reader the newsletter lost
+subtitle: Subscribers in 2025; each bar starts where the last one ended
 data:
   inline:
-    - step: Sales
-      amount: 120
-      kind: start
-    - step: Costs
-      amount: -45.5
-    - step: Tax
-      amount: -14.5
-    - step: Grant
-      amount: 30
-    - step: Profit
-      amount: 90
-      kind: total
-encoding: {x: step, y: amount, measure: kind}
+    - { step: January, amount: 2000, kind: start }
+    - { step: Referrals, amount: 900 }
+    - { step: Search, amount: 350 }
+    - { step: Unsubscribed, amount: -520 }
+    - { step: Bounced, amount: -130 }
+    - { step: December, amount: 2600, kind: total }
+encoding: { x: step, y: amount, measure: kind }
 axes:
-  y: {label: Amount, unit: k}
+  y: { label: Subscribers }
 ```
 
 ## Source
@@ -34,25 +28,19 @@ axes:
 ````rmd
 ```chart
 type: waterfall
-title: Profit is three quarters of revenue after a grant
-subtitle: Thousands of dollars; each bar starts where the last one ended
+title: Referrals more than made up for every reader the newsletter lost
+subtitle: Subscribers in 2025; each bar starts where the last one ended
 data:
   inline:
-    - step: Sales
-      amount: 120
-      kind: start
-    - step: Costs
-      amount: -45.5
-    - step: Tax
-      amount: -14.5
-    - step: Grant
-      amount: 30
-    - step: Profit
-      amount: 90
-      kind: total
-encoding: {x: step, y: amount, measure: kind}
+    - { step: January, amount: 2000, kind: start }
+    - { step: Referrals, amount: 900 }
+    - { step: Search, amount: 350 }
+    - { step: Unsubscribed, amount: -520 }
+    - { step: Bounced, amount: -130 }
+    - { step: December, amount: 2600, kind: total }
+encoding: { x: step, y: amount, measure: kind }
 axes:
-  y: {label: Amount, unit: k}
+  y: { label: Subscribers }
 ```
 ````
 
@@ -62,6 +50,7 @@ axes:
 - `encoding.measure` names the field that marks a row: `start` (also `absolute`, `reset`) begins from that value, `total` (also `subtotal`) ends a run, and `delta` (also `relative`, `change`) or an empty cell is a change added to the running sum; any other value is an error
 - A total that disagrees with the sum of the steps is reported, not replaced
 - Each step prints its change beyond its bar; `auto_annotations: false` leaves the values to the readout
+- `annotations` add a note, a rule or a ring at a step and a level of the running sum, such as the start, the end and the step a title names; `x` names the step as its row writes it
 - `axes.y` sets `label`, `format`, `unit`, `min` and `max`
 - `style.ratio` sets the width to height ratio, and `style.facet_scale: free` gives each facet its own value scale
 

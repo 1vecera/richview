@@ -57,6 +57,9 @@ pub struct ManualRequest {
     /// The invitation an `invite` request delivers; its link is issued at dispatch.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub invitation: Option<String>,
+    /// The session digest for a pending identity confirmation; no link exists until dispatch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deletion_session: Option<String>,
 }
 #[derive(Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -66,6 +69,7 @@ pub enum ManualKind {
     AlreadyRegistered,
     /// An invitation to an organization or to one shared report.
     Invite,
+    VerifyDeletion,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -146,6 +150,14 @@ pub trait Transport: Send + Sync {
 pub struct Outbox {
     dir: PathBuf,
     manual_lock: Arc<Mutex<()>>,
+}
+
+fn sync_outbox_directory(dir: &Path) -> Result<(), String> {
+    #[cfg(test)]
+    if crate::test_points::take_failure("outbox.purge-sync", &dir.to_string_lossy()) {
+        return Err("Injected outbox directory sync failure".into());
+    }
+    crate::access::sync_directory(dir)
 }
 impl Outbox {
     pub fn open(dir: &Path) -> Result<Self, String> {
@@ -324,7 +336,9 @@ impl Transport for Outbox {
                 fs::remove_file(path).map_err(|e| e.to_string())?;
             }
         }
-        Ok(())
+        // Sync even on a retry that finds no files: the previous unlink may have succeeded
+        // before its directory sync failed.
+        sync_outbox_directory(&self.dir)
     }
     fn purge_invitations(&self, email: &str, invitations: &[String]) -> Result<(), String> {
         let _guard = self
@@ -1154,7 +1168,7 @@ impl MailQueue {
         kind: ManualKind,
         deliver: bool,
     ) -> Result<(), String> {
-        self.enqueue_manual_for(to, kind, deliver, None).await
+        self.enqueue_manual_for(to, kind, deliver, None, None).await
     }
 
     /// Queue an invitation for delivery by hand; the request names it and holds no link.
@@ -1163,7 +1177,16 @@ impl MailQueue {
         to: String,
         invitation: String,
     ) -> Result<(), String> {
-        self.enqueue_manual_for(to, ManualKind::Invite, true, Some(invitation))
+        self.enqueue_manual_for(to, ManualKind::Invite, true, Some(invitation), None)
+            .await
+    }
+
+    pub(crate) async fn enqueue_manual_deletion_verification(
+        &self,
+        to: String,
+        session: String,
+    ) -> Result<(), String> {
+        self.enqueue_manual_for(to, ManualKind::VerifyDeletion, true, None, Some(session))
             .await
     }
 
@@ -1173,6 +1196,7 @@ impl MailQueue {
         kind: ManualKind,
         deliver: bool,
         invitation: Option<String>,
+        deletion_session: Option<String>,
     ) -> Result<(), String> {
         let mut random = [0u8; 16];
         getrandom::fill(&mut random).map_err(|e| e.to_string())?;
@@ -1190,6 +1214,7 @@ impl MailQueue {
                 ManualStatus::Decoy
             },
             invitation,
+            deletion_session,
         };
         let signup = matches!(kind, ManualKind::Signup | ManualKind::AlreadyRegistered);
         self.enqueue_inner(
@@ -1231,6 +1256,12 @@ impl MailQueue {
         invitations: &[String],
     ) -> Result<(), String> {
         self.transport.purge_invitations(email, invitations)
+    }
+    pub(crate) fn purge_stale_links(&self) -> Result<(), String> {
+        if let Some(journal) = &self.journal {
+            journal.expire_entries(self.link_check.as_ref())?;
+        }
+        Ok(())
     }
     pub fn dispatch_manual(
         &self,
@@ -1374,6 +1405,7 @@ impl MailQueue {
                         ManualStatus::Decoy
                     },
                     invitation: None,
+                    deletion_session: None,
                 },
                 subject: mail.mail.subject.clone(),
                 body: mail.mail.body.clone(),
@@ -2072,6 +2104,7 @@ mod durable_tests {
                         expires: seconds() + 3600,
                         status: ManualStatus::Pending,
                         invitation: None,
+                        deletion_session: None,
                     },
                     subject: "Invitation".into(),
                     body,
@@ -2196,6 +2229,7 @@ mod durable_tests {
                     expires: at + 3600,
                     status: ManualStatus::Pending,
                     invitation: None,
+                    deletion_session: None,
                 },
                 subject: "Test".into(),
                 body: "link".into(),
@@ -2303,6 +2337,7 @@ mod durable_tests {
                     expires: at - 1,
                     status: ManualStatus::Pending,
                     invitation: None,
+                    deletion_session: None,
                 },
                 subject: "Test".into(),
                 body: "expired".into(),
@@ -2335,6 +2370,7 @@ mod durable_tests {
                 expires: at - 6 * 86400,
                 status: ManualStatus::Dispatched,
                 invitation: None,
+                deletion_session: None,
             })
             .unwrap();
         start_transport_cleanup(&transport, Duration::from_millis(10), None);
@@ -2375,6 +2411,7 @@ mod durable_tests {
                     expires,
                     status,
                     invitation: None,
+                    deletion_session: None,
                 })
                 .unwrap();
         }
@@ -2408,6 +2445,7 @@ mod durable_tests {
                         expires,
                         status: ManualStatus::Pending,
                         invitation: None,
+                        deletion_session: None,
                     },
                     subject: "Test".into(),
                     body: "link".into(),

@@ -2,11 +2,6 @@
    (STY-17), whose builtin sets each token. */
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; background: var(--rv-bg); color: var(--rv-ink); }
-body {
-  font: 400 var(--rv-size-base)/var(--rv-line-base) var(--rv-font-text);
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-}
 /* Vertical rhythm counts in body lines. */
 /* (The syntax string is written with a CSS escape so the stylesheet holds no angle bracket.)
    The measure as one length, resolved at the report so a measure in `ch` is the page's and not the
@@ -14,7 +9,6 @@ body {
 @property --rv-measure-w { syntax: "\3c length>"; inherits: true; initial-value: 576px; }
 .rv-report {
   --rv-measure-w: var(--rv-measure);
-  --rv-line: calc(var(--rv-size-base) * var(--rv-line-base));
   max-width: var(--rv-report-max-width, 980px);
   margin: 4rem auto;
   padding: 0 1.5rem 4rem;
@@ -185,53 +179,6 @@ body {
 /* A block the runtime found overflowing (it is then focusable) shows a solid rule on the side
    where more code is hidden: no gradient, no shadow (STY-50). */
 .rv-report__body pre[tabindex] { border-inline-end: 3px solid var(--rv-rule); }
-/* Tables. A chart's expanded view is a dialog outside the body, and its Table follows the same
-   rules, each style's included (FEA-CH-45). */
-.rv-report__body table, .rv-chart-dialog table {
-  border-collapse: collapse; width: 100%; margin: calc(var(--rv-block-gap) * .5) 0;
-  font-size: var(--rv-size-small); line-height: 1.45;
-}
-/* In the expanded view a table is as wide as its columns need and at least a measure wide: spread
-   across the whole dialog, a few columns would sit too far apart to read across. */
-.rv-chart-dialog table { width: auto; min-width: min(100%, var(--rv-measure, 35rem)); }
-/* A Markdown table scrolls inside its wrapper at narrow widths; wide content keeps its size. */
-.rv-table-scroll { max-width: 100%; overflow-x: auto; margin: calc(var(--rv-block-gap) * .5) 0; }
-.rv-table-scroll > table { margin: 0; min-width: 100%; width: max-content; max-width: none; }
-.rv-table-scroll:focus-visible { outline: 2px solid var(--rv-link); outline-offset: 2px; }
-/* A table box that scrolls sideways shows it. While its content is wider, the runtime
-   marks the box (data-rv-cues) and the sides that have more (data-rv-more): on each, an edge cue
-   fades the content into the surface the box sits on, and it leaves when the reader reaches that
-   end, so a value the box cuts is never read as whole. The box is then a grid: its rows in the
-   middle column, as wide as the table or the box, its cues stuck to its sides over them. What
-   stands with the table stays in place over the cues while only the columns scroll: a chart
-   Table's status line and Show all, a long table's "Showing 10 of 64 rows". As wide as the box at
-   most (--rv-box-w, set by the runtime), they leave the table alone to set how far the box
-   scrolls; a long table's folded rows scroll with its columns. */
-[data-rv-cues] { display: grid; grid-template-columns: 0 minmax(100%, max-content) 0; }
-[data-rv-cues] > * { grid-column: 2; }
-[data-rv-cues] > :not(table, p, button) { contain: inline-size; }
-[data-rv-cues] > :is(p, button), [data-rv-cues] > details > summary {
-  position: sticky; inset-inline-start: 0; z-index: 2; justify-self: start; width: fit-content; max-width: var(--rv-box-w, 100%);
-}
-[data-rv-cues]::before, [data-rv-cues]::after {
-  content: ""; position: sticky; z-index: 1; grid-row: 1 / span 4; width: 2rem; pointer-events: none; opacity: 0;
-}
-[data-rv-cues]::before { grid-column: 1; left: 0; background: linear-gradient(to right, var(--rv-cue-surface, var(--rv-bg)), transparent); }
-[data-rv-cues]::after { grid-column: 3; justify-self: end; right: 0; background: linear-gradient(to left, var(--rv-cue-surface, var(--rv-bg)), transparent); }
-[data-rv-more~="left"]::before, [data-rv-more~="right"]::after { opacity: 1; }
-@media (prefers-reduced-motion: no-preference) { [data-rv-cues]::before, [data-rv-cues]::after { transition: opacity .15s ease-out; } }
-@media print { [data-rv-cues]::before, [data-rv-cues]::after { display: none; } }
-:is(div.rv-table, .rv-chart__table)[tabindex]:focus-visible { outline: 2px solid var(--rv-link); outline-offset: 2px; }
-.rv-report__body th, .rv-report__body td, .rv-chart-dialog th, .rv-chart-dialog td {
-  padding: calc(.5em * var(--rv-density)) .75em; border-bottom: 1px solid var(--rv-rule); text-align: left;
-}
-.rv-report__body th, .rv-chart-dialog th { font-family: var(--rv-font-ui, var(--rv-font-text)); font-weight: 600; color: var(--rv-ink-soft); }
-/* A total row is set heavier under a firmer rule (STY-61). */
-.rv-report__body tr.total td, .rv-report__body tr.total th, .rv-report__body tfoot td, .rv-report__body tfoot th { font-weight: 600; border-top: 2px solid var(--rv-rule); }
-/* Sortable headers are buttons; they keep the header's case and tracking. */
-.rv-report__body th button { text-transform: inherit; letter-spacing: inherit; }
-.rv-report__body td.num, .rv-report__body th.num, .rv-chart-dialog td.num, .rv-chart-dialog th.num { text-align: right; font-variant-numeric: lining-nums tabular-nums; }
-.rv-report__body td.center, .rv-report__body th.center { text-align: center; }
 /* A heading belongs to what follows it: the next block adds no space of its own. */
 .rv-report__body :is(h1, h2, h3) + *, .rv-report__body :is(h1, h2, h3) + .rv-keep > :first-child { margin-top: 0; }
 .rv-report__footer {
@@ -244,9 +191,6 @@ body {
 /* A task list is its checkboxes: no bullet beside them, and a ticked box reads as ticked. */
 .rv-report__body ul:has(> li > input[type="checkbox"]) { list-style: none; padding-inline-start: 0; }
 .rv-report__body li > input[type="checkbox"] { margin-inline: 0 .5em; opacity: 1; accent-color: var(--rv-accent); }
-.rv-chart__canvas { width: 100%; min-height: 240px; }
-.rv-table { overflow-x: auto; }
-.rv-table table { width: 100%; margin: 0; }
 /* A source note belongs to the block above it: snug underneath, smaller than
    body text, and only as wide as its parent block so it wraps with the chart. */
 .rv-report__body > :has(+ .rv-source), .rv-keep > :has(+ .rv-source) { margin-bottom: 0; }

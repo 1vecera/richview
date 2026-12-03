@@ -8,21 +8,18 @@ Use a funnel chart for stages that lose part of the quantity at each step, such 
 
 ```chart
 type: funnel
-title: Four in ten visitors sign up and one in twenty subscribes
-subtitle: Users at each stage, from the first visit to a paid subscription
+title: One in five seedlings became an established tree
+subtitle: Seedlings alive at each stage of the 2019 hillside planting
 data:
   inline:
-    - stage: Visited
-      users: 12000
-    - stage: Signed up
-      users: 4800
-    - stage: Activated
-      users: 2900
-    - stage: Subscribed
-      users: 640
-encoding: {x: stage, y: users}
+    - { stage: Planted, trees: 9600 }
+    - { stage: First summer, trees: 6900 }
+    - { stage: First winter, trees: 4700 }
+    - { stage: Third year, trees: 3300 }
+    - { stage: Established, trees: 2000 }
+encoding: { x: stage, y: trees }
 axes:
-  y: {label: Users}
+  y: { label: Trees }
 ```
 
 ## Source
@@ -30,21 +27,18 @@ axes:
 ````rmd
 ```chart
 type: funnel
-title: Four in ten visitors sign up and one in twenty subscribes
-subtitle: Users at each stage, from the first visit to a paid subscription
+title: One in five seedlings became an established tree
+subtitle: Seedlings alive at each stage of the 2019 hillside planting
 data:
   inline:
-    - stage: Visited
-      users: 12000
-    - stage: Signed up
-      users: 4800
-    - stage: Activated
-      users: 2900
-    - stage: Subscribed
-      users: 640
-encoding: {x: stage, y: users}
+    - { stage: Planted, trees: 9600 }
+    - { stage: First summer, trees: 6900 }
+    - { stage: First winter, trees: 4700 }
+    - { stage: Third year, trees: 3300 }
+    - { stage: Established, trees: 2000 }
+encoding: { x: stage, y: trees }
 axes:
-  y: {label: Users}
+  y: { label: Trees }
 ```
 ````
 

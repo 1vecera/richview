@@ -8,21 +8,23 @@ Use a gauge to show where a single value stands against a scale the reader alrea
 
 ```chart
 type: gauge
-title: Customer satisfaction is fair, short of good
-subtitle: Survey score out of 100
+title: Tuesday's air was unhealthy for sensitive groups
+subtitle: Air quality index at the city-centre station
 data:
   inline:
-    - {measure: Satisfaction, score: 72}
-encoding: {x: measure, y: score}
+    - { station: City centre, aqi: 132 }
+encoding: { x: station, y: aqi }
 axes:
-  y: {label: Score}
+  y: { label: Air quality index }
 style:
   min: 0
-  max: 100
+  max: 300
   bands:
-    - {to: 50, label: Poor}
-    - {to: 75, label: Fair}
-    - {to: 100, label: Good}
+    - { to: 50, label: Good }
+    - { to: 100, label: Moderate }
+    - { to: 150, label: Sensitive groups }
+    - { to: 200, label: Unhealthy }
+    - { to: 300, label: Very unhealthy }
 ```
 
 ## Source
@@ -30,21 +32,23 @@ style:
 ````rmd
 ```chart
 type: gauge
-title: Customer satisfaction is fair, short of good
-subtitle: Survey score out of 100
+title: Tuesday's air was unhealthy for sensitive groups
+subtitle: Air quality index at the city-centre station
 data:
   inline:
-    - {measure: Satisfaction, score: 72}
-encoding: {x: measure, y: score}
+    - { station: City centre, aqi: 132 }
+encoding: { x: station, y: aqi }
 axes:
-  y: {label: Score}
+  y: { label: Air quality index }
 style:
   min: 0
-  max: 100
+  max: 300
   bands:
-    - {to: 50, label: Poor}
-    - {to: 75, label: Fair}
-    - {to: 100, label: Good}
+    - { to: 50, label: Good }
+    - { to: 100, label: Moderate }
+    - { to: 150, label: Sensitive groups }
+    - { to: 200, label: Unhealthy }
+    - { to: 300, label: Very unhealthy }
 ```
 ````
 
@@ -61,3 +65,29 @@ style:
 
 - Hover or focus the chart to read the value, its band and the scale; a dark outline traces the band the needle is in.
 - Open the Table view, Download PNG or CSV, or Expand the chart.
+
+## Compare gauges side by side
+
+`encoding.facet` draws one gauge for each row on the same scale and bands, so two reservoirs can be read against each other.
+
+```chart
+type: gauge
+title: The upper reservoir is at drought level while the lower one is still comfortable
+subtitle: Water stored on 1 June as a share of capacity
+data:
+  inline:
+    - { reservoir: Upper, full: 24 }
+    - { reservoir: Lower, full: 71 }
+encoding: { y: full, facet: reservoir }
+axes:
+  y: { label: Full, unit: "%" }
+style:
+  min: 0
+  max: 100
+  bands:
+    - { to: 30, label: Drought }
+    - { to: 60, label: Low }
+    - { to: 100, label: Comfortable }
+```
+
+*Source: illustrative reservoir levels.*

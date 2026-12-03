@@ -77,6 +77,49 @@ test("a merged integration binary runs only the modules that read an untraced ch
 	assert.ok(!crate.includes(" -- alpha::"), crate);
 });
 
+test("a file one crate compiles in and another crate's test reads at run time selects both", async t => {
+	mkdirSync("tmp", { recursive: true });
+	const cwd = mkdtempSync(join(process.cwd(), "tmp/fast-traced-reader-"));
+	t.after(() => rmSync(cwd, { recursive: true, force: true }));
+	const put = (file: string, source: string | Uint8Array) => {
+		mkdirSync(dirname(join(cwd, file)), { recursive: true });
+		writeFileSync(join(cwd, file), source);
+	};
+	put("Cargo.toml", '[workspace]\nresolver = "3"\nmembers = ["crates/richview-core", "crates/richview-app"]\n');
+	put("crates/richview-core/Cargo.toml", '[package]\nname = "richview-core"\nversion = "0.0.0"\nedition = "2024"\nautotests = false\n\n[[test]]\nname = "integration"\npath = "tests/integration.rs"\n');
+	put("crates/richview-core/src/lib.rs", "pub fn value() -> u8 { 1 }\n");
+	put("crates/richview-core/tests/integration.rs", '#[path = "palettes.rs"]\nmod palettes;\n#[path = "showcase.rs"]\nmod showcase;\n#[path = "other.rs"]\nmod other;\n');
+	// The palettes check walks whole folders, as crates/richview-core/tests/palettes.rs does.
+	put("crates/richview-core/tests/palettes.rs", '#[test]\nfn product_colours_are_authored_in_oklch() { for _ in ["assets/docs", "assets/showcase"] {} }\n');
+	put("crates/richview-core/tests/showcase.rs", '#[test]\nfn reads_one_file() { let _ = "assets/showcase/showcase.css"; }\n');
+	put("crates/richview-core/tests/other.rs", "#[test]\nfn unrelated() {}\n");
+	put("crates/richview-app/Cargo.toml", '[package]\nname = "richview-app"\nversion = "0.0.0"\nedition = "2024"\n');
+	put("crates/richview-app/src/lib.rs", 'pub const DOCS_CSS: &str = include_str!("../../../assets/docs/docs.css");\n#[test]\nfn serves_docs_css() {}\n');
+	put("assets/docs/docs.css", "a { color: oklch(0.2 0 0); }\n");
+	put("assets/showcase/showcase.css", "a { color: oklch(0.2 0 0); }\n");
+	put("assets/showcase/themes/v05.rstyle.yaml", "name: v05\n");
+	const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "-c", "commit.gpgsign=false", ...args], { cwd, encoding: "utf8", stdio: "pipe" }).trim();
+	git("init", "-q"); git("add", "."); git("commit", "-qm", "Base");
+	const base = git("rev-parse", "HEAD");
+	const planFor = async (file: string, source: string) => {
+		put(file, source);
+		const lines: string[] = [];
+		const log = t.mock.method(console, "log", (...args: unknown[]) => lines.push(args.join(" ")));
+		try { assert.equal(await fastGate({ cwd, target: join(cwd, "protocol-cache"), base, plan: true }), 0); } finally { log.mock.restore(); git("checkout", "-q", "--", file); }
+		return lines.join("\n");
+	};
+	// fdb2865d7 wrote #000 into docs.css: fast ran the app that compiles it in, and the full failed in palettes.
+	const docs = await planFor("assets/docs/docs.css", "a { color: #000; }\n");
+	assert.ok(docs.includes("crates changed: richview-app"), docs);
+	assert.ok(docs.includes("richview-app (lib)"), `the crate that compiles the file in still runs: ${docs}`);
+	assert.ok(docs.includes("richview-core --test integration -- palettes:: (integration)"), `the test that reads it at run time runs too: ${docs}`);
+	assert.ok(!docs.includes("other::") && !docs.includes("showcase::"), docs);
+	// A file deeper than the folder a test walks is read too; a test naming a sibling path is not selected.
+	const theme = await planFor("assets/showcase/themes/v05.rstyle.yaml", "name: v05\nbackground: \"#000\"\n");
+	assert.ok(theme.includes("richview-core --test integration -- palettes:: (integration)"), theme);
+	assert.ok(!theme.includes("showcase::") && !theme.includes("other::"), theme);
+});
+
 test("a change to any chart page selects the editor's snippets test, even when its example is unchanged", async t => {
 	mkdirSync("tmp", { recursive: true });
 	const cwd = mkdtempSync(join(process.cwd(), "tmp/fast-snippets-"));

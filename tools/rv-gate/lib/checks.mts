@@ -132,6 +132,7 @@ export function entrypoints({ cwd, steps = STEPS }: Checkout & { steps?: readonl
 
 /** Handwritten JavaScript in product paths and its host reason (ARC-03). */
 export const JS_ALLOWLIST: Record<string, { reason: string; transitional?: boolean }> = {
+	"assets/docs/charts-demo.js": { reason: "One-page docs host: lazily mounts the public chart package and reports WebGL availability" },
 	"assets/browser/landing.ts": { reason: "Landing bootstrap: starts the Wasm module on reader intent" },
 	"assets/browser/bootstrap.ts": { reason: "Site bootstrap: starts the docs or site Wasm module" },
 	"assets/browser/report-runtime.ts": { reason: "Report bootstrap: starts the externally loaded Wasm runtime" },
@@ -146,9 +147,20 @@ export const JS_ALLOWLIST: Record<string, { reason: string; transitional?: boole
 	"cloudflare/publish/desk-client.ts": { reason: "Browser host for the signed-in desk editor" },
 	"cloudflare/publish/worker-modules.d.ts": { reason: "Type declarations for generated Worker Wasm, font and static modules" },
 	"cloudflare/publish/pkg/*.js": { reason: "Generated wasm-bindgen glue" },
+	// The chart package's binding layer (D-JS-BOUNDARY-PACKAGES, a draft): it assembles the spec and
+	// calls the Wasm exports. Validation, layout, formatting and style rules stay in Rust.
+	"packages/charts-js/src/charts.ts": { reason: "Generated from the chart JSON Schema: chart functions and spec types" },
+	"packages/charts-js/src/builder.ts": { reason: "TypeScript binding: assembles the chart spec a caller chains" },
+	"packages/charts-js/src/index.ts": { reason: "TypeScript binding: the package's exports" },
+	"packages/charts-js/src/runtime.ts": { reason: "Wasm loader: starts one shared chart runtime on first mount" },
+	"packages/charts-js/src/svg.ts": { reason: "Wasm loader: starts the DOM-free SVG renderer" },
+	"packages/charts-js/src/react.tsx": { reason: "React adapter: mounts and disposes a chart with the component" },
+	"packages/charts-js/src/wasm/*.d.ts": { reason: "Type declarations for the generated wasm-bindgen modules" },
+	"packages/charts-js/tools/*.mts": { reason: "Development tooling: generates the binding types from the schema" },
+	"bindings/python/src/richview_charts/_widget.mjs": { reason: "Notebook widget module: hands the prepared chart to the shared chart runtime" },
 };
 
-const PRODUCT_JS = /^(?:assets|cloudflare|packages|crates|richview-chart)\/.*\.[cm]?[jt]s$/;
+const PRODUCT_JS = /^(?:assets|bindings|cloudflare|packages|crates|richview-chart)\/.*\.[cm]?[jt]sx?$/;
 const NOT_PRODUCT = /(?:^|\/)(?:test|tests|node_modules|dist)\//;
 
 /** Check tracked product scripts against ARC-03 and require each host reason. */
@@ -156,7 +168,7 @@ export function productJsProblems(cwd: string, tracked: readonly string[]) {
 	const problems = [];
 	for (const file of tracked.filter((p) => PRODUCT_JS.test(p) && !NOT_PRODUCT.test(p))) {
 		const allowed = Object.entries(JS_ALLOWLIST).find(([glob]) => matchesAny(file, [glob]));
-		if (!allowed) problems.push(`${file} is handwritten ${/\.[cm]?ts$/.test(file) ? "TypeScript" : "JavaScript"} outside ARC-03's allowlist`);
+		if (!allowed) problems.push(`${file} is handwritten ${/\.[cm]?tsx?$/.test(file) ? "TypeScript" : "JavaScript"} outside ARC-03's allowlist`);
 		else if (!allowed[1].transitional && !/^\/\/.+/.test(readFileSync(join(cwd, file), "utf8")))
 			problems.push(`${file} lacks its host-reason header`);
 	}
@@ -166,7 +178,13 @@ export function productJsProblems(cwd: string, tracked: readonly string[]) {
 export function arch({ cwd, base }: Checkout & { base?: string }) {
 	const problems = [];
 	// The editor's source operations are pure too: the site runs them in Wasm.
-	for (const crate of ["crates/richview-core/src", "richview-chart/src", "crates/richview-authoring/src"]) {
+	for (const crate of [
+		"crates/richview-core/src",
+		"richview-chart/src",
+		"crates/richview-authoring/src",
+		"crates/richview-chart-spec/src",
+		"crates/richview-charts/src",
+	]) {
 		for (const file of listFiles(join(cwd, crate))) {
 			if (!file.endsWith(".rs") || file.startsWith("bin/")) continue;
 			const text = readFileSync(join(cwd, crate, file), "utf8");

@@ -295,9 +295,6 @@ impl Access {
         request: &CliAuthRequest,
         at: u64,
     ) -> Result<String, AccessError> {
-        if !self.is_hosted() {
-            return Err(AccessError::NotFound);
-        }
         // Read before the session is checked: a reset that ends the session after this read also
         // changes the number, so the code made under the old one is refused when it is traded.
         let approved_under = self.read(|state| state.credential_epoch(person));
@@ -423,7 +420,7 @@ impl Access {
                 return Err(AccessError::Throttled);
             }
         }
-        if !self.is_hosted() || token.is_empty() || token.len() > MAX_TOKEN_BYTES {
+        if token.is_empty() || token.len() > MAX_TOKEN_BYTES {
             return Ok(None);
         }
         match self.revoke_presented_token(token) {
@@ -462,7 +459,7 @@ impl Access {
                 return Err(AccessError::Throttled);
             }
         }
-        if !self.is_hosted() || refresh.is_empty() || refresh.len() > MAX_TOKEN_BYTES {
+        if refresh.is_empty() || refresh.len() > MAX_TOKEN_BYTES {
             return Err(AccessError::NotFound);
         }
         let ask = RefreshAsk::new(refresh);
@@ -1504,6 +1501,7 @@ mod tests {
             csrf: "csrf-after".into(),
             user: "ada".into(),
             expires: 4102444800,
+            verified_at: 0,
             scope: String::new(),
             org: None,
         });

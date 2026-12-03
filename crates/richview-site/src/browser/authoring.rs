@@ -329,6 +329,44 @@ struct Editor {
 }
 thread_local! {static EDITOR:RefCell<Option<Rc<RefCell<Editor>>>>=const{RefCell::new(None)};}
 
+/// Size the playground's frame to the report in it. The report's origin is opaque, so it says how tall
+/// it stands (the runtime's `preview_fit`), and only the report in this frame is heard. The frame then
+/// shows the whole report, and a chart is never cut under its plot.
+fn bind_preview_height(editor: &Rc<RefCell<Editor>>) {
+    let weak = Rc::downgrade(editor);
+    let target: web_sys::EventTarget = window().into();
+    on(&target, "message", move |event| {
+        let Some(editor) = weak.upgrade() else { return };
+        let Ok(message) = event.dyn_into::<web_sys::MessageEvent>() else {
+            return;
+        };
+        if message.origin() != "null" {
+            return;
+        }
+        let Some(source) = message.source() else {
+            return;
+        };
+        let Ok(e) = editor.try_borrow() else { return };
+        let Some(frame) = e.preview.content_window() else {
+            return;
+        };
+        if !js_sys::Object::is(source.as_ref(), frame.as_ref()) {
+            return;
+        }
+        let Some(height) = js_sys::Reflect::get(&message.data(), &crate::frame_height::KEY.into())
+            .ok()
+            .and_then(|value| value.as_f64())
+            .and_then(crate::frame_height::taken)
+        else {
+            return;
+        };
+        let _ = e
+            .preview
+            .style()
+            .set_property("height", &format!("{height}px"));
+    });
+}
+
 pub(crate) fn start() -> Result<(), JsValue> {
     if document()
         .get_element_by_id("richview-source-window-css")
@@ -461,6 +499,9 @@ pub(crate) fn start() -> Result<(), JsValue> {
                     super::complete::key(event);
                 }
             });
+        }
+        if playground {
+            bind_preview_height(&editor);
         }
         let ed = editor.clone();
         on(&src.into(), "input", move |event| {
@@ -1144,7 +1185,26 @@ fn set_report(
         hosted::found(e, found, None);
         return;
     }
-    e.preview.set_srcdoc(&report.html);
+    let preview = if let Some(session) = e.hosted.as_mut() {
+        match hosted::preview_links(session, &report.html) {
+            Ok(html) => html,
+            Err(_) => {
+                show_failure(
+                    e,
+                    "The preview's links could not be prepared. Reload the editor to try again.",
+                );
+                return;
+            }
+        }
+    } else if e.preview.id() == "preview" {
+        // The playground's frame is sized to its report, which says how tall it is.
+        report
+            .html
+            .replacen("<head>", "<head><meta name=\"richview-fit-preview\">", 1)
+    } else {
+        report.html.clone()
+    };
+    e.preview.set_srcdoc(&preview);
     e.html = report.html;
     if e.hosted.is_some() {
         hosted::found(e, found, Some(elapsed));

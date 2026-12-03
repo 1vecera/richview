@@ -1,13 +1,18 @@
-// Host reason (ARC-03): sample settled Wasm chart pixels after real pointer and keyboard input.
+// Host reason (ARC-03): sample settled Wasm chart pixels after real pointer and keyboard input. The outline every highlight takes
+// (FEA-CH-53 as DRAFT-37 amends it) is one ink line at 85% over one paper line, with nothing in the mark's own colour.
 import assert from 'node:assert/strict';
 import palettes from './fixtures/selection-ring-colours.json' with { type: 'json' };
 import type { Locator, Page } from 'playwright';
 import type { Item } from './report-model.ts';
 
 type RingStyle = keyof typeof palettes;
+/** The share of the ink the outline's ink line keeps (`interaction::outline::INK_ALPHA`). */
+const INK_ALPHA = 0.85;
+/** How far past a dot's edge the middle of the outline's ink ring lies: its gap of 2.5 px and half its 1.5 px width. */
+const INK_REACH = 3.25;
 type RingCapture = { canvas: Locator; width: number; bar: Extract<Item, { kind: 'rect' }>; slot: number; input: 'pointer' | 'keyboard' };
 
-const report = (style: string, chart: object) => `---\ntitle: Selection rings\nstyles: [${style}]\n---\n\n\`\`\`chart\n${JSON.stringify(chart)}\n\`\`\`\n`;
+const report = (style: string, chart: object) => `---\ntitle: Highlight outlines\nstyles: [${style}]\n---\n\n\`\`\`chart\n${JSON.stringify(chart)}\n\`\`\`\n`;
 export const paletteReports = Object.fromEntries(Object.entries(palettes).map(([style, { marks }]) => [
   'rings-' + style, report(style, {
     type: 'bar', title: 'Series colours', axes: { y: { min: 0, max: 20 } },
@@ -72,11 +77,35 @@ const alphaAt = (canvas: Locator, width: number, [x, y]: number[]) => canvas.eva
 }, { width, x, y });
 const distance = (a: number[], b: number[]) => Math.max(...a.map((v: number, i: number) => Math.abs(v - b[i])));
 
-/** Measure the middle of the sharp horizontal band, clear paper, and the original bar fill.
- * At 2× the band is 2.5 device pixels wide. The pixel containing its centre is fully covered.
- * Native sRGB and WebGL blending can differ by up to two 8-bit channel levels. */
+/** The chart's style ink as the outline's ink line shows it over the paper line (`INK_ALPHA` of the ink, the rest paper), and the surface it lies on. */
+export async function outlineColours(page: Page, paper?: number[]) {
+  const [ink, surface] = await page.evaluate(() => {
+    const payload = JSON.parse(document.querySelector('script[data-rv-payload]')!.textContent!);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const ctx = canvas.getContext('2d')!;
+    const rgb = (css: string) => {
+      ctx.fillStyle = css;
+      ctx.fillRect(0, 0, 1, 1);
+      return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3);
+    };
+    return [rgb(payload.theme.ink), rgb(payload.theme.surface)];
+  });
+  const under = paper ?? surface;
+  return { line: ink.map((v: number, i: number) => Math.round(INK_ALPHA * v + (1 - INK_ALPHA) * under[i])), surface: under, solid: ink };
+}
+export const outlineInk = async (page: Page, paper?: number[]) => (await outlineColours(page, paper)).line;
+const contrastOf = (a: number[], b: number[]) => {
+  const x = luminance(a), y = luminance(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+};
+
+/** Measure the middle of the outline's ink line on the bar's top edge, clear paper above it, and the original bar fill below.
+ * At 2× the ink line is 3 device pixels wide. The pixel containing the edge is fully covered by it.
+ * Native sRGB and WebGL blending can differ by up to two 8-bit channel levels.
+ * The line is the same on every palette slot: the outline has no colour of the mark's own. */
 export async function verifyPalette(page: Page, base: string, style: RingStyle, capture?: (entry: RingCapture) => unknown) {
-  const { marks, rings, paper } = palettes[style];
+  const { marks, paper } = palettes[style];
   const { frame, canvas, geometry, panel } = await openChart(page, base + '/rings-' + style + '/report.html');
   assert.ok(await canvas.evaluate((c, width: number) => (c as HTMLCanvasElement).width / width >= 1.99, geometry.width));
   const bars = panel.items.filter((m): m is Extract<typeof m, { kind: 'rect' }> => m.kind === 'rect' && m.role === 'mark');
@@ -85,31 +114,30 @@ export async function verifyPalette(page: Page, base: string, style: RingStyle, 
     const bar = bars.find(m => hex(m.fill.color) === colour);
     assert.ok(bar, style + ' ' + colour);
     const { x, y, w, h } = bar.rect, cx = x + w / 2;
-    const top = y - (bar.stroke?.width ?? 0) / 2;
-    const probes = [[cx, top - 2.125], [cx, top - 16], [cx, y + h / 3]];
-    assert.ok(top - 16 > panel.plot.y, 'the sample has clear paper inside the plot');
+    const probes = [[cx, y], [cx, y - 16], [cx, y + h / 3]];
+    assert.ok(y - 16 > panel.plot.y, 'the sample has clear paper inside the plot');
     await page.mouse.move(1, 1);
     await frame.press('Escape');
     await settled(page);
     const idle = await pixels(canvas, geometry.width, probes, rgb(paper));
     // DRAFT-34: Hand-drawn leaves the page's grain showing through its plot, so the canvas there is clear; every other preset paints its surface.
     assert.equal(await alphaAt(canvas, geometry.width, probes[1]), style === 'hand-drawn' ? 0 : 255, `${style} slot ${i + 1}: the plot is ${style === 'hand-drawn' ? 'clear over the page' : 'painted with the chart surface'}`);
+    const expected = await outlineInk(page, rgb(paper));
     let pointer;
     for (const input of ['pointer', 'keyboard'] as const) {
       if (input === 'pointer') await pointAt(page, canvas, geometry.width, [cx, y + h / 2]);
       else await selectKey(page, frame, bar.obs!, bars.length);
       assert.equal(await target(page), bar.obs);
-      const [ring, background, fill] = await pixels(canvas, geometry.width, probes, rgb(paper));
+      const [line, background, fill] = await pixels(canvas, geometry.width, probes, rgb(paper));
       const label = `${style} slot ${i + 1} ${input}`;
       assert.ok(distance(background, rgb(paper)) <= 2, label + ' clear paper ' + background);
       assert.deepEqual(fill, idle[2], label + ' bar fill');
-      assert.ok(distance(ring, rgb(rings[i])) <= 2, label + ' ring ' + ring + ' expected ' + rings[i]);
-      const a = luminance(ring), b = luminance(background);
-      const contrast = (Math.max(a,b) + 0.05) / (Math.min(a,b) + 0.05);
-      assert.ok(contrast >= 3, label + ' measured ' + contrast);
-      if (pointer) assert.deepEqual(ring, pointer, label + ' matches pointer pixels');
-      else pointer = ring;
-      results.push({ slot: i + 1, input, ring, paper: background, contrast });
+      assert.ok(distance(line, expected) <= 3, label + ' outline ' + line + ' expected the style ink ' + expected + ', not the mark colour ' + colour);
+      const contrast = contrastOf(line, background);
+      assert.ok(contrast >= 4.5, label + ' measured ' + contrast);
+      if (pointer) assert.deepEqual(line, pointer, label + ' matches pointer pixels');
+      else pointer = line;
+      results.push({ slot: i + 1, input, ring: line, paper: background, contrast });
       if (capture) await capture({ canvas, width: geometry.width, bar, slot: i + 1, input });
     }
   }
@@ -123,7 +151,8 @@ export async function verifyOmitted(page: Page, base: string, kind: string) {
   const index = panel.observations.findIndex((o, j) => !owns.has(j) && (!scatter || Math.abs(o.at[0] - panel.plot.x) < 1));
   assert.ok(index >= 0, kind + ' has an omitted observation');
   const o = panel.observations[index], [x, y] = o.at;
-  const r = Math.max(o.radius, 4) + 2.125;
+  // The middle of the outline's ink ring round the disc that stands in for the omitted mark.
+  const r = Math.max(o.radius, 4) + INK_REACH;
   if (!scatter) {
     const parent = panel.items.find((m): m is Extract<typeof m, { kind: 'point' }> => m.kind === 'point' && m.role === 'mark');
     assert.ok(parent);
@@ -147,9 +176,12 @@ export async function verifyOmitted(page: Page, base: string, kind: string) {
   await selectKey(page, frame, index, 3);
   const keyed = await pixels(canvas, geometry.width, probes);
   // The parent's own fill can match part of the ring. The four quadrants must each show
-  // a changed pixel in the sharp band, including both quadrants outside the scatter axis.
+  // a changed pixel in the ink ring, including both quadrants outside the scatter axis.
+  // The arc is the outline's ink, not a ring in a colour of the mark's own.
+  const expected = await outlineInk(page);
   for (let i = 0; i < probes.length; i += 2) {
     assert.ok([i, i + 1].some(j => distance(keyed[j], before[j]) > 12), kind + ' has an arc in quadrant ' + i / 2);
+    assert.ok([i, i + 1].some(j => distance(keyed[j], expected) <= 14), kind + ' has the style ink in quadrant ' + i / 2 + ': ' + [keyed[i], keyed[i + 1]].join(' | ') + ' expected ' + expected);
   }
   if (pointer) assert.deepEqual(keyed, pointer, kind + ' uses identical pixels for both inputs');
   const readout = page.locator('.rv-chart__readout').first();
@@ -171,8 +203,8 @@ export async function verifySizedMarker(page: Page, base: string, shape: string)
   const { frame, canvas, geometry, panel } = await openChart(page, base + '/decals/report.html');
   const m = panel.items.find((m): m is Extract<typeof m, { kind: 'point' }> => m.kind === 'point' && m.role === 'mark' && m.shape === shape);
   assert.ok(m);
-  const [x,y] = m.center, radius = m.radius * 1.25, band = m.stroke!.width / 2 + 2.125;
-  // Sample inside the old circular backing, along the arm or the middle of the slanted facet.
+  const [x,y] = m.center, radius = m.radius * 1.25, band = m.stroke!.width / 2 + INK_REACH;
+  // Sample the middle of the ink ring, inside the old circular backing, along the arm or the middle of the slanted facet.
   const at = shape === 'plus' ? [x + radius * 0.48, y + band]
     : [x + radius / 2 + band / Math.SQRT2, y + radius / 2 + band / Math.SQRT2];
   assert.ok(Math.hypot(at[0]-x, at[1]-y) < radius, shape + ' probe inside the backing');
@@ -182,7 +214,8 @@ export async function verifySizedMarker(page: Page, base: string, shape: string)
   const [pointer] = await pixels(canvas, geometry.width, [at], paper);
   const i = palettes['hand-drawn'].marks.indexOf(hex(m.stroke!.color));
   assert.ok(i >= 0);
-  assert.ok(distance(pointer, rgb(palettes['hand-drawn'].rings[i])) <= 12, shape + ' sharp band ' + pointer);
+  const expected = await outlineInk(page, paper);
+  assert.ok(distance(pointer, expected) <= 12, shape + ' ink ring ' + pointer + ' expected the style ink ' + expected);
   await selectKey(page, frame, m.obs!, panel.observations.length);
   assert.deepEqual(await pixels(canvas, geometry.width, [at], paper), [pointer]);
   return { shape, pointer };

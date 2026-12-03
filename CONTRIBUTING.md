@@ -95,7 +95,7 @@ Generated `wasm-bindgen` bindings and runtime bootstraps connect Rust to JavaScr
 
 ## Packaging notes
 
-Native binary distributions must include the generated `target/release/font-licenses/` directory. The VSIX carries the same notices, and the container includes them under `/app/public/assets/showcase/fonts/licenses/`.
+Native binary distributions must include the generated `target/release/font-licenses/` directory. The VSIX carries the same notices, and the Cowork container includes them under `/usr/share/doc/richview/report-fonts/` and `/usr/share/doc/richview/showcase-fonts/`.
 
 The `richview` binary embeds the report runtime, so it works from any working directory. Keep the font notices alongside the binary; a `font-licenses` link to `<prefix>/share/richview/font-licenses/` is sufficient.
 

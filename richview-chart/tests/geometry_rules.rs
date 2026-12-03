@@ -1399,27 +1399,37 @@ fn an_authors_note_takes_its_place_before_the_point_names() {
             "{width}: the author's highlight is still named beside the notes"
         );
         // Each name the chart chose is drawn clear of the author's rings, or recorded.
-        let rings: Vec<_> = g.panels[0]
-            .items
-            .iter()
-            .filter_map(|i| match i {
-                Item::Point {
-                    center,
-                    radius,
-                    stroke,
-                    role: Role::Annotation,
-                    ..
-                } => {
-                    let r = radius + stroke.as_ref().map_or(0.0, |s| s.width / 2.0);
-                    Some(richview_chart::geometry::Rect::new(
-                        center[0] - r,
-                        center[1] - r,
-                        2.0 * r,
-                        2.0 * r,
-                    ))
-                }
-                _ => None,
-            })
+        let rings_of = |g: &Geometry| -> Vec<richview_chart::geometry::Rect> {
+            g.panels[0]
+                .items
+                .iter()
+                .filter_map(|i| match i {
+                    Item::Point {
+                        center,
+                        radius,
+                        stroke,
+                        role: Role::Annotation,
+                        ..
+                    } => {
+                        let r = radius + stroke.as_ref().map_or(0.0, |s| s.width / 2.0);
+                        Some(richview_chart::geometry::Rect::new(
+                            center[0] - r,
+                            center[1] - r,
+                            2.0 * r,
+                            2.0 * r,
+                        ))
+                    }
+                    _ => None,
+                })
+                .collect()
+        };
+        // The highlighted point takes its outline at rest, a paper ring and an ink ring, with or without the notes.
+        let outline_rings = rings_of(&control);
+        assert_eq!(outline_rings.len(), 2, "{width}: the highlight's outline");
+        // The notes draw the other two: the rings the names keep off.
+        let rings: Vec<_> = rings_of(&g)
+            .into_iter()
+            .filter(|ring| !outline_rings.contains(ring))
             .collect();
         assert_eq!(rings.len(), 2);
         for chosen in automatic_texts(&control) {

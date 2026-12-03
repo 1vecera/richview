@@ -61,7 +61,8 @@ else
   sleep 300 &
 fi
 descendant=$!
-printf '%s %s\n' "$$" "$descendant" >> ${shellQuote(join(dir, 'observed-pids'))}
+printf '%s %s\n' "$$" "$descendant" > ${shellQuote(join(dir, 'observed-pids-'))}"$attempt.tmp"
+mv ${shellQuote(join(dir, 'observed-pids-'))}"$attempt.tmp" ${shellQuote(join(dir, 'observed-pids-'))}"$attempt"
 printf '%s %s\n' "$$" "$descendant" > "$pids"
 printf '{"attempt":%s,"pid":%s,"descendant":%s,"overlap":[%s],"quiet":%s}\n' "$attempt" "$$" "$descendant" "$overlap" "$quiet" >> "$records"
 if [ ${shellQuote(mode)} = orphan ]; then exit 7; fi
@@ -115,10 +116,17 @@ ${outsider ? `const outsideReady=new Promise(resolve=>setTimeout(()=>{
   const done=new Promise(accept=>child.once('close',accept));
   child.once('spawn',()=>resolve({child,done}));
 },100));` : ''}
-${quiet ? `const occupyQuiet=()=>{
-  const owner=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'});
-  writeFileSync(${JSON.stringify(join(dir, '.rv-perf-quiet'))},String(owner.pid));
-  setTimeout(()=>{result.releasedAt=Date.now();unlinkSync(${JSON.stringify(join(dir, '.rv-perf-quiet'))});owner.kill('SIGKILL');},1400);
+${quiet ? `let quietOwner;
+const occupyQuiet=()=>{
+  quietOwner=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'});
+  writeFileSync(${JSON.stringify(join(dir, '.rv-perf-quiet'))},String(quietOwner.pid));
+};
+const originalConsoleError=console.error;
+console.error=(...args)=>{
+  originalConsoleError(...args);
+  if(String(args[0]).startsWith('waiting for performance measurement')) {
+    result.releasedAt=Date.now();unlinkSync(${JSON.stringify(join(dir, '.rv-perf-quiet'))});quietOwner.kill('SIGKILL');
+  }
 };` : ''}
 ${mode === 'orphan' ? `// Isolate the closed-root condition from Playwright's independent cleanup, which can mask it.
 const closedLeader={name:()=>chromium.name(),launch:options=>new Promise((_,reject)=>{
@@ -126,7 +134,7 @@ const closedLeader={name:()=>chromium.name(),launch:options=>new Promise((_,reje
   child.once('error',reject);
   child.once('close',code=>{
     result.leaderClosedBeforeReject=true;
-    const descendant=Number(readFileSync(${JSON.stringify(join(dir, 'observed-pids'))},'utf8').trim().split(/\\s+/)[1]);
+    const descendant=Number(readFileSync(${JSON.stringify(join(dir, 'observed-pids-1'))},'utf8').trim().split(/\\s+/)[1]);
     try{process.kill(descendant,0);result.orphanAliveBeforeReject=true;}catch(error){if(error.code!=='ESRCH')throw error;result.orphanAliveBeforeReject=false;}
     reject(Error('Fixture launcher exited '+code));
   });
@@ -151,7 +159,8 @@ const observedBrowserType={name:()=>actualBrowserType.name(),launch:async option
   trace.push({event:'launch-call',ordinal,timeout:options.timeout,liveGroups,pidFileExists:existsSync(${JSON.stringify(join(dir, 'pids'))}),quietHeld:existsSync(${JSON.stringify(join(dir, '.rv-perf-quiet'))}),at:Date.now()});
   ${mode === 'terminal' ? `const terminal=ordinal===2?new Promise((_,reject)=>{failSecondLaunch=reject;}):null;` : ''}
   try{
-    const startup=actualBrowserType.launch({...options,env:{...process.env,...options.env,RICHVIEW_TEST_LAUNCH_ORDINAL:String(ordinal)}});
+    // The controlled second failure is delivered on spawn; its SDK timer must not race that event.
+    const startup=actualBrowserType.launch({...options,${mode === 'terminal' ? "...(ordinal===2?{timeout:0}:{})," : ''}env:{...process.env,...options.env,RICHVIEW_TEST_LAUNCH_ORDINAL:String(ordinal)}});
     ${mode === 'terminal' ? `if(terminal){pendingTerminalLaunch=startup;return await Promise.race([startup,terminal]);}` : ''}
     return await startup;
   }
@@ -173,6 +182,7 @@ if(pendingTerminalLaunch){await pendingTerminalLaunch.then(browser=>browser.clos
   result.sdkSecondErrorName=error.name;trace.push({event:'sdk-second-settled',name:error.name,at:Date.now()});
 });result.sdkSecondSettled=true;}` : ''}
 process.kill=systemKill;
+${quiet ? `if(quietOwner && !result.releasedAt){unlinkSync(${JSON.stringify(join(dir, '.rv-perf-quiet'))});quietOwner.kill('SIGKILL');}` : ''}
 ${outsider ? `const outside=await outsideReady;
 try{process.kill(outside.child.pid,0);result.outsiderSurvived=true;}catch(e){if(e.code!=='ESRCH')throw e;result.outsiderSurvived=false;}
 if(result.outsiderSurvived)process.kill(-outside.child.pid,'SIGKILL');
@@ -192,8 +202,11 @@ console.log('RESULT '+JSON.stringify({result,trace}));
   const launches = trace.filter((item: { event: string; }) => item.event === 'launch-call');
   const spawns = trace.filter((item: { event: string; }) => item.event === 'spawn');
   let fixturePids: number[] = [];
-  try { fixturePids = readFileSync(join(dir, 'observed-pids'), 'utf8').trim().split(/\s+/).map(Number); }
-  catch (error) { if((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+  for (const ordinal of [1, 2]) try {
+    const recorded = readFileSync(join(dir, `observed-pids-${ordinal}`), 'utf8').trim();
+    assert.match(recorded, /^[1-9]\d* [1-9]\d*$/, 'fixture publishes two complete positive PIDs');
+    fixturePids.push(...recorded.split(/\s+/).map(Number));
+  } catch (error) { if((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
   // Failed regression controls must not leave their deliberately created orphan behind.
   t.after(() => { if (process.platform !== 'win32') for (const item of spawns) { try { process.kill(-item.pid, 'SIGKILL'); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error; } } });
   return { result, trace, launches, spawns, fixturePids, attempts, events: lines(events), stderr: child.stderr };

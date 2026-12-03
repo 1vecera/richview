@@ -91,18 +91,20 @@ export interface ChartModel {
   seenView: Point | null;
   target: Target | null;
   pinned: boolean;
-  /** What the chart emphasises now: `dim` steps the rest back, `outline` draws the series' dark outline and dims nothing (FEA-CH-52). */
-  emphasis: { how: 'dim' | 'outline'; series: number | null } | null;
+  /** What the chart emphasises now: `dim` steps the rest back (with `outlined`, the series takes the dark outline too, as a legend pick does), `outline` draws the series' dark outline and dims nothing (FEA-CH-33, FEA-CH-52). */
+  emphasis: { how: 'dim' | 'outline'; series: number | null; outlined?: true } | null;
   settled: boolean;
   state: string;
   playing: boolean;
   expanded: boolean;
   geometry: Geometry;
+  /** Present only when charts(true) explicitly requests the projected payload values. */
+  data?: { rows: unknown[][]; shown: Record<string, unknown[]> };
 }
 
 export interface ReportHook {
   output: string;
   settled(): Promise<void>;
   pending(): string[];
-  charts(): ChartModel[];
+  charts(includeData?: boolean): ChartModel[];
 }

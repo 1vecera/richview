@@ -8,18 +8,17 @@ Use a waffle chart to show shares of a whole as a count of squares.
 
 ```chart
 type: waffle
-title: Cars carry four in ten trips
-subtitle: Each square is 1% of the trips
+title: Types O and A make up 85 of every 100 blood donors
+subtitle: Each square is one donor in a hundred
 data:
   inline:
-    - { mode: Car, trips: 412 }
-    - { mode: Train, trips: 236 }
-    - { mode: Bicycle, trips: 118 }
-    - { mode: Walking, trips: 97 }
-    - { mode: Bus, trips: 61 }
-encoding: {x: mode, y: trips}
+    - { type: O, donors: 45 }
+    - { type: A, donors: 40 }
+    - { type: B, donors: 11 }
+    - { type: AB, donors: 4 }
+encoding: { x: type, y: donors }
 axes:
-  y: {label: Trips}
+  y: { label: Donors }
 ```
 
 ## Source
@@ -27,18 +26,17 @@ axes:
 ````rmd
 ```chart
 type: waffle
-title: Cars carry four in ten trips
-subtitle: Each square is 1% of the trips
+title: Types O and A make up 85 of every 100 blood donors
+subtitle: Each square is one donor in a hundred
 data:
   inline:
-    - { mode: Car, trips: 412 }
-    - { mode: Train, trips: 236 }
-    - { mode: Bicycle, trips: 118 }
-    - { mode: Walking, trips: 97 }
-    - { mode: Bus, trips: 61 }
-encoding: {x: mode, y: trips}
+    - { type: O, donors: 45 }
+    - { type: A, donors: 40 }
+    - { type: B, donors: 11 }
+    - { type: AB, donors: 4 }
+encoding: { x: type, y: donors }
 axes:
-  y: {label: Trips}
+  y: { label: Donors }
 ```
 ````
 
@@ -52,5 +50,5 @@ axes:
 
 ## Interactions
 
-- Hover or focus a square or a category to read its value, its share and its squares.
+- Hover or focus a square or a category to read its value, its share and its squares. A dark outline marks the square.
 - Open the Table view, Download PNG or CSV, or Expand the chart.

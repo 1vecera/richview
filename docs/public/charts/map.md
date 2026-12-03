@@ -8,23 +8,31 @@ Use a map when the place is the point: countries coloured by a value, or points 
 
 ```chart
 type: map
-title: Broadband reaches nine in ten households in much of Europe
-subtitle: Share of households; darker is higher
+title: Subscribers on every inhabited continent, led by the United States and India
+subtitle: Newsletter subscribers by country in thousands; the stronger the colour, the more
 data:
   inline:
-    - {country: Czechia, share: 91}
-    - {country: Germany, share: 92}
-    - {country: France, share: 86}
-    - {country: Poland, share: 88}
-    - {country: Spain, share: 96}
-    - {country: Italy, share: 85}
-    - {country: Norway, share: 98}
-    - {country: Turkey, share: 90}
-    - {country: Egypt, share: 74}
-    - {country: India, share: 52}
-encoding: {region: country, y: share}
+    - { country: United States, readers: 412 }
+    - { country: India, readers: 288 }
+    - { country: Germany, readers: 164 }
+    - { country: United Kingdom, readers: 141 }
+    - { country: Brazil, readers: 126 }
+    - { country: Canada, readers: 97 }
+    - { country: France, readers: 84 }
+    - { country: Australia, readers: 71 }
+    - { country: Japan, readers: 66 }
+    - { country: Mexico, readers: 52 }
+    - { country: Nigeria, readers: 47 }
+    - { country: Indonesia, readers: 44 }
+    - { country: Spain, readers: 39 }
+    - { country: South Africa, readers: 31 }
+    - { country: Argentina, readers: 28 }
+    - { country: Poland, readers: 26 }
+    - { country: Kenya, readers: 19 }
+    - { country: Sweden, readers: 17 }
+encoding: { region: country, y: readers }
 axes:
-  y: {label: Households with broadband, unit: "%"}
+  y: { label: Subscribers (thousands) }
 ```
 
 ## Source
@@ -32,23 +40,31 @@ axes:
 ````rmd
 ```chart
 type: map
-title: Broadband reaches nine in ten households in much of Europe
-subtitle: Share of households; darker is higher
+title: Subscribers on every inhabited continent, led by the United States and India
+subtitle: Newsletter subscribers by country in thousands; the stronger the colour, the more
 data:
   inline:
-    - {country: Czechia, share: 91}
-    - {country: Germany, share: 92}
-    - {country: France, share: 86}
-    - {country: Poland, share: 88}
-    - {country: Spain, share: 96}
-    - {country: Italy, share: 85}
-    - {country: Norway, share: 98}
-    - {country: Turkey, share: 90}
-    - {country: Egypt, share: 74}
-    - {country: India, share: 52}
-encoding: {region: country, y: share}
+    - { country: United States, readers: 412 }
+    - { country: India, readers: 288 }
+    - { country: Germany, readers: 164 }
+    - { country: United Kingdom, readers: 141 }
+    - { country: Brazil, readers: 126 }
+    - { country: Canada, readers: 97 }
+    - { country: France, readers: 84 }
+    - { country: Australia, readers: 71 }
+    - { country: Japan, readers: 66 }
+    - { country: Mexico, readers: 52 }
+    - { country: Nigeria, readers: 47 }
+    - { country: Indonesia, readers: 44 }
+    - { country: Spain, readers: 39 }
+    - { country: South Africa, readers: 31 }
+    - { country: Argentina, readers: 28 }
+    - { country: Poland, readers: 26 }
+    - { country: Kenya, readers: 19 }
+    - { country: Sweden, readers: 17 }
+encoding: { region: country, y: readers }
 axes:
-  y: {label: Households with broadband, unit: "%"}
+  y: { label: Subscribers (thousands) }
 ```
 ````
 

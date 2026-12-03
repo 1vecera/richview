@@ -255,6 +255,15 @@ body.docs-page .docs-search [data-docs-search-results] a:focus-visible {
 	margin: 0 -0.75rem;
 	padding: 0 0.75rem;
 }
+/* A menu or contents list taller than the screen scrolls, and its end is never cut through a line of
+   text: it fades out over its last 1.5rem, which tells a reader it goes on. The list keeps that much
+   room under its last entry, so at the end of the scroll the last entry stands clear of the fade. */
+.docs-sidebar,
+.docs-toc {
+	padding-bottom: 0.5rem;
+	-webkit-mask-image: linear-gradient(to bottom, oklch(0 0 0) calc(100% - 1.5rem), transparent);
+	mask-image: linear-gradient(to bottom, oklch(0 0 0) calc(100% - 1.5rem), transparent);
+}
 /* The galleries use the room the reading measure leaves: they run across the page's headings
    column too, and give up that column's list (the page has few headings). */
 .docs-layout.docs-layout--wide > .rv-report {
@@ -633,6 +642,51 @@ body.docs-page .rv-report__body > .rv-keep > .rv-chart {
 body.docs-page .rv-report__body > .rv-keep > .rv-source {
 	margin-bottom: 0;
 }
+#charts-live-demo {
+	/* Match the Air figure padding, title row and Cartesian frame inset. */
+	--demo-frame-trim: 0px;
+	--demo-title-height: 26.125px;
+	position: relative;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+}
+#charts-live-demo::before {
+	content: "";
+	grid-area: 1 / 1;
+	justify-self: start;
+	align-self: start;
+	/* Layout uses the integral clientWidth and reserves space for the narrow bars. */
+	inline-size: calc(100% - 30px - var(--demo-frame-trim));
+	inline-size: round(nearest, calc(100% - 30px - var(--demo-frame-trim)), 1px);
+	aspect-ratio: 16 / 9;
+	min-block-size: 166.8px;
+	margin-block-end: calc(30px + var(--demo-title-height) + 12px);
+}
+#charts-live-demo > [data-rv-chart-scope] {
+	grid-area: 1 / 1;
+	min-inline-size: 0;
+}
+#charts-live-demo:has(> #charts-demo-notice) > [data-rv-chart-scope] {
+	/* The unfinished figure may still have the runtime's provisional height. */
+	position: absolute;
+	inset: 0 0 auto;
+	visibility: hidden;
+}
+#charts-live-demo > #charts-demo-notice {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-content: center;
+	margin: 0;
+	padding: 1rem;
+	text-align: center;
+}
+@media screen and (max-width: 600px) {
+	#charts-live-demo { --demo-title-height: 25.5625px; }
+}
+@media screen and (max-width: 599px) {
+	#charts-live-demo { --demo-frame-trim: .5rem; }
+}
 body.docs-page .rv-report__body blockquote {
 	padding: 1.1rem 1.35rem;
 	border: 0;
@@ -681,14 +735,22 @@ body.docs-page .rv-report__body .rv-table-scroll > table {
 	line-height: 1.5;
 	background: none;
 }
+/* A column is as wide as its words need: a floor under five columns would take the room of the
+   one that holds the sentences. The first and last cells stand on the text column's edges. */
 body.docs-page .rv-report__body .rv-table-scroll :is(th, td) {
-	min-width: 5rem;
-	padding: 0.7rem 1rem;
+	min-width: 0;
+	padding: 0.7rem 0.65rem;
 	border-bottom: 1px solid var(--rule-soft);
 	background: none;
 	text-align: left;
 	vertical-align: top;
 	white-space: normal;
+}
+body.docs-page .rv-report__body .rv-table-scroll :is(th, td):first-child {
+	padding-left: 0.25rem;
+}
+body.docs-page .rv-report__body .rv-table-scroll :is(th, td):last-child {
+	padding-right: 0.25rem;
 }
 body.docs-page .rv-report__body .rv-table-scroll tbody tr:last-child :is(th, td) {
 	border-bottom: 0;
@@ -699,6 +761,12 @@ body.docs-page .rv-report__body .rv-table-scroll th {
 	font: 600 0.8125rem / 1.4 var(--font-ui);
 	letter-spacing: 0;
 	text-transform: none;
+}
+/* With room for it, a heading stays on one line. */
+@media (min-width: 600px) {
+	body.docs-page .rv-report__body .rv-table-scroll th {
+		white-space: nowrap;
+	}
 }
 body.docs-page .rv-report__body .rv-table-scroll td {
 	color: var(--soft);
@@ -889,16 +957,76 @@ body.docs-page .rv-report__body pre code {
 body.docs-page .rv-report__body pre span {
 	font-family: inherit;
 }
+/* Commands, terminal output and prose wrap, as a terminal shows them; source keeps its lines. */
 body.docs-page .docs-code pre:has(> code.language-sh),
 body.docs-page .docs-code pre:has(> code.language-bash),
 body.docs-page .docs-code pre:has(> code.language-powershell),
+body.docs-page .docs-code pre:has(> code.language-text),
 body.docs-page .docs-code pre code.language-sh,
 body.docs-page .docs-code pre code.language-bash,
 body.docs-page .docs-code pre code.language-powershell,
+body.docs-page .docs-code pre code.language-text,
 body.docs-page .docs-code.docs-code--prose pre,
 body.docs-page .docs-code.docs-code--prose pre code {
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
+}
+/* A command wraps between its arguments: a flag or a short value stays whole. A piece the build
+   marks as longer than a phone's line, such as an address, breaks where it must, so that no
+   command scrolls sideways. */
+body.docs-page .docs-code pre code:is(.language-sh, .language-bash, .language-powershell) {
+	overflow-wrap: normal;
+}
+body.docs-page .docs-code pre code:is(.language-sh, .language-bash, .language-powershell) span:not(.docs-line, [data-long]) {
+	white-space: nowrap;
+}
+/* Each line of a command is an element of its own. The pieces a narrow page wraps it into hang
+   four characters right of where the line starts, so the command keeps its shape. */
+body.docs-page .docs-code pre code .docs-line {
+	--docs-line-hang: calc((var(--docs-line-indent, 0) + 4) * 1ch);
+	display: block;
+	padding-left: var(--docs-line-hang);
+	overflow-wrap: anywhere;
+	text-indent: calc(-1 * var(--docs-line-hang));
+}
+body.docs-page .docs-code pre code .docs-line[data-indent="1"] {
+	--docs-line-indent: 1;
+}
+body.docs-page .docs-code pre code .docs-line[data-indent="2"] {
+	--docs-line-indent: 2;
+}
+body.docs-page .docs-code pre code .docs-line[data-indent="3"] {
+	--docs-line-indent: 3;
+}
+body.docs-page .docs-code pre code .docs-line[data-indent="4"] {
+	--docs-line-indent: 4;
+}
+body.docs-page .docs-code pre code .docs-line[data-indent="5"] {
+	--docs-line-indent: 5;
+}
+body.docs-page .docs-code pre code .docs-line[data-indent="6"] {
+	--docs-line-indent: 6;
+}
+body.docs-page .docs-code pre code .docs-line[data-indent="7"] {
+	--docs-line-indent: 7;
+}
+body.docs-page .docs-code pre code .docs-line[data-indent="8"] {
+	--docs-line-indent: 8;
+}
+/* The backslash that continues a command stays with the piece before it, so it ends the line it
+   belongs to and never starts the next one alone. A long piece still breaks inside. */
+body.docs-page .docs-code pre code:is(.language-sh, .language-bash, .language-powershell) span[data-long] {
+	white-space: pre-wrap;
+}
+/* A panel that keeps its lines scrolls, and its soft edges show which side has more, as a table's
+   do. The layers leave the first and last pixel row free, where the head's rule can share a
+   device pixel. */
+body.docs-page .rv-report__body :is(.docs-code, .rv-code) pre {
+	background:
+		linear-gradient(var(--paper-2), var(--paper-2)) left center / 1.25rem calc(100% - 2px) no-repeat local,
+		linear-gradient(var(--paper-2), var(--paper-2)) right center / 1.25rem calc(100% - 2px) no-repeat local,
+		linear-gradient(to right, color-mix(in oklch, var(--ink) 13%, transparent), transparent) left center / 0.8rem calc(100% - 2px) no-repeat scroll,
+		linear-gradient(to left, color-mix(in oklch, var(--ink) 13%, transparent), transparent) right center / 0.8rem calc(100% - 2px) no-repeat scroll;
 }
 /* The copy buttons are small pills, in the weight of the page's second pill. */
 .docs-code button {
@@ -1272,6 +1400,17 @@ body.docs-page .rv-report__body .docs-chart-card p.docs-chart-card__style {
 	text-decoration: none;
 }
 .docs-more:hover { border-color: var(--blue); }
+/* A card is a link, but only its title reads as one: the report's link underline would run under the
+   description too, and the page's link rules (body.docs-page a) are more specific than .docs-more. */
+body.docs-page a.docs-more,
+body.docs-page .rv-report__body a.docs-more {
+	text-decoration: none;
+}
+body.docs-page a.docs-more:is(:hover, :focus-visible) .docs-more__text b {
+	text-decoration: underline;
+	text-decoration-thickness: 1px;
+	text-underline-offset: .2em;
+}
 .docs-more:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .docs-more__text { display: grid; gap: .1rem; font-size: .9rem; line-height: 1.35; }
 .docs-more__text span { color: var(--soft); font-size: .85rem; }
@@ -1347,7 +1486,8 @@ body.docs-page .rv-report__body .docs-chart-card p.docs-chart-card__style {
 		linear-gradient(to top, var(--blue) 0 70%, transparent 70%) 50% 100% / 18% 100% no-repeat,
 		linear-gradient(to top, var(--clay) 0 50%, transparent 50%) 85% 100% / 18% 100% no-repeat;
 }
-.docs-mini__tabs { display: flex; gap: .3rem; align-self: flex-start; margin-top: .55rem; color: var(--soft); }
+/* Three short tab names that stand whole in the still: the box cuts what overflows it. */
+.docs-mini__tabs { display: flex; gap: .3rem; align-self: flex-start; margin: .55rem 0 0 .35rem; color: var(--soft); white-space: nowrap; }
 .docs-mini__tabs b { color: var(--ink); box-shadow: 0 2px 0 var(--blue); }
 .docs-mini__toc { display: grid; gap: .15rem; padding-left: .4rem; border-left: 2px solid var(--rule); color: var(--soft); }
 .docs-mini__toc b { color: var(--ink); margin-left: -.5rem; padding-left: .32rem; border-left: 2px solid var(--blue); font-weight: 600; }
@@ -1682,19 +1822,33 @@ body.docs-page .docs-feedback__form:not([hidden]) {
 	.docs-code figcaption {
 		padding: 0.5rem 0.6rem 0.4rem 1rem;
 	}
-	/* On a phone a table takes the room its words need, up to a width that still reads, and
-	   scrolls inside its frame beyond that; a short table fits without scrolling. */
+	/* On a phone a table of two or three columns fits the screen, so its last column is never
+	   off to the side. A wider one takes the room its words need, up to a width that still
+	   reads, and scrolls inside its frame. */
 	body.docs-page .rv-report__body .rv-table-scroll > table {
 		width: max-content;
 		min-width: 100%;
 		max-width: 42rem;
+		font-size: 0.86rem;
+	}
+	body.docs-page .rv-report__body .rv-table-scroll > table:not(:has(th:nth-child(4))) {
+		width: 100%;
+		min-width: 0;
+		max-width: none;
 	}
 	body.docs-page .rv-report__body .rv-table-scroll :is(th, td) {
-		padding: 0.55rem 0.7rem;
-		min-width: 3.25rem;
+		padding: 0.55rem 0.5rem;
 	}
-	body.docs-page .rv-report__body .rv-table-scroll > table {
-		font-size: 0.86rem;
+	body.docs-page .rv-report__body .rv-table-scroll :is(th, td):first-child {
+		padding-left: 0.15rem;
+	}
+	body.docs-page .rv-report__body .rv-table-scroll :is(th, td):last-child {
+		padding-right: 0.15rem;
+	}
+	/* A column of flags or names keeps room for the first word of one, so the two hyphens of a
+	   flag never stand alone on a line. */
+	body.docs-page .rv-report__body .rv-table-scroll > table:has(th:nth-child(3)):not(:has(th:nth-child(4)), [data-stack]) td:first-child:has(> code:first-child) {
+		min-width: 8.75rem;
 	}
 	.docs-doors,
 	.docs-featured-grid,
@@ -1745,5 +1899,56 @@ body.docs-page .docs-feedback__form:not([hidden]) {
 	}
 	body.docs-page .rv-report__body > .rv-keep:has(> .rv-chart) {
 		display: contents;
+	}
+}
+
+/* Under 480 px a table that describes its rows, which the build marks, shows each row as one
+   entry: the name, then the short cells under their headings, then the description at the full
+   width of the page. A word longer than the page breaks, so nothing scrolls sideways. */
+@media (max-width: 479px) {
+	body.docs-page .rv-report__body .rv-table-scroll > table[data-stack] {
+		display: block;
+		width: 100%;
+		min-width: 0;
+		max-width: none;
+	}
+	body.docs-page .rv-report__body .rv-table-scroll > table[data-stack] thead {
+		display: none;
+	}
+	body.docs-page .rv-report__body .rv-table-scroll > table[data-stack] tbody {
+		display: block;
+		border-top: 1px solid var(--rule);
+	}
+	body.docs-page .rv-report__body .rv-table-scroll > table[data-stack] tr {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.3rem 1rem;
+		padding: 0.8rem 0;
+		border-bottom: 1px solid var(--rule-soft);
+	}
+	body.docs-page .rv-report__body .rv-table-scroll > table[data-stack] tr:last-child {
+		border-bottom: 0;
+	}
+	body.docs-page .rv-report__body .rv-table-scroll > table[data-stack] td {
+		display: block;
+		min-width: 0;
+		padding: 0;
+		border: 0;
+	}
+	body.docs-page .rv-report__body .rv-table-scroll > table[data-stack] :is(td, td code) {
+		overflow-wrap: anywhere;
+	}
+	body.docs-page .rv-report__body .rv-table-scroll > table[data-stack] td:empty {
+		display: none;
+	}
+	body.docs-page .rv-report__body .rv-table-scroll > table[data-stack] td:last-child {
+		flex: 0 0 100%;
+	}
+	body.docs-page .rv-report__body .rv-table-scroll > table[data-stack] td[data-label]::before {
+		content: attr(data-label);
+		margin-right: 0.45em;
+		color: var(--soft);
+		font: 600 0.75rem / 1.4 var(--font-ui);
 	}
 }

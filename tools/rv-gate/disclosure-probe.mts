@@ -20,9 +20,9 @@
 // Usage: node tools/rv-gate/disclosure-probe.mts --bin target/release/richview --out <dir> [--cwd <repo>] [--only <example>]
 
 import { execFileSync } from "node:child_process";
+import { expandedColumns } from "./compact-columns.mts";
+import type { Payload } from "./compact-columns.mts";
 
-type Grid = { min: number; max: number; steps: number };
-type Payload = { rows?: unknown[]; quant?: Record<string, Grid>; columns?: string[]; shown?: Record<string, unknown[]> };
 type DisclosurePosition = { column: string; row: number; position: number; shown: unknown };
 type PositionFinding = { kind: "position"; raw: string; source: unknown; where: string };
 type ProbeRun = { cwd: string; bin: string; out: string; only?: string };
@@ -124,6 +124,8 @@ export function finerJson(text: string, values: number[]) {
 /** Steps of a base grid (QUANT_STEPS in richview-chart/src/payload.rs); a grid with more is refined. */
 export const BASE_STEPS = 4095;
 
+const PRIVATE_MARKER = "rv_private_disclosure_probe_8c49";
+
 /**
  * The row positions of a chart payload that say more than TYP-36 allows, and the payload without
  * the positions it checked. On a grid refined past BASE_STEPS steps a position is the row's shown
@@ -158,13 +160,15 @@ export function refinedPositions(payload: Payload) {
  * The numbers in `html` that round a value of `values` finer than LIMIT, and the refined-grid row
  * positions finer than TYP-36 allows (`kind: "position"`); media bytes are not read.
  */
-export function disclosures(html: string, values: number[]) {
+export function disclosures(html: string, values: number[], forbidden: readonly string[] = []) {
 	const positions: PositionFinding[] = [];
+	const invalid: { kind: "decode"; raw: string; source: null; where: string }[] = [];
 	const rest = html.replace(/(<script[^>]*data-rv-payload[^>]*>)([\s\S]*?)(<\/script>)/gi, (all, open: string, body: string, close: string) => {
 		let payload;
 		try {
-			payload = JSON.parse(body);
-		} catch {
+			payload = expandedColumns(JSON.parse(body));
+		} catch (error) {
+			invalid.push({ kind: "decode", raw: String(error), source: null, where: "embedded chart data" });
 			return all;
 		}
 		const checked = refinedPositions(payload);
@@ -172,7 +176,32 @@ export function disclosures(html: string, values: number[]) {
 		return open + JSON.stringify(checked.payload).replace(/</g, "\\u003c") + close;
 	});
 	const text = scannableHtml(rest).replace(/data:[^"')\s]*;base64,[^"')\s]+/g, " ");
-	return [...positions, ...scanDisclosure(text, values, LIMIT).map((found) => ({ ...found, where: locate(text, found.raw) }))];
+	const privateValues = forbidden.filter((value) => value && text.includes(value)).map((value) => ({ kind: "private" as const, raw: value, source: null, where: locate(text, value) }));
+	return [...invalid, ...positions, ...privateValues, ...scanDisclosure(text, values, LIMIT).map((found) => ({ ...found, where: locate(text, found.raw) }))];
+}
+
+/** Give inline chart rows an unreferenced field, whose value must never enter the report. */
+export function plantPrivate(source: string) {
+	let chart = false;
+	let inline: number | null = null;
+	let planted = false;
+	let chartPlanted = false;
+	const lines = source.split("\n").map((line) => {
+		if (/^```chart\b/.test(line)) { chart = true; inline = null; chartPlanted = false; return line; }
+		if (/^```\s*$/.test(line)) { chart = false; inline = null; return line; }
+		if (!chart) return line;
+		const indent = line.length - line.trimStart().length;
+		if (/^\s*inline:\s*$/.test(line)) { inline = indent; return line; }
+		const row = /^\s*-\s*\{.*\}\s*$/.test(line);
+		if (inline !== null && indent >= inline && row && !chartPlanted) {
+			planted = true;
+			chartPlanted = true;
+			return line.replace(/\}\s*$/, (end) => `${/\{\s*\}/.test(line) ? "" : ", "}__rv_probe_private: "${PRIVATE_MARKER}"${end}`);
+		}
+		if (inline !== null && line.trim() && indent <= inline && !row) inline = null;
+		return line;
+	});
+	return { text: lines.join("\n"), planted };
 }
 
 /** One example copied to `folder`, written finer, rendered and scanned. */
@@ -180,7 +209,8 @@ function probeExample(source: string|URL, folder: string, bin: string) {
 	rmSync(folder, { recursive: true, force: true });
 	cpSync(source, folder, { recursive: true });
 	const report = finerReport(readFileSync(join(folder, "report.rmd"), "utf8"));
-	writeFileSync(join(folder, "report.rmd"), report.text);
+	const privateProbe = plantPrivate(report.text);
+	writeFileSync(join(folder, "report.rmd"), privateProbe.text);
 	const values = report.values;
 	const data = join(folder, "data");
 	for (const file of existsSync(data) ? readdirSync(data) : []) {
@@ -209,7 +239,7 @@ function probeExample(source: string|URL, folder: string, bin: string) {
 	const errors = (result.diagnostics ?? []).filter(d => d.level === "error").map((d) => ({ code: d.code, line: d.line, message: d.message }));
 	const html = join(folder, "Rendered/probe.html");
 	const rendered = existsSync(html);
-	const found = rendered ? disclosures(readFileSync(html, "utf8"), values) : [];
+	const found = rendered ? disclosures(readFileSync(html, "utf8"), values, privateProbe.planted ? [PRIVATE_MARKER] : []) : [];
 	return { values: values.length, rendered, errors, disclosures: found };
 }
 

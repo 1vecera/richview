@@ -4,11 +4,12 @@
 //! own renderer, reads the stored report through the API and saves a new version through the
 //! publish API. Nothing here renders a report or accepts an edit.
 use super::{
-    AppState, EDITORIAL_FONTS, UI_FONTS, auth, display_fonts, escape, hosted_pages, hosted_session,
-    icon, redirect, site_rules,
+    AppState, EDITORIAL_FONTS, UI_FONTS, auth, display_fonts, escape, form_caller, hosted_page,
+    hosted_pages, hosted_session, icon, redirect, site_rules,
 };
 use crate::access::{OrgRole, Right};
 use axum::{
+    Form,
     extract::{Path as AxumPath, State},
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
@@ -56,39 +57,57 @@ impl EditorPage<'_> {
 
     /// The report's own page, where its versions and sharing are.
     fn report_path(&self) -> String {
-        format!("/reports/{}/{}", self.org, self.slug)
+        if self.org.is_empty() {
+            format!("/reports/{}", self.slug)
+        } else {
+            format!("/reports/{}/{}", self.org, self.slug)
+        }
     }
-}
-
-fn report_key(state: &AppState, org: &str, slug: &str) -> Result<String, Response> {
-    let key = format!("{org}/{slug}");
-    state
-        .storage
-        .validate_key(&key)
-        .map_err(|_| auth::not_found())?;
-    Ok(key)
 }
 
 /// `GET /reports/{org}/{slug}/edit`: the editor on a stored report, for whoever holds the `edit`
 /// right on it. Someone who can read it but not edit it is taken to its page, which says so; for
-/// anyone else the report does not exist.
+/// a signed-in caller who cannot view it the report does not exist. A caller without a session
+/// is sent to sign in without checking whether the report exists.
 pub async fn editor_page(
     State(state): State<AppState>,
     headers: HeaderMap,
-    AxumPath((org, slug)): AxumPath<(String, String)>,
+    AxumPath(path): AxumPath<super::ReportPath>,
 ) -> Response {
-    let key = match report_key(&state, &org, &slug) {
+    let key = match path.key(&state) {
         Ok(key) => key,
         Err(response) => return response,
     };
     let caller = auth::caller(&state, &headers);
-    let hosted = match hosted_session(&state, &caller) {
+    let target = format!("/reports/{key}/edit");
+    if caller.session.is_none() {
+        let cross_site_document = headers
+            .get("sec-fetch-site")
+            .is_some_and(|value| value == "cross-site")
+            && headers
+                .get("sec-fetch-dest")
+                .is_some_and(|value| value == "document");
+        if cross_site_document {
+            // The first cross-site request cannot carry a Strict session cookie. A click from
+            // this app-origin page does, without changing the cookie or exposing the report.
+            return super::page(
+                "Open report",
+                &hosted_pages::continue_on(
+                    "Continue to RichView",
+                    "Continue to open this report.",
+                    &target,
+                ),
+            );
+        }
+        return redirect(
+            &format!("/?next={}", super::encode_value(&target)),
+            Some("Sign in first."),
+        );
+    }
+    let hosted = match super::report_session(&state, &caller, &key, Right::View) {
         Ok(hosted) => hosted,
         Err(response) => return response,
     };
-    if let Err(response) = auth::authorize(&state, &caller, &key, Right::View) {
-        return response;
-    }
     let page = format!("/reports/{key}");
     if !state
         .access
@@ -96,6 +115,17 @@ pub async fn editor_page(
         .contains(&Right::Edit)
     {
         return redirect(&page, Some("You can read this report but not edit it."));
+    }
+    // Editing in the browser is an experiment the person turns on (Daniel, 29 Nov); until then an
+    // old Edit link or a typed address opens the report's page, which gives the agent's words.
+    if !state.access.editing(&hosted.person.id) {
+        return redirect(
+            &page,
+            Some(&format!(
+                "{} Ask your agent to change the report, as below, or turn editing on in Account.",
+                hosted_pages::EDITING_OFF
+            )),
+        );
     }
     if !state.access.report_org_active(&key) {
         return redirect(&page, Some("This organization is suspended."));
@@ -105,16 +135,21 @@ pub async fn editor_page(
     let latest = match tokio::task::spawn_blocking(move || storage.summary(&lookup, None)).await {
         Ok(Ok(Some(latest))) => latest,
         Ok(Ok(None)) => return auth::not_found(),
-        _ => return super::hosted_error_page(StatusCode::INTERNAL_SERVER_ERROR),
+        _ => {
+            return super::app_error_page(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                state.access.is_hosted(),
+            );
+        }
     };
     let title = latest["frontmatter"]["title"]
         .as_str()
         .filter(|title| !title.trim().is_empty())
-        .unwrap_or(&slug);
+        .unwrap_or(&path.slug);
     answer(&EditorPage {
         person: &hosted.person.id,
-        org: &org,
-        slug: &slug,
+        org: &path.org,
+        slug: &path.slug,
         version: latest["version"].as_str().unwrap_or(""),
         title,
         csrf: &hosted.csrf,
@@ -138,14 +173,64 @@ pub async fn editor_new_page(State(state): State<AppState>, headers: HeaderMap) 
     if role == OrgRole::Reader {
         return redirect("/", Some("Readers open reports; authors create them."));
     }
+    // Without the experiment a new report is the agent's: the page says how, and where the
+    // editor is turned on.
+    if !state.access.editing(&hosted.person.id) {
+        let server = state.public_origin.as_deref().unwrap_or("");
+        return hosted_page(
+            "New report",
+            &hosted_pages::new_report_with_agent(&hosted.nav(), server),
+        );
+    }
     answer(&EditorPage {
         person: &hosted.person.id,
-        org: &org.id,
+        org: if state.access.is_hosted() {
+            &org.id
+        } else {
+            ""
+        },
         slug: "",
         version: "",
         title: "Untitled report",
         csrf: &hosted.csrf,
     })
+}
+
+/// The switch's form: `on` or `off`.
+#[derive(serde::Deserialize)]
+pub struct EditingForm {
+    csrf: String,
+    #[serde(default)]
+    editing: String,
+}
+
+/// `POST /ui/account/editing`: turns editing reports in the browser on or off for the signed-in
+/// person, in every browser they use.
+pub async fn set_editing(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<EditingForm>,
+) -> Response {
+    let caller = match form_caller(&state, &headers, &form.csrf) {
+        Ok(caller) => caller,
+        Err(response) => return response,
+    };
+    let hosted = match hosted_session(&state, &caller) {
+        Ok(hosted) => hosted,
+        Err(response) => return response,
+    };
+    let on = match form.editing.as_str() {
+        "on" => true,
+        "off" => false,
+        _ => return (StatusCode::BAD_REQUEST, "Choose on or off.").into_response(),
+    };
+    match state.access.set_editing(&hosted.person.id, on) {
+        Ok(()) => redirect(
+            "/account",
+            Some(if on { "editing-on" } else { "editing-off" }),
+        ),
+        Err(_) => super::hosted_error_page(StatusCode::INTERNAL_SERVER_ERROR),
+    }
 }
 
 /// The page with the policy that lets it run the editor: the report runtime's one inline module,
@@ -168,7 +253,7 @@ fn answer(page: &EditorPage<'_>) -> Response {
 
 fn policy(preview_module: Option<&str>) -> String {
     format!(
-        "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'{}; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'self'; frame-src about: blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+        "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'{}; style-src 'unsafe-inline'; img-src data: blob: https://images.unsplash.com; font-src data:; connect-src 'self'; frame-src about: blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
         preview_module.map_or(String::new(), |hash| format!(" {hash}"))
     )
 }
@@ -477,7 +562,7 @@ mod tests {
     }
 
     #[test]
-    fn the_policy_pins_the_preview_module_and_allows_the_worker_and_nothing_remote() {
+    fn the_policy_pins_the_preview_module_and_only_allows_unsplash_images_remotely() {
         let policy = policy(Some("'sha256-abc='"));
         assert!(policy.contains("script-src 'self' 'wasm-unsafe-eval' 'sha256-abc=';"));
         assert!(policy.contains("worker-src 'self' blob:"));
@@ -485,7 +570,8 @@ mod tests {
         assert!(policy.contains("connect-src 'self'"));
         assert!(policy.contains("frame-ancestors 'none'"));
         assert!(policy.contains("default-src 'none'"));
-        assert!(!policy.contains("http"), "no remote source: {policy}");
+        assert!(policy.contains("img-src data: blob: https://images.unsplash.com;"));
+        assert_eq!(policy.matches("https://").count(), 1);
         assert!(!policy.contains("'unsafe-eval'"));
         assert!(
             !policy.contains("script-src 'self' 'wasm-unsafe-eval' ;"),

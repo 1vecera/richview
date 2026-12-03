@@ -83,11 +83,9 @@ components:
     transform: uppercase
     weight: "800"
     letter-spacing: "0.02em"
-  # Space Mono ships at 400 only, so table heads stay at 400 (STY-27).
+  # Space Mono ships at 400 only, so table heads stay at 400 (STY-27), in sentence case.
   table-head:
-    transform: uppercase
     weight: normal
-    letter-spacing: "0.06em"
   # A slides source stands on this stage (FEA-RP-65): a wall of posters: condensed capitals to the edges, the lone number white on an accent field over a heavy bar, section slides on ink.
   slides:
     stage: poster

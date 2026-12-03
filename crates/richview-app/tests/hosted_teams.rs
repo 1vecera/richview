@@ -1529,7 +1529,19 @@ async fn a_version_keeps_its_style_credit_across_readers_and_sharing_changes() {
         assert!(page.body.contains("<strong>Studio North</strong>"));
         assert!(page.body.contains(message));
         assert!(page.body.contains(action));
+        // Only someone who may change it gets a way to: here Change, the words for their agent,
+        // because nobody turned on editing in the browser.
+        assert_eq!(
+            page.body.contains("/reports/aaaa0001/q3#change\""),
+            person == "author",
+            "{person}"
+        );
+        assert!(!page.body.contains("/reports/aaaa0001/q3/edit"), "{person}");
     }
+    host.access.set_editing("author", true).unwrap();
+    let page = signed_in(&host, "author", first).await;
+    assert!(page.body.contains("/reports/aaaa0001/q3/edit\">Edit</a>"));
+    assert!(!page.body.contains("#change"));
     assert!(!host.report_get(first).await.body.contains("Studio North"));
 }
 
@@ -1910,8 +1922,9 @@ async fn an_existing_account_sees_a_shared_report_in_its_list_and_nothing_else_o
     let shared = host.get(&known, "/?show=shared").await;
     assert!(shared.body.contains("href=\"/reports/aaaa0001/q3\""));
     assert!(!shared.body.contains("Nobody has shared"));
-    // The row says it was shared with them and by whom; they may read it, so it leads to the
-    // report's page and never to the editor, and its menu offers details, not sharing.
+    // The row says it was shared with them and by whom; it opens the report, never the editor,
+    // and its menu offers details, not sharing.
+    assert!(shared.body.contains("href=\"/r/aaaa0001/q3\""));
     assert!(shared.body.contains("chip chip--you"));
     assert!(!shared.body.contains("chip chip--org") && !shared.body.contains("chip chip--public"));
     assert!(shared.body.contains("Shared by Aria Author"));
@@ -1921,11 +1934,9 @@ async fn an_existing_account_sees_a_shared_report_in_its_list_and_nothing_else_o
     let owner_list = host.get(&me("author"), "/").await;
     assert!(owner_list.body.contains("Shared with known@example.test"));
     assert!(owner_list.body.contains("</svg>Sharing and versions</a>"));
-    assert!(
-        owner_list
-            .body
-            .contains("href=\"/reports/aaaa0001/q3/edit\"")
-    );
+    // The owner's row opens the report too; the editor waits behind the switch on Account.
+    assert!(owner_list.body.contains("href=\"/r/aaaa0001/q3\""));
+    assert!(!owner_list.body.contains("aaaa0001/q3/edit"));
     for hidden in ["other", "orgwide"] {
         assert!(!all.body.contains(&format!("aaaa0001/{hidden}")));
         assert_eq!(
@@ -2126,7 +2137,7 @@ async fn removing_a_person_from_a_report_ends_a_pending_invitation_and_an_accept
 }
 
 #[tokio::test]
-async fn a_row_opens_the_editor_for_those_who_may_edit_and_offers_delete_to_those_who_may_delete() {
+async fn a_row_opens_the_report_offers_edit_once_turned_on_and_delete_to_those_who_may_delete() {
     let host = team()
         .person("ed", "Edith Editor")
         .member("ed", A, "reader")
@@ -2135,6 +2146,17 @@ async fn a_row_opens_the_editor_for_those_who_may_edit_and_offers_delete_to_thos
         .start(Mail::Files);
     let edit = "href=\"/reports/aaaa0001/q3/edit\"";
     let delete = "href=\"/reports/aaaa0001/q3/delete\"";
+    let open = "<a href=\"/r/aaaa0001/q3\">";
+    // Every row opens the report; until a person turns on editing in the browser, nothing in the
+    // list leads to the editor.
+    for who in ["author", "admin", "owner", "ed", "reader"] {
+        let list = host.get(&me(who), "/").await;
+        assert!(list.body.contains(open), "{who}");
+        assert!(!list.body.contains(edit), "{who}");
+    }
+    for who in ["author", "admin", "owner", "ed", "reader"] {
+        host.access.set_editing(who, true).unwrap();
+    }
     // Its owner and the administrators of the organization hold every right.
     for who in ["author", "admin", "owner"] {
         let list = host.get(&me(who), "/").await;
@@ -2145,9 +2167,9 @@ async fn a_row_opens_the_editor_for_those_who_may_edit_and_offers_delete_to_thos
     let editor = host.get(&me("ed"), "/").await;
     assert!(editor.body.contains(edit));
     assert!(!editor.body.contains(delete));
-    // A reader sees the organization's report and may do neither: the row leads to its page.
+    // A reader sees the organization's report and may do neither, switch or not.
     let reader = host.get(&me("reader"), "/").await;
-    assert!(reader.body.contains("href=\"/reports/aaaa0001/q3\""));
+    assert!(reader.body.contains(open));
     assert!(!reader.body.contains(edit) && !reader.body.contains(delete));
 }
 
@@ -2163,6 +2185,21 @@ async fn the_editor_opens_for_those_who_may_edit_and_for_nobody_else() {
         .grant("aaaa0001/q3", "ed", "editor")
         .grant("aaaa0001/q3", "viewer", "viewer")
         .start(Mail::Files);
+    // Until a person turns on editing in the browser, the address opens the report's page, which
+    // says how to change it and where the switch is.
+    let off = host.get(&me("author"), "/reports/aaaa0001/q3/edit").await;
+    assert_eq!(off.status, StatusCode::SEE_OTHER);
+    assert!(
+        off.location().starts_with("/reports/aaaa0001/q3?"),
+        "{}",
+        off.location()
+    );
+    assert!(off.notice().starts_with("Editing in the browser is off."));
+    for who in [
+        "author", "ed", "admin", "owner", "viewer", "reader", "outsider",
+    ] {
+        host.access.set_editing(who, true).unwrap();
+    }
     // Its owner, an editor named on it and the administrators open it on the stored report.
     for who in ["author", "ed", "admin", "owner"] {
         let page = host.get(&me(who), "/reports/aaaa0001/q3/edit").await;
@@ -2185,7 +2222,11 @@ async fn the_editor_opens_for_those_who_may_edit_and_for_nobody_else() {
             .unwrap();
         assert!(policy.contains("worker-src 'self' blob:"), "{policy}");
         assert!(policy.contains("frame-ancestors 'none'"), "{policy}");
-        assert!(!policy.contains("http"), "{policy}");
+        assert!(
+            policy.contains("img-src data: blob: https://images.unsplash.com;"),
+            "{policy}"
+        );
+        assert_eq!(policy.matches("https://").count(), 1, "{policy}");
         assert_eq!(page.headers[header::CACHE_CONTROL], "no-store");
         assert_eq!(page.headers[header::REFERRER_POLICY], "no-referrer");
     }
@@ -2226,8 +2267,55 @@ async fn the_editor_opens_for_those_who_may_edit_and_for_nobody_else() {
 }
 
 #[tokio::test]
+async fn cross_site_editor_navigation_recovers_without_disclosing_the_report() {
+    let host = team()
+        .report("aaaa0001/q3", "author", "private")
+        .start(Mail::Files);
+    let editor = "/reports/aaaa0001/q3/edit";
+    for (site, destination, expected) in [
+        ("cross-site", "document", StatusCode::OK),
+        ("cross-site", "iframe", StatusCode::SEE_OTHER),
+        ("same-origin", "document", StatusCode::SEE_OTHER),
+    ] {
+        let request = Request::builder()
+            .uri(editor)
+            .header(header::HOST, "app.test")
+            .header("sec-fetch-site", site)
+            .header("sec-fetch-dest", destination)
+            .body(Body::empty())
+            .unwrap();
+        let reply = call(&host.app, request).await;
+        assert_eq!(reply.status, expected);
+        if expected == StatusCode::OK {
+            assert!(reply.body.contains(&format!("href=\"{editor}\"")));
+            assert!(!reply.body.contains("Report q3"));
+            assert_eq!(reply.headers[header::CACHE_CONTROL], "no-store");
+        } else {
+            assert!(reply.location().contains("next=/reports/aaaa0001/q3/edit"));
+        }
+    }
+    // Signed in, the author with editing in the browser off lands on the report's page; with it
+    // on, in the editor.
+    let off = host.get(&me("author"), editor).await;
+    assert_eq!(off.status, StatusCode::SEE_OTHER);
+    assert!(off.location().starts_with("/reports/aaaa0001/q3?"));
+    host.access.set_editing("author", true).unwrap();
+    assert_eq!(host.get(&me("author"), editor).await.status, StatusCode::OK);
+}
+
+#[tokio::test]
 async fn a_new_report_opens_the_editor_for_a_person_who_may_publish_and_for_nobody_else() {
     let host = team().person("lone", "Lena Lone").start(Mail::Files);
+    // With editing in the browser off, New report gives the words for the agent instead.
+    let agent = host.get(&me("author"), "/reports/new").await;
+    assert_eq!(agent.status, StatusCode::OK);
+    assert!(!agent.body.contains("data-richview-page=\"editor\""));
+    assert!(agent.body.contains("Ask your agent"));
+    assert!(agent.body.contains("richview publish &lt;its folder&gt;"));
+    assert!(agent.body.contains("href=\"/account#editing\""));
+    for who in ["author", "admin", "owner", "reader", "lone"] {
+        host.access.set_editing(who, true).unwrap();
+    }
     for who in ["author", "admin", "owner"] {
         let page = host.get(&me(who), "/reports/new").await;
         assert_eq!(page.status, StatusCode::OK, "{who}");

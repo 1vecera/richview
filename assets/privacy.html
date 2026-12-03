@@ -15,7 +15,7 @@
 		<main id="main" class="legal">
 			<article>
 				<h1>Privacy</h1>
-				<p class="updated">Updated: 19 November 2026</p>
+				<p class="updated">Updated: 30 November 2026</p>
 
 				<section>
 					<h2>Update signup</h2>
@@ -40,9 +40,17 @@
 					<p>When you sign the command line in to the hosted server, it sends the name of your computer. The page where you allow the sign-in shows that name, and it becomes the name of the CLI token (“Command line on” and the name) whose hash the server keeps. A started sign-in waits in the server's memory for at most ten minutes. To limit abuse, the server counts in memory the sign-ins started from each network address for ten minutes, the attempts to collect a token for one minute, and wrong codes per account for ten minutes. Allowing or cancelling a sign-in, and creating or revoking its token, is written to the security log with your account's internal id and your organization's or the token's id; your computer's name is not. The token itself stays on your computer, in a file only you can read (<code>credentials.json</code> in RichView's configuration folder), with the server's address, your name, e-mail address and organization as the server gave them, and the date. <code>richview logout</code> deletes it there and asks the server to revoke it.</p>
 					<p>When you invite someone, or share a report with a person not already named on it, we store that person's address with the invitation and try to send them a mail; you can send it again. When an invitation or report-share mail is sent, the mail shows your e-mail address and, unless they look like a link, your name, the organization's name and the shared report's title. An invitation that is not accepted expires after seven days and can be cancelled earlier.</p>
 					<p>Sign-up, invitation and sharing links expire after 24 hours, and password-reset links after one hour. The server keeps a hash of each link and a record of the address for about 24 hours to limit abuse. When mail is sent automatically, a waiting message containing the link is normally removed when the provider accepts it or within about a minute after the link expires. An unaccepted invitation or report share is normally removed within about a minute after its seven days, and counts of invitation and share mails per sender are kept for about 24 hours. If mail is handled by hand, the server normally removes delivery records and mail copies in its outbox within seven days.</p>
-					<p>The server runs on Amazon Web Services in Frankfurt, Germany, on an encrypted disk with daily encrypted snapshots, of which the last five are kept. The web server logs requests with network addresses to limit abuse and find faults; the log leaves out sign-up and reset links and is kept for at most 14 days. To limit abuse, the application counts sign-up and reset requests per network address in memory for one hour, and failed sign-ins per account for 15 minutes. A failed sign-in is written to a security log together with the e-mail address that was typed; that log is not kept by date but is overwritten as it fills.</p>
+					<p>The server runs on Amazon Web Services in Frankfurt, Germany, on an encrypted disk. Daily encrypted snapshots of the disk are made and the last five are kept; a snapshot is also made before each software update, and those are not removed on a schedule. The web server logs requests with network addresses to limit abuse and find faults; the log leaves out sign-up and reset links. It is rotated daily and the last 14 files are kept. To limit abuse, the application counts sign-up and reset requests per network address in memory for one hour, and failed sign-ins per account for 15 minutes. A failed sign-in is written to a security log together with the e-mail address that was typed; that log is not kept by date but is overwritten as it fills.</p>
 					<p>A private report can be opened by you, by the people you name and by your organization's owners and admins. A report opened to the organization can be read by its members. A report with a public link can be opened by anyone who has the link. We do not read reports except when needed to fix a fault or act on a complaint.</p>
-					<p>We keep an account until you ask for its deletion or the service closes. Deleting a report removes it from the server at once and from the snapshots within five days. To delete your account, or to get a copy of what we hold, write to the address below.</p>
+					<p>We keep an account until you delete it or the service closes. Deleting a report removes it from the server at once. You can delete your data or your account yourself on your Account page, as described under Deleting your data or your account. You can also write to the address below to ask for deletion, or to get a copy of what we hold.</p>
+				</section>
+
+				<section>
+					<h2>Deleting your data or your account</h2>
+					<p>On your Account page you can delete your data or delete your account yourself. Each one shows you what it deletes and what stays, asks you to confirm it is you, and then asks you to type the words to confirm. Neither can be undone. To confirm it is you, you give your password, or sign in again with a provider you connected, or follow a link we send to your verified address if the provider does not say when you last signed in there. The confirmation counts for ten minutes.</p>
+					<p>Delete my data removes your reports in organizations where you are the only member, with every version and stored attachment, and the pending invitations to those reports. Your account stays, and you can publish again.</p>
+					<p>Delete my account closes your account and signs you out. It removes your sign-in, credentials, sessions and memberships, the organizations only you belong to with their reports, and the invitations, sign-in links and mail still waiting to be sent that belong to your account. If you own a shared organization that has no other owner, you choose who owns it next. The rest of the removal continues on the server by itself, even after a restart, and it is not finished when you are signed out. You are shown a status key once; for 24 hours it lets you see what is still being removed, and it cannot open your account or any report.</p>
+					<p>Neither action removes reports shared with an organization, which belong to the organization and stay with another owner. Copies other people already downloaded, browser caches, backups and snapshots, drafts on your other devices, your address on the RichView update list, stories published on RichView News, files you host elsewhere, mail already delivered, and security records and server logs are outside what they remove. For personal content inside other people’s reports, or to leave the update list, write to <a href="mailto:daniel@richview.ai">daniel@richview.ai</a>.</p>
 				</section>
 
 				<section>
@@ -56,12 +64,17 @@
 
 				<section>
 					<h2>Embeds</h2>
-					<p>Embeds and credited Unsplash photos are the only third-party content in reports. Their providers may receive your network address and apply their own privacy policies. A report that names a <code>data.url</code> address has the reader’s browser download that data, so the host of that address sees the reader’s network address.</p>
+					<p>Embeds and credited Unsplash photos are the only third-party content in reports. Their providers may receive your network address and apply their own privacy policies.</p>
 				</section>
 
 				<section>
 					<h2>Cookies and analytics</h2>
 					<p>This site sets no cookies and runs no analytics. The hosted server sets a cookie when you sign in, to keep you signed in; it is not used for tracking and is removed when you sign out. When you open a report from the app while signed in, the report address sets a second cookie for that report, for one hour, so the report can load; it is not used for tracking. While you sign in with GitHub, Microsoft or Google it sets a third kind of cookie, for ten minutes and ten more while you confirm, which ties the provider's answer to your browser and is removed when the sign-in ends.</p>
+				</section>
+
+				<section>
+					<h2>Drafts in your browser</h2>
+					<p>If you turn on editing in the browser, an unsaved change to a report is kept in your browser’s storage on that device, under your account, for as long as it differs from the saved report. It is not sent to us until you save. It stays in that browser until you save it, revert it or sign out. Closing your account clears the drafts in the browser you used; drafts on other devices stay there until you save, revert or sign out in them. The editor also keeps the position of its split view in the same storage.</p>
 				</section>
 
 				<section>

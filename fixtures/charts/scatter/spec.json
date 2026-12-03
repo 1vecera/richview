@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "type": "scatter",
+  "title": "Longer trips cost more",
+  "encoding": {"x": "km", "y": "cost", "label": "route"},
+  "highlight": {"by": "route", "include": ["North"]},
+  "annotations": [{"kind": "point", "at": {"km": 80, "cost": 350}, "text": "Airport surcharge"}],
+  "theme": {"preset": "scientific", "gridlines": "small"}
+}

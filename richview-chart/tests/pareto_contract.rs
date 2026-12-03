@@ -253,3 +253,19 @@ fn the_runtime_ranks_values_closer_than_a_grid_step_like_the_exact_rows() {
     ];
     runtime_matches_native(&spec(), &rows);
 }
+
+#[test]
+fn the_note_names_the_axis_the_running_share_is_read_on() {
+    // Upright bars have the share's axis at their right; flat bars read along the bottom, and
+    // the share's axis runs along the top.
+    for (orientation, side) in [("vertical", "right"), ("horizontal", "top")] {
+        let mut s = spec();
+        s["style"] = json!({"orientation": orientation});
+        let note = draw(&s, &rows()).note.expect("a Pareto chart says how it is drawn");
+        assert!(
+            note.contains(&format!("on the axis at the {side}")),
+            "{orientation}: {note}"
+        );
+        assert!(note.starts_with("Bars are sorted"), "{orientation}: {note}");
+    }
+}

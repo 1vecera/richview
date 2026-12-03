@@ -113,7 +113,7 @@ The build writes the entry script that decides which module a page starts.
 | Large draft | [Worker loader](../../crates/richview-build/src/main.rs#L315) | A separate instance of the site module, with the font catalog provided to its renderer. |
 | Report preview | [Preview resources](../../crates/richview-site/src/browser.rs#L75) | The Report reader runs with the rendered document. |
 
-**3 raw Wasm modules.** With `--wasm-from DIR` the builder requires exactly `docs.wasm`, `richview_site.wasm` and `richview_runtime.wasm` as regular Wasm files. A missing or extra file prevents staging. [Input checks](../../crates/richview-build/src/manifest.rs#L38)
+**4 raw Wasm modules.** With `--wasm-from DIR` the builder requires exactly `docs.wasm`, `richview_charts.wasm`, `richview_runtime.wasm` and `richview_site.wasm` as regular Wasm files. A missing or extra file prevents staging. [Input checks](../../crates/richview-build/src/manifest.rs#L38)
 
 **3 initial report runtimes per docs page.** The documentation build counts the page's own reader script and frames that initially point to internal pages. A docs page over this budget fails the build. [Runtime budget](../../crates/richview-build/src/documentation.rs#L698)
 

@@ -14,7 +14,7 @@ test "$(tar -xOzf "$A" ./BUILD)" = "$(printf 'commit=%s\nplatform=x86_64-unknown
 runtime=$(cat "$NEXT/wasm/RUNTIME"); [[ $runtime =~ ^[0-9a-f]{12}$ ]]
 grep -Fx "richview $BINVER (commit ${FINAL:0:10}, runtime $runtime)" "$AD/summary.txt"
 jq -e --arg c "$FINAL" '.inputs.commit==$c and .inputs.dirty==false' "$AD/manifest.json" >/dev/null
-for w in docs.wasm richview_runtime.wasm richview_site.wasm; do
+for w in docs.wasm richview_charts.wasm richview_runtime.wasm richview_site.wasm; do
   expected=$(jq -er --arg w "$w" '.inputs.wasm_from[$w].sha256' "$AD/manifest.json")
   [[ $expected =~ ^[0-9a-f]{64}$ ]]
   actual=$(hashfile "$NEXT/wasm/$w"); test "$actual" = "$expected"

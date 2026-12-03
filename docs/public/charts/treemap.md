@@ -8,21 +8,26 @@ Use a treemap to show the parts of a whole by area, with groups nested inside ea
 
 ```chart
 type: treemap
-title: Engineering is the largest group, then sales
-subtitle: Thousands of dollars; area is budget, colour is the top-level group
+title: Forest covers more than half the national park
+subtitle: Land cover in square kilometres; colour is the kind of land
 data:
   inline:
-    - {part: Engineering}
-    - {part: Platform, group: Engineering, budget: 420}
-    - {part: Product, group: Engineering, budget: 310}
-    - {part: Sales}
-    - {part: EMEA, group: Sales, budget: 240}
-    - {part: Americas, group: Sales, budget: 260}
-    - {part: Operations, budget: 180}
-    - {part: People, budget: 90}
-encoding: {label: part, parent: group, y: budget}
+    - { part: Forest }
+    - { part: Conifer forest, kind: Forest, km2: 310 }
+    - { part: Broadleaf forest, kind: Forest, km2: 190 }
+    - { part: Mixed forest, kind: Forest, km2: 120 }
+    - { part: Open land }
+    - { part: Grassland, kind: Open land, km2: 160 }
+    - { part: Heath, kind: Open land, km2: 90 }
+    - { part: Water }
+    - { part: Lakes, kind: Water, km2: 70 }
+    - { part: Wetland, kind: Water, km2: 40 }
+    - { part: Rock and ice }
+    - { part: Scree, kind: Rock and ice, km2: 50 }
+    - { part: Glacier, kind: Rock and ice, km2: 30 }
+encoding: { label: part, parent: kind, y: km2 }
 axes:
-  y: {unit: k}
+  y: { unit: km² }
 ```
 
 ## Source
@@ -30,21 +35,26 @@ axes:
 ````rmd
 ```chart
 type: treemap
-title: Engineering is the largest group, then sales
-subtitle: Thousands of dollars; area is budget, colour is the top-level group
+title: Forest covers more than half the national park
+subtitle: Land cover in square kilometres; colour is the kind of land
 data:
   inline:
-    - {part: Engineering}
-    - {part: Platform, group: Engineering, budget: 420}
-    - {part: Product, group: Engineering, budget: 310}
-    - {part: Sales}
-    - {part: EMEA, group: Sales, budget: 240}
-    - {part: Americas, group: Sales, budget: 260}
-    - {part: Operations, budget: 180}
-    - {part: People, budget: 90}
-encoding: {label: part, parent: group, y: budget}
+    - { part: Forest }
+    - { part: Conifer forest, kind: Forest, km2: 310 }
+    - { part: Broadleaf forest, kind: Forest, km2: 190 }
+    - { part: Mixed forest, kind: Forest, km2: 120 }
+    - { part: Open land }
+    - { part: Grassland, kind: Open land, km2: 160 }
+    - { part: Heath, kind: Open land, km2: 90 }
+    - { part: Water }
+    - { part: Lakes, kind: Water, km2: 70 }
+    - { part: Wetland, kind: Water, km2: 40 }
+    - { part: Rock and ice }
+    - { part: Scree, kind: Rock and ice, km2: 50 }
+    - { part: Glacier, kind: Rock and ice, km2: 30 }
+encoding: { label: part, parent: kind, y: km2 }
 axes:
-  y: {unit: k}
+  y: { unit: km² }
 ```
 ````
 

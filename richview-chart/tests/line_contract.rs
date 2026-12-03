@@ -74,6 +74,192 @@ fn each_x_reads_every_series_at_the_authors_values_and_targets_the_nearest_x() {
 }
 
 #[test]
+fn distinct_numeric_x_values_keep_separate_readouts_at_every_scale() {
+    let spec = json!({"type":"line", "title":"Close x", "encoding":{"x":"x", "y":"y", "color":"series"}});
+    for xs in [
+        [0.0001, 0.0002, 0.0003],
+        [-0.0003, -0.0002, -0.0001],
+        [1e-100, 2e-100, 3e-100],
+        [1e16, 1e16 + 2.0, 1e16 + 4.0],
+    ] {
+        let rows: Vec<Value> = xs
+            .iter()
+            .enumerate()
+            .flat_map(|(i, x)| {
+                [
+                    json!({"x":x,"y":i + 1,"series":"A"}),
+                    json!({"x":x,"y":i + 4,"series":"B"}),
+                ]
+            })
+            .collect();
+        let geometry = draw(&spec, &rows);
+        let obs = observations(&geometry);
+        assert_eq!(obs.len(), xs.len(), "distinct x values {xs:?}");
+        for (i, o) in obs.iter().enumerate() {
+            assert_eq!(line(o, "A"), Some(["1", "2", "3"][i]), "x values {xs:?}");
+            assert_eq!(line(o, "B"), Some(["4", "5", "6"][i]), "x values {xs:?}");
+        }
+        assert_eq!(richview_chart::hit::order(&geometry).len(), xs.len());
+    }
+}
+
+#[test]
+fn exact_x_groups_keep_series_order_gaps_and_duplicate_values() {
+    let spec = json!({"type":"line", "title":"Groups", "encoding":{"x":"x", "y":"y", "color":"series"}});
+    let rows = vec![
+        json!({"x":0.0002, "y":2, "series":"B"}),
+        json!({"x":0.0001, "y":1, "series":"A"}),
+        json!({"x":0.0002, "y":null, "series":"A"}),
+        json!({"x":0.0001, "y":4, "series":"B"}),
+        json!({"x":0.0002, "y":9, "series":"B"}),
+    ];
+    let geometry = draw(&spec, &rows);
+    let obs = observations(&geometry);
+    assert_eq!(obs.len(), 2);
+    assert_eq!(
+        obs[0].readout.lines.iter().map(|l| l.name.as_str()).collect::<Vec<_>>(),
+        ["B", "A"]
+    );
+    assert_eq!(line(obs[0], "A"), Some("1"));
+    assert_eq!(line(obs[0], "B"), Some("4"));
+    assert_eq!(line(obs[1], "A"), Some("No observation"));
+    assert_eq!(line(obs[1], "B"), Some("2"), "first value in a repeated series wins");
+}
+
+#[test]
+fn compact_grid_positions_do_not_merge_distinct_shown_x_values() {
+    use richview_chart::columns::{Column, Columns, View};
+    use richview_chart::layout::{ChartTheme, Options, Prepared, layout_columns_prepared_reusing};
+    use richview_chart::payload::Quant;
+    use std::collections::BTreeMap;
+
+    let numbers = |values: &[f64]| Column::Numbers(values.iter().map(|&v| serde_json::Number::from_f64(v)).collect());
+    let columns = Columns {
+        rows: 3,
+        columns: vec![
+            numbers(&[0.0, 0.0, 1.0]),
+            numbers(&[1.0, 2.0, 3.0]),
+            numbers(&[0.1, 0.2, 0.3]),
+        ],
+    };
+    let names = vec!["x".into(), "y".into()];
+    let shown = vec!["x".into()];
+    let quant = BTreeMap::from([(
+        "x".into(),
+        Quant {
+            min: 0.0,
+            max: 1.0,
+            steps: 1,
+            resolution: None,
+        },
+    )]);
+    let view = View {
+        names: &names,
+        data: &columns,
+        quant: &quant,
+        shown: &shown,
+        show_values: false,
+        kept: None,
+    };
+    let block =
+        richview_chart::block::ChartBlock::from_value(&json!({"type":"line","title":"T","encoding":{"x":"x","y":"y"}}))
+            .unwrap();
+    let geometry = layout_columns_prepared_reusing(
+        &block,
+        &view,
+        &ChartTheme::default(),
+        &Options::default(),
+        &Prepared::default(),
+        Vec::new(),
+    );
+    assert_eq!(
+        geometry.panels[0].observations.len(),
+        3,
+        "every distinct payload x stays reachable even when positions share a grid step"
+    );
+}
+
+#[test]
+fn indexed_line_materializes_only_requested_observations() {
+    use richview_chart::columns::{Column, Columns, View};
+    use richview_chart::layout::{
+        ChartTheme, Options, Prepared, layout_columns_indexed, layout_columns_prepared_reusing,
+    };
+    use std::collections::BTreeMap;
+
+    let values =
+        |f: &dyn Fn(usize) -> f64| Column::Numbers((0..1000).map(|i| serde_json::Number::from_f64(f(i))).collect());
+    let columns = Columns {
+        rows: 1000,
+        columns: vec![values(&|i| i as f64), values(&|i| (i % 13) as f64)],
+    };
+    let names = vec!["x".into(), "y".into()];
+    let quant = BTreeMap::new();
+    let view = View {
+        names: &names,
+        data: &columns,
+        quant: &quant,
+        shown: &[],
+        show_values: false,
+        kept: None,
+    };
+    let block =
+        richview_chart::block::ChartBlock::from_value(&json!({"type":"line","title":"T","encoding":{"x":"x","y":"y"}}))
+            .unwrap();
+    let theme = ChartTheme::default();
+    let options = Options::default();
+    let eager = layout_columns_prepared_reusing(&block, &view, &theme, &options, &Prepared::default(), Vec::new());
+    let indexed = layout_columns_indexed(&block, &view, &theme, &options, &Prepared::default());
+    assert_eq!(indexed.observation_count(0), eager.panels[0].observations.len());
+    assert!(
+        indexed.panels[0].observations.len() < 10,
+        "only label candidates are materialized"
+    );
+    for i in 0..1000 {
+        assert_eq!(
+            indexed.observation(0, i).as_deref(),
+            eager.panels[0].observations.get(i)
+        );
+    }
+    assert_eq!(richview_chart::hit::order(&indexed), richview_chart::hit::order(&eager));
+    for i in [0, 1, 72, 499, 999] {
+        let point = eager.panels[0].observations[i].at;
+        assert_eq!(
+            richview_chart::hit::at(&indexed, point),
+            richview_chart::hit::at(&eager, point)
+        );
+    }
+    let mut expanded = indexed;
+    expanded.expand_indexed();
+    let actual = serde_json::to_value(expanded).unwrap();
+    let expected = serde_json::to_value(eager).unwrap();
+    for field in [
+        "background",
+        "checks",
+        "derived",
+        "dropped",
+        "entrance",
+        "height",
+        "kind",
+        "legend",
+        "note",
+        "series",
+        "summary",
+        "width",
+    ] {
+        assert_eq!(actual.get(field), expected.get(field), "{field}");
+    }
+    assert_eq!(
+        actual["panels"][0]["items"], expected["panels"][0]["items"],
+        "drawn geometry"
+    );
+    assert_eq!(
+        actual["panels"][0]["observations"], expected["panels"][0]["observations"],
+        "complete model"
+    );
+}
+
+#[test]
 fn every_series_path_starts_and_ends_at_its_first_and_last_observation() {
     let g = draw(&spec(), &rows());
     let paths = ends(&g);

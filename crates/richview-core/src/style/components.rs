@@ -4,6 +4,7 @@
 
 use super::sink_refuses;
 use crate::text;
+use richview_chart_spec::css::{font_rule, pencil_table_css, stroke_image, text_rule};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -102,8 +103,17 @@ pub(super) fn css(components: Option<&Value>, props: &BTreeMap<String, String>) 
             "",
         ),
     ] {
-        if let Some(v) = c.pointer(path).filter(|v| !sink_refuses(&text(v))) {
-            css.push_str(&format!("{selector}{{{property}:{}{suffix}}}\n", text(v)));
+        if let Some(value) = c.pointer(path) {
+            if suffix.is_empty() {
+                if let Some(rule) = text_rule(value, selector, property) {
+                    css.push_str(&rule);
+                }
+            } else if !sink_refuses(&text(value)) {
+                css.push_str(&format!(
+                    "{selector}{{{property}:{}{suffix}}}\n",
+                    text(value)
+                ));
+            }
         }
     }
     for (component, selector) in [
@@ -117,12 +127,10 @@ pub(super) fn css(components: Option<&Value>, props: &BTreeMap<String, String>) 
             .and_then(|leaves| leaves.get("font"))
             .and_then(Value::as_str)
         {
-            css.push_str(&format!(
-                "{selector}{{font-family:var(--rv-font-{font})}}\n"
-            ));
+            css.push_str(&font_rule(font, selector));
         }
     }
-    css.push_str(&figure_css(c));
+    css.push_str(&richview_chart_spec::css::figure_css(c));
     css.push_str(&drawn_marks_css(c, props));
     css
 }
@@ -166,9 +174,9 @@ fn drawn_marks_css(c: &Value, props: &BTreeMap<String, String>) -> String {
             ));
         }
         css.push_str(".rv-report__body>h2:first-child{padding-top:0;background:none}\n");
-        css.push_str(&format!(
-            ".rv-report__body thead th,.rv-chart-dialog thead th{{border-bottom:0}}.rv-report__body thead,.rv-chart-dialog thead{{background:{} left bottom/100% 8px no-repeat;{PRINT}}}\n",
-            rule("rule.table-head", 1.5, ink)
+        css.push_str(&pencil_table_css(
+            &[".rv-report__body", ".rv-chart-dialog"],
+            ink,
         ));
     }
     if c.pointer("/rules/style").and_then(Value::as_str) == Some("pencil") {
@@ -254,29 +262,6 @@ pub(super) fn slides_css(components: Option<&Value>, props: &BTreeMap<String, St
     css
 }
 
-/// An SVG path as a CSS image. The `view` box stretches to whatever size the background is
-/// given, so a stroke drawn once follows its element's width (or height).
-fn stroke_image(d: &str, view: (f64, f64, f64, f64), fill: &str) -> String {
-    let svg = format!(
-        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='{} {} {} {}' preserveAspectRatio='none'><path fill='{fill}' d='{d}'/></svg>",
-        view.0, view.1, view.2, view.3
-    );
-    let mut url = String::with_capacity(svg.len() + 40);
-    url.push_str("url(\"data:image/svg+xml,");
-    for ch in svg.chars() {
-        match ch {
-            '%' => url.push_str("%25"),
-            '#' => url.push_str("%23"),
-            '<' => url.push_str("%3C"),
-            '>' => url.push_str("%3E"),
-            '"' => url.push_str("%22"),
-            ch => url.push(ch),
-        }
-    }
-    url.push_str("\")");
-    url
-}
-
 /// The total inline space kept inside a chart's frame, in CSS pixels.
 pub(crate) fn frame_inset_px(document: &Value, print: bool) -> f64 {
     let padding = 40.0 * super::settings::frame_padding(document);
@@ -288,67 +273,4 @@ pub(crate) fn frame_inset_px(document: &Value, print: bool) -> f64 {
         Some("outline") => padding + if print { 4.0 } else { 0.0 },
         _ => 0.0,
     }
-}
-
-/// The structure of a chart's figure: its frame, and where its title and description sit
-/// (STY-01, STY-39). The default, a title over a description with the actions beside it, needs
-/// no rules; any other placement lays the figure out as one column whose parts are ordered, with
-/// the head's rows opened so each part moves on its own.
-fn figure_css(c: &Value) -> String {
-    let get = |name: &str| {
-        c.pointer(&format!("/figure/{name}"))
-            .and_then(Value::as_str)
-    };
-    let mut css = String::new();
-    match get("frame") {
-        Some("shaded") => css.push_str(".rv-chart{background:var(--rv-bg-chart);padding:1rem 1.25rem;border-radius:var(--rv-radius-m)}\n"),
-        Some("outline") => css.push_str(".rv-chart{border:2px solid var(--rv-ink);padding:1rem 1.25rem}\n"),
-        Some("rule-above") => css.push_str(".rv-chart{border-top:2px solid var(--rv-ink);padding-top:.75rem}\n"),
-        _ => {}
-    }
-    // The expanded view is a dialog, not a page block: it keeps no frame of its own.
-    if get("frame").is_some_and(|frame| frame != "none") {
-        css.push_str(".rv-chart.rv-chart--expanded{border:0;background:none;border-radius:0}\n");
-    }
-    let (title, description) = (get("title"), get("description"));
-    if title.unwrap_or("above") != "above" || description.unwrap_or("above") != "above" {
-        let order = |position: Option<&str>, above: u8, below: u8| {
-            if position.unwrap_or("above") == "above" {
-                above
-            } else {
-                below
-            }
-        };
-        // The title row keeps its actions at its right end (FEA-CH-43); a title set below the
-        // chart leaves them at the top right of the figure, where the expanded view has its own.
-        css.push_str(&format!(
-            ".rv-chart{{display:flex;flex-direction:column}}.rv-chart>*{{order:5}}.rv-chart .rv-chart__head{{display:contents}}.rv-chart .rv-chart__titlerow{{order:{}}}.rv-chart .rv-chart__subtitle{{order:{};flex:none}}.rv-chart--expanded>.rv-chart__actions{{order:3;align-self:flex-end;margin-left:0;justify-content:flex-end}}.rv-chart .rv-chart__method{{order:9}}\n",
-            order(title, 1, 7),
-            order(description, 2, 8),
-        ));
-        if title.unwrap_or("above") != "above" {
-            css.push_str(".rv-chart .rv-chart__titlerow{display:contents}.rv-chart .rv-chart__titlerow>.rv-chart__title{order:7;flex:none;margin-top:calc(var(--rv-line) * .5)}.rv-chart .rv-chart__titlerow>.rv-chart__actions{order:3;align-self:flex-end;margin:0}\n");
-            // A phone gives the icons no line of their own (Daniel, 17 Nov): up to 600 px the row
-            // is whole again, under the chart, with the icons at the right end of the title's
-            // first line as in every other style.
-            css.push_str("@media (max-width:600px){.rv-chart .rv-chart__titlerow{display:flex;margin-top:calc(var(--rv-line) * .5)}.rv-chart .rv-chart__titlerow>.rv-chart__title{order:0;flex:1 1 0;margin-top:0}.rv-chart .rv-chart__titlerow>.rv-chart__actions{order:0;align-self:auto;margin:calc(.5625 * var(--rv-size-base,1.125rem) - 16px) 0 0 auto}}\n");
-            // On paper the title and source note travel with the chart. Keep that unit compact
-            // so the following text can fill the space left when the figure floats.
-            css.push_str(concat!(
-                "@media print{",
-                ".rv-chart .rv-chart__titlerow,.rv-chart .rv-chart__titlerow>.rv-chart__title{margin-top:0}",
-                ".rv-report__body .rv-chart + .rv-source{margin-top:calc(var(--rv-line) * .25)}",
-                "}\n",
-            ));
-        }
-    }
-    if matches!(description, Some("below" | "below-boxed")) && title.unwrap_or("above") == "above" {
-        css.push_str(".rv-chart .rv-chart__subtitle{margin-top:calc(var(--rv-line) * .5)}\n");
-    }
-    if description == Some("below-boxed") {
-        css.push_str(
-            ".rv-chart .rv-chart__subtitle{border:1px solid var(--rv-rule);padding:.5rem .75rem}\n",
-        );
-    }
-    css
 }

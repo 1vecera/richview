@@ -65,8 +65,7 @@ fn main() {
     };
     fs::write(out.join("runtime_bytes.rs"), code).unwrap();
 
-    // Hosted app pages reuse the site's generated docs runtime. Single-server builds do not need
-    // it; hosted startup fails closed if a custom runtime directory omitted these assets.
+    // Both Cowork modes reuse the site's generated docs runtime, including setup and copy links.
     let docs = [
         ("DOCS_JS", "richview_docs.js"),
         ("DOCS_WASM", "richview_docs_bg.wasm"),

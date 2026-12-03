@@ -138,7 +138,8 @@ The two **columns** below compare total and mobile orders for the same periods o
 ::: column
 ```chart
 type: bar
-title: Total orders
+title: Launch week sold as much as two quiet months
+subtitle: Total orders
 data:
   inline:
     - {period: January, orders: 1810}
@@ -147,6 +148,7 @@ data:
     - {period: April, orders: 590}
     - {period: Launch week, orders: 1240}
 encoding: {x: period, y: orders}
+highlight: {by: period, include: [Launch week]}
 axes: {y: {min: 0, max: 2000}}
 ```
 
@@ -156,7 +158,8 @@ axes: {y: {min: 0, max: 2000}}
 ::: column
 ```chart
 type: bar
-title: Mobile orders
+title: Mobile took more than half of launch-week orders
+subtitle: Mobile orders
 data:
   inline:
     - {period: January, orders: 840}
@@ -165,6 +168,7 @@ data:
     - {period: April, orders: 280}
     - {period: Launch week, orders: 710}
 encoding: {x: period, y: orders}
+highlight: {by: period, include: [Launch week]}
 axes: {y: {min: 0, max: 2000}}
 ```
 

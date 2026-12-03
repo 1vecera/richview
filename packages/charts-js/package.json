@@ -1,0 +1,50 @@
+{
+  "name": "@richviewai/richview-charts",
+  "version": "0.1.0",
+  "description": "Build and draw RichView charts from TypeScript or JavaScript.",
+  "homepage": "https://richview.ai/docs/charts-library",
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./svg": {
+      "types": "./dist/svg.d.ts",
+      "import": "./dist/svg.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "import": "./dist/react.js"
+    }
+  },
+  "files": [
+    "dist",
+    "schema"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run check:types && npm run build && tsc -p test/tsconfig.json && node --disable-warning=ExperimentalWarning --test test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "check:types": "node tools/generate-types.mts --check",
+    "stage:wasm": "bash tools/stage-wasm.sh",
+    "rehearse": "bash tools/rehearse-release.sh"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/react": "19.2.7",
+    "typescript": "5.9.3",
+    "@types/node": "24.10.1"
+  },
+  "license": "MIT"
+}

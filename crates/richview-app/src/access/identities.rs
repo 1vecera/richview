@@ -104,6 +104,7 @@ fn start_session(state: &mut State, person: &str, cookie: &str, csrf: &str, at: 
         csrf: csrf.to_owned(),
         user: person.to_owned(),
         expires: at + SESSION_SECONDS,
+        verified_at: 0,
         scope: String::new(),
         org: None,
     });
@@ -117,9 +118,11 @@ pub(super) fn attach(
     identity: Identity,
 ) -> Result<bool, AccessError> {
     let name = provider_name(&identity.provider);
-    if Provider::parse(&identity.provider).is_none()
+    let oidc = state.tenancy == Tenancy::Single && identity.provider.starts_with("oidc:");
+    let max_subject_bytes = if oidc { 255 } else { MAX_SUBJECT_BYTES };
+    if (Provider::parse(&identity.provider).is_none() && !oidc)
         || identity.subject.is_empty()
-        || identity.subject.len() > MAX_SUBJECT_BYTES
+        || identity.subject.len() > max_subject_bytes
         || !identity.subject.bytes().all(|b| b.is_ascii_graphic())
     {
         return Err(AccessError::Invalid(format!(

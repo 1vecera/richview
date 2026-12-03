@@ -6,6 +6,8 @@ mod common;
 
 #[path = "alluvial_contract.rs"]
 mod alluvial_contract;
+#[path = "annotation_directions.rs"]
+mod annotation_directions;
 #[path = "area_contract.rs"]
 mod area_contract;
 #[path = "axis_domains.rs"]
@@ -158,6 +160,8 @@ mod surface_contract;
 mod svg_export;
 #[path = "temporal_value_forms.rs"]
 mod temporal_value_forms;
+#[path = "tick_label_edges.rs"]
+mod tick_label_edges;
 #[path = "tree_contract.rs"]
 mod tree_contract;
 #[path = "treemap_contract.rs"]

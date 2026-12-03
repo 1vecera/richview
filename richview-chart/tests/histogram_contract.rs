@@ -161,3 +161,38 @@ fn values_on_authored_edges_stay_in_their_exact_bins_on_the_grid() {
     // The grid can move 45 and 65 off their edges; the runtime still draws the exact rows' bins.
     common::runtime_matches_native(&spec, &rows);
 }
+
+#[test]
+fn a_count_axis_has_its_ticks_at_whole_numbers() {
+    // Ten in the fullest bin. A short plot wants five steps, and half an observation cannot be
+    // counted, so the axis counts in whole numbers at every width.
+    let rows: Vec<Value> = [(0.5, 2), (1.5, 6), (2.5, 10), (3.5, 5), (4.5, 1)]
+        .iter()
+        .flat_map(|(value, count)| (0..*count).map(move |_| json!({"value": value})))
+        .collect();
+    let mut spec = histogram(json!(rows));
+    spec["binning"] = json!({"extent": [0, 5], "count": 5});
+    for width in [320.0, 390.0, 672.0, 1280.0] {
+        let g = common::draw_at(&spec, &rows, width);
+        let panel = &g.panels[0];
+        let counts: Vec<&str> = panel
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                richview_chart::geometry::Item::Text(t)
+                    if t.role == richview_chart::geometry::Role::AxisLabel && t.bounds.right() <= panel.plot.x =>
+                {
+                    Some(t.text.as_str())
+                }
+                _ => None,
+            })
+            .collect();
+        assert!(counts.len() >= 2, "{width}: the count axis is labelled: {counts:?}");
+        for label in &counts {
+            let value: f64 = label
+                .parse()
+                .unwrap_or_else(|_| panic!("{width}: '{label}' is a number"));
+            assert_eq!(value.fract(), 0.0, "{width}: the count axis prints {counts:?}");
+        }
+    }
+}

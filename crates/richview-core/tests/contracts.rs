@@ -642,7 +642,7 @@ fn offline_reports_preserve_original_notices_for_every_bundled_canonical_font() 
         // The lettering face of hand-drawn is not a showcase face; the build packages this notice.
         (
             "Patrick Hand",
-            include_str!("../assets/font-licenses/patrick-hand.txt"),
+            include_str!("../../richview-chart-spec/assets/font-licenses/patrick-hand.txt"),
         ),
         (
             "Source Code Pro",

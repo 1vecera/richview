@@ -4,29 +4,63 @@ description: Histogram for the distribution of one continuous variable.
 styles: [scientific]
 ---
 
-Use a histogram to see the shape of one continuous variable, such as durations or sizes. The reference line marks the 90-second build target.
+Use a histogram to see the shape of one continuous variable, such as durations or sizes. The reference line marks four hours, the time many marathon runners train to beat.
 
 ```chart
 type: histogram
-title: Build durations (seconds)
+title: Runners bunch just under the four-hour mark
+subtitle: Finish times of 42 club runners at the spring marathon
 data:
   inline:
-    - { duration: 42 }
-    - { duration: 48 }
-    - { duration: 55 }
-    - { duration: 58 }
-    - { duration: 61 }
-    - { duration: 63 }
-    - { duration: 66 }
-    - { duration: 71 }
-    - { duration: 73 }
-    - { duration: 78 }
-    - { duration: 89 }
-    - { duration: 94 }
-    - { duration: 112 }
-encoding: { x: duration }
+    - { minutes: 209 }
+    - { minutes: 217 }
+    - { minutes: 218 }
+    - { minutes: 220 }
+    - { minutes: 221 }
+    - { minutes: 223 }
+    - { minutes: 223 }
+    - { minutes: 225 }
+    - { minutes: 233 }
+    - { minutes: 233 }
+    - { minutes: 235 }
+    - { minutes: 236 }
+    - { minutes: 237 }
+    - { minutes: 238 }
+    - { minutes: 238 }
+    - { minutes: 239 }
+    - { minutes: 239 }
+    - { minutes: 240 }
+    - { minutes: 242 }
+    - { minutes: 242 }
+    - { minutes: 244 }
+    - { minutes: 248 }
+    - { minutes: 250 }
+    - { minutes: 250 }
+    - { minutes: 251 }
+    - { minutes: 252 }
+    - { minutes: 254 }
+    - { minutes: 255 }
+    - { minutes: 257 }
+    - { minutes: 259 }
+    - { minutes: 261 }
+    - { minutes: 263 }
+    - { minutes: 263 }
+    - { minutes: 269 }
+    - { minutes: 269 }
+    - { minutes: 269 }
+    - { minutes: 276 }
+    - { minutes: 276 }
+    - { minutes: 278 }
+    - { minutes: 278 }
+    - { minutes: 289 }
+    - { minutes: 314 }
+encoding: { x: minutes }
+binning: { extent: [170, 330], count: 16 }
 annotations:
-  - { kind: line, at: { x: 90 }, text: Build target }
+  - { kind: line, at: { x: 240 }, text: Four hours }
+axes:
+  x: { label: Finish time (minutes) }
+  y: { label: Runners }
 ```
 
 ## Source
@@ -34,25 +68,59 @@ annotations:
 ````rmd
 ```chart
 type: histogram
-title: Build durations (seconds)
+title: Runners bunch just under the four-hour mark
+subtitle: Finish times of 42 club runners at the spring marathon
 data:
   inline:
-    - { duration: 42 }
-    - { duration: 48 }
-    - { duration: 55 }
-    - { duration: 58 }
-    - { duration: 61 }
-    - { duration: 63 }
-    - { duration: 66 }
-    - { duration: 71 }
-    - { duration: 73 }
-    - { duration: 78 }
-    - { duration: 89 }
-    - { duration: 94 }
-    - { duration: 112 }
-encoding: { x: duration }
+    - { minutes: 209 }
+    - { minutes: 217 }
+    - { minutes: 218 }
+    - { minutes: 220 }
+    - { minutes: 221 }
+    - { minutes: 223 }
+    - { minutes: 223 }
+    - { minutes: 225 }
+    - { minutes: 233 }
+    - { minutes: 233 }
+    - { minutes: 235 }
+    - { minutes: 236 }
+    - { minutes: 237 }
+    - { minutes: 238 }
+    - { minutes: 238 }
+    - { minutes: 239 }
+    - { minutes: 239 }
+    - { minutes: 240 }
+    - { minutes: 242 }
+    - { minutes: 242 }
+    - { minutes: 244 }
+    - { minutes: 248 }
+    - { minutes: 250 }
+    - { minutes: 250 }
+    - { minutes: 251 }
+    - { minutes: 252 }
+    - { minutes: 254 }
+    - { minutes: 255 }
+    - { minutes: 257 }
+    - { minutes: 259 }
+    - { minutes: 261 }
+    - { minutes: 263 }
+    - { minutes: 263 }
+    - { minutes: 269 }
+    - { minutes: 269 }
+    - { minutes: 269 }
+    - { minutes: 276 }
+    - { minutes: 276 }
+    - { minutes: 278 }
+    - { minutes: 278 }
+    - { minutes: 289 }
+    - { minutes: 314 }
+encoding: { x: minutes }
+binning: { extent: [170, 330], count: 16 }
 annotations:
-  - { kind: line, at: { x: 90 }, text: Build target }
+  - { kind: line, at: { x: 240 }, text: Four hours }
+axes:
+  x: { label: Finish time (minutes) }
+  y: { label: Runners }
 ```
 ````
 

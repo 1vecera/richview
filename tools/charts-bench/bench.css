@@ -1,0 +1,8 @@
+body {
+  margin: 20px;
+}
+
+#chart.echarts {
+  width: 900px;
+  height: 480px;
+}

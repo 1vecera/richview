@@ -28,7 +28,12 @@ pub(super) fn bearer(headers: &HeaderMap) -> Option<&str> {
     headers
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "))
+        .and_then(|v| v.split_once(' '))
+        .and_then(|(scheme, token)| {
+            scheme
+                .eq_ignore_ascii_case("bearer")
+                .then_some(token.trim_start_matches(' '))
+        })
 }
 
 /// A cookie's value from the `Cookie` header.
@@ -148,6 +153,31 @@ pub fn mutating(state: &AppState, headers: &HeaderMap) -> Result<Caller, Respons
         }
     }
     Ok(caller)
+}
+
+/// The headers of a form post with its CSRF token where the JSON routes read it: the token
+/// travels in the form body, and `mutating` looks for it in a header.
+pub fn with_csrf(headers: &HeaderMap, csrf: &str) -> HeaderMap {
+    let mut headers = headers.clone();
+    match header::HeaderValue::from_str(csrf) {
+        Ok(value) => {
+            headers.insert(header::HeaderName::from_static(CSRF_HEADER), value);
+        }
+        Err(_) => {
+            headers.remove(CSRF_HEADER);
+        }
+    }
+    headers
+}
+
+/// `mutating` for a form post, so the same guard decides as for the JSON routes: a known caller,
+/// the session's CSRF token and a same-origin request.
+pub fn mutating_form(
+    state: &AppState,
+    headers: &HeaderMap,
+    csrf: &str,
+) -> Result<Caller, Response> {
+    mutating(state, &with_csrf(headers, csrf))
 }
 
 /// The caller must hold `right` on the report; otherwise the answer says as little as possible.
@@ -384,7 +414,7 @@ fn user_json(principal: &Principal) -> serde_json::Value {
             "id": user.id, "name": user.name, "email": user.email, "role": user.role
         }),
         Principal::Service => json!({"id": "service", "name": "Service", "role": "admin"}),
-        Principal::Anonymous => serde_json::Value::Null,
+        Principal::Anonymous | Principal::DeletionStatus => serde_json::Value::Null,
     }
 }
 

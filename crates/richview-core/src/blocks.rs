@@ -208,36 +208,7 @@ fn key_order<'de, D: serde::Deserializer<'de>>(source: D, path: &[&str]) -> Vec<
     }
 }
 
-/// Whether a row set holds only flat rows, as the index of the first row that is not and the
-/// message to show. A row is a mapping of text, finite numbers, `true`/`false` and null; a nested
-/// mapping or list is not data a table or chart can read (TYP-38).
-pub(crate) fn flat_rows_problem(rows: &[Value]) -> Option<(usize, String)> {
-    for (index, row) in rows.iter().enumerate() {
-        let number = index + 1;
-        let Value::Object(row) = row else {
-            return Some((
-                index,
-                format!(
-                    "Row {number} is not a mapping of column names to values. Write each row as key: value pairs."
-                ),
-            ));
-        };
-        for (key, value) in row {
-            let kind = match value {
-                Value::Array(_) => "a list",
-                Value::Object(_) => "a mapping",
-                _ => continue,
-            };
-            return Some((
-                index,
-                format!(
-                    "Row {number}, key '{key}' holds {kind}. Rows hold only text, numbers, true, false or null; flatten it into separate columns."
-                ),
-            ));
-        }
-    }
-    None
-}
+pub(crate) use richview_chart_spec::validation::flat_rows_problem;
 
 /// The data file a block reads, named in its `data.csv` or `data.json`.
 struct DataFile<'a> {

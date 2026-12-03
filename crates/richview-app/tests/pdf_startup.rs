@@ -33,7 +33,7 @@ fn a_system_math_face_cannot_hide_a_missing_embedded_face() {
     let report = richview_core::document::render_document(document, &options).unwrap();
 
     let manifest: Value = serde_json::from_str(
-        &fs::read_to_string(workspace.join("crates/richview-core/assets/font-manifest.json"))
+        &fs::read_to_string(workspace.join("crates/richview-chart-spec/assets/font-manifest.json"))
             .unwrap(),
     )
     .unwrap();
@@ -43,7 +43,9 @@ fn a_system_math_face_cannot_hide_a_missing_embedded_face() {
         .iter()
         .find(|face| face["catalog"] == "fonts-math.css")
         .expect("the math face is shipped in the common manifest");
-    let css = fs::read_to_string(workspace.join("assets/fonts-math.css")).unwrap();
+    let css =
+        fs::read_to_string(workspace.join("crates/richview-chart-spec/assets/fonts-math.css"))
+            .unwrap();
     let payload = regex::Regex::new(r"data:font/woff2;base64,([A-Za-z0-9+/=]+)")
         .unwrap()
         .captures(&css)

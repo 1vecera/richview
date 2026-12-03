@@ -129,6 +129,9 @@ test("only targets whose sources hold a unit test run, a library's and a binary'
 test("integration tests that name a changed file or its folder by path read it at run time", async () => {
 	const { readerLiterals, testTargets } = await import("../lib/impact.mts");
 	assert.deepEqual(readerLiterals(["assets/showcase/showcase.css", "assets/report.css"]).sort(), ["assets/report.css", "assets/showcase", "assets/showcase/showcase.css"], "a one-segment folder is too broad to count");
+	// A test that walks a folder reads every file below it: a folder above the file's own counts as
+	// a whole quoted literal, so naming another path under it does not select the test.
+	assert.deepEqual(readerLiterals(["assets/showcase/themes/v05.rstyle.yaml"]).sort(), ['"assets/showcase"', '"assets/showcase/"', "assets/showcase/themes", "assets/showcase/themes/v05.rstyle.yaml"]);
 	assert.deepEqual(testTargets(["crates/richview-core/tests/palettes.rs", "richview-chart/tests/geometry.rs", "docs/x.rs"], graph), [
 		{ crate: "richview-core", test: "palettes" },
 		{ crate: "richview-chart", test: "geometry" },

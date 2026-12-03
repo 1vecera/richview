@@ -120,7 +120,7 @@ axes:
 
 ## Interactions
 
-- Hover or focus a dot to read its three coordinates, its group and its size. The dot grows and takes a ring in its own colour, as a scatter point does.
+- Hover or focus a dot to read its three coordinates, its group and its size. The dot grows and takes the dark outline, as a scatter point does.
 - Click a legend entry to remove a group and back.
 - Open the Table view, Download PNG or CSV, or Expand the chart.
 

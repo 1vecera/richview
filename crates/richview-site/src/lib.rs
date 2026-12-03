@@ -10,6 +10,8 @@ mod completion;
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 mod editing;
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+mod frame_height;
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 mod reveal;
 pub mod share;
 pub mod source_buffer;

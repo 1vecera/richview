@@ -24,6 +24,13 @@ use std::f64::consts::TAU;
 const RATIO: f64 = 16.0 / 9.0;
 /// Space kept around every word and the plot's edge.
 const PAD: f64 = 2.0;
+/// The least room between two words, in pixels, and how much more a taller word asks for, as a share
+/// of its box's height: the gap between two words is the sum of their two gaps, so small type is
+/// still set apart by a space and large type never runs into its neighbour.
+const GAP_MIN: f64 = 3.0;
+const GAP_SHARE: f64 = 0.1;
+/// Halvings between the smallest and the largest size when the words need a smaller scale to all fit.
+const FIT_STEPS: usize = 6;
 /// Most steps along the spiral for one word.
 const MAX_STEPS: usize = 40_000;
 /// Where on the ramp the smallest and the largest word sit.
@@ -39,8 +46,14 @@ struct Word {
     spot: Option<Rect>,
 }
 
+/// The room a word whose box is `h` tall keeps clear around it.
+fn gap_of(h: f64) -> f64 {
+    (GAP_SHARE * h).max(GAP_MIN)
+}
+
 /// The first free place for a box of `w` by `h` along a spiral out of the middle of `area`, as the
-/// centre of the box; `None` when the spiral leaves the area without one.
+/// centre of the box; `None` when the spiral leaves the area without one. `placed` holds the boxes
+/// already set, each grown by its own gap.
 fn find_spot(placed: &[Rect], w: f64, h: f64, area: &Rect) -> Option<[f64; 2]> {
     let [cx, cy] = area.center();
     if w + 2.0 * PAD > area.w || h + 2.0 * PAD > area.h {
@@ -57,7 +70,8 @@ fn find_spot(placed: &[Rect], w: f64, h: f64, area: &Rect) -> Option<[f64; 2]> {
         ];
         let bx = Rect::new(at[0] - w / 2.0, at[1] - h / 2.0, w, h);
         if bx.inside(area, 0.0) {
-            let clear = placed.iter().all(|p| !bx.inflate(PAD).overlaps(p, 0.0));
+            let own = bx.inflate(gap_of(h));
+            let clear = placed.iter().all(|p| !own.overlaps(p, 0.0));
             if clear {
                 return Some(at);
             }
@@ -264,39 +278,68 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
             })
         })
         .collect();
-    for (fi, words) in per_panel.iter_mut().enumerate() {
-        let Some(plan) = &plans[fi] else { continue };
-        for (w, &index) in words.iter_mut().zip(&plan.fraction) {
-            let fraction = plan.grid.at(index);
-            w.size = lo + (hi - lo) * fraction;
-            let t = if hi > lo { fraction } else { 0.5 };
-            w.color = ctx.readable(color::ramp(&ramp, RAMP_FROM + (1.0 - RAMP_FROM) * t));
-        }
-        let order = &plan.order;
-        let area = plots[fi];
-        let mut placed: Vec<Rect> = Vec::new();
-        let mut spots: Vec<(usize, Rect)> = Vec::new();
-        for &k in order {
-            let (w, h) = {
-                let b = ctx
-                    .style
-                    .font
-                    .bounds(&words[k].text, words[k].size, 0.0, 0.0, Anchor::Middle);
-                (b.w, b.h)
-            };
-            if let Some(at) = find_spot(&placed, w, h, &area) {
-                let bx = Rect::new(at[0] - w / 2.0, at[1] - h / 2.0, w, h);
-                placed.push(bx);
-                spots.push((k, bx));
+    // Sets every panel's words at the sizes `hi` gives them, packs them, and answers how many found no
+    // room. The scale is one for every panel (TYP-36).
+    let pack = |hi: f64, per_panel: &mut [Vec<Word>]| -> usize {
+        let mut without = 0usize;
+        for (fi, words) in per_panel.iter_mut().enumerate() {
+            let Some(plan) = &plans[fi] else { continue };
+            for (w, &index) in words.iter_mut().zip(&plan.fraction) {
+                let fraction = plan.grid.at(index);
+                w.size = lo + (hi - lo) * fraction;
+                let t = if hi > lo { fraction } else { 0.5 };
+                w.color = ctx.readable(color::ramp(&ramp, RAMP_FROM + (1.0 - RAMP_FROM) * t));
+                w.spot = None;
+            }
+            let area = plots[fi];
+            // Each box grown by its own gap, so that two words stand a gap of each apart.
+            let mut placed: Vec<Rect> = Vec::new();
+            let mut spots: Vec<(usize, Rect)> = Vec::new();
+            for &k in &plan.order {
+                let (w, h) = {
+                    let b = ctx
+                        .style
+                        .font
+                        .bounds(&words[k].text, words[k].size, 0.0, 0.0, Anchor::Middle);
+                    (b.w, b.h)
+                };
+                if let Some(at) = find_spot(&placed, w, h, &area) {
+                    let bx = Rect::new(at[0] - w / 2.0, at[1] - h / 2.0, w, h);
+                    placed.push(bx.inflate(gap_of(h)));
+                    spots.push((k, bx));
+                } else {
+                    without += 1;
+                }
+            }
+            // Centre the cloud in the plot; it only moves within the room it already has.
+            if let Some(first) = spots.first().map(|(_, bx)| *bx) {
+                let all = spots.iter().fold(first, |a, (_, r)| a.union(r));
+                let (dx, dy) = (area.center()[0] - all.center()[0], area.center()[1] - all.center()[1]);
+                for (k, bx) in spots {
+                    words[k].spot = Some(Rect::new(bx.x + dx, bx.y + dy, bx.w, bx.h));
+                }
             }
         }
-        // Centre the cloud in the plot; it only moves within the room it already has.
-        if let Some(first) = placed.first() {
-            let all = placed.iter().fold(*first, |a, r| a.union(r));
-            let (dx, dy) = (area.center()[0] - all.center()[0], area.center()[1] - all.center()[1]);
-            for (k, bx) in spots {
-                words[k].spot = Some(Rect::new(bx.x + dx, bx.y + dy, bx.w, bx.h));
+        without
+    };
+    // A word that finds no room is dropped, and with the largest first a large word can be dropped while
+    // small ones are drawn. When every word has room at the smallest size, the largest is the biggest
+    // that still lets them all in, found by halving between the two.
+    if pack(hi, &mut per_panel) > 0 && hi > lo {
+        if pack(lo, &mut per_panel) == 0 {
+            let (mut fits, mut over) = (lo, hi);
+            for _ in 0..FIT_STEPS {
+                let mid = 0.5 * (fits + over);
+                if pack(mid, &mut per_panel) == 0 {
+                    fits = mid;
+                } else {
+                    over = mid;
+                }
             }
+            pack(fits, &mut per_panel);
+        } else {
+            // Even the smallest size leaves words out: keep the largest scale, and say which words.
+            pack(hi, &mut per_panel);
         }
     }
     let mut panels: Vec<Panel> = Vec::new();
@@ -373,7 +416,9 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
     }
     if unplaced > 0 {
         ctx.note.push(format!(
-            "{unplaced} words found no room and are only in the table and the keyboard order"
+            "{} found no room and {} only in the table and the keyboard order",
+            super::count(unplaced, "word", "words"),
+            super::verb(unplaced, "is", "are")
         ));
     }
     ctx.note

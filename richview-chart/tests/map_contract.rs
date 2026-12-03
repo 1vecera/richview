@@ -374,3 +374,74 @@ fn a_window_stops_at_the_map_s_edge_and_at_the_closest_zoom() {
     assert_eq!(g.panels[0].x, whole.panels[0].x);
     assert_eq!(g.panels[0].observations.len(), whole.panels[0].observations.len());
 }
+
+/// A dark style whose ramp starts next to its no-data fill, as Sleek's does: the low end
+/// steps away from that fill, and the key names the fill "No data".
+#[test]
+fn a_country_without_a_row_never_reads_as_a_low_value() {
+    use richview_chart::block::ChartBlock;
+    use richview_chart::color::{self, Oklch};
+    use richview_chart::layout::{ChartTheme, Options, layout};
+    let (spec, mut rows) = fixture();
+    rows.push(json!({"country": "Portugal", "share": 0}));
+    let theme = ChartTheme {
+        surface: "#090d14".into(),
+        rule_soft: "#181d24".into(),
+        ramp: vec!["#182233".into(), "#2e5fd6".into(), "#8bbbfa".into()],
+        ..ChartTheme::default()
+    };
+    let no_data = color::parse(&theme.rule_soft).unwrap();
+    let block = ChartBlock::from_value(&spec).unwrap();
+    for width in WIDTHS {
+        let g = layout(
+            &block,
+            &rows,
+            &theme,
+            &Options {
+                width,
+                ..Options::default()
+            },
+        );
+        let fills: Vec<Oklch> = g
+            .panels
+            .iter()
+            .flat_map(|p| &p.items)
+            .filter_map(|i| match i {
+                Item::Area { fill, obs: Some(_), .. } => Some(fill.color.oklch()),
+                _ => None,
+            })
+            .collect();
+        assert!(!fills.is_empty());
+        // An enclosed country without a row keeps the no-data fill over a valued host.
+        for c in fills.iter().filter(|c| color::delta_e(**c, no_data) > 1e-3) {
+            assert!(
+                color::delta_e(*c, no_data) >= 0.08,
+                "a valued country {c:?} at {width} px"
+            );
+        }
+        let key: Vec<&str> = g
+            .figure_items
+            .iter()
+            .filter_map(|i| match i {
+                Item::Text(t) => Some(t.text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(key.first(), Some(&"No data"), "{key:?} at {width} px");
+        // The key's texts stand clear of each other and inside the figure.
+        let boxes: Vec<_> = g
+            .figure_items
+            .iter()
+            .filter_map(|i| match i {
+                Item::Text(t) => Some(t.bounds),
+                _ => None,
+            })
+            .collect();
+        for (k, a) in boxes.iter().enumerate() {
+            assert!(a.x >= -0.5 && a.right() <= width + 0.5, "{a:?} at {width} px");
+            for b in &boxes[k + 1..] {
+                assert!(!a.overlaps(b, 0.0), "{a:?} {b:?} at {width} px");
+            }
+        }
+    }
+}

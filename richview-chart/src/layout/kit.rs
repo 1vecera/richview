@@ -4,7 +4,7 @@
 //! once with [`plan`], builds each panel's frame with [`frame`], draws its marks on that frame and
 //! closes with [`finish`].
 
-use super::{BASELINE_WIDTH, Ctx, FACET_GAP_Y, GRID_WIDTH, LABEL_GAP, MIN_PLOT, Painted, Style};
+use super::{BASELINE_WIDTH, Ctx, FACET_GAP_Y, GRID_WIDTH, LABEL_GAP, MIN_PLOT, Painted, Style, place};
 use crate::axis::{self, CategoryLayout, ValueAxis, ValueSpec, Zero};
 use crate::block::Orientation;
 use crate::diag::Level;
@@ -12,7 +12,7 @@ use crate::geometry::{
     Anchor, DropReason, Face, Item, Legend, Observation, Panel, Path, Rect, Role, Stroke, Swatch, Targeting,
 };
 use crate::numbers::Format;
-use serde_json::json;
+use serde_json::{Value, json};
 
 /// Most lines a horizontal category name wraps to (FEA-CH-26).
 const NAME_LINES: usize = 4;
@@ -378,7 +378,7 @@ pub(super) fn frame_with(
             .map(|l| ctx.style.figures.width(l, size) / 2.0)
             .fold(0.0, f64::max);
         let left = outer.x + gutter.max(first_w);
-        Rect::new(left, top, outer.right() - left - last_w.max(4.0), plot_h)
+        Rect::new(left, top, outer.right() - left - last_w - super::TICK_EDGE, plot_h)
     } else {
         let left = outer.x + value.widest(&ctx.style.figures, size) + LABEL_GAP;
         Rect::new(left, top, outer.right() - left - right_room, plot_h)
@@ -622,6 +622,87 @@ fn unfit_check(ctx: &mut Ctx, unfit: &[&String], fix: &str) {
         None,
         json!({"names": unfit}),
     );
+}
+
+/// The author's annotations on a chart of named categories against values (FEA-CH-32): the
+/// anchor's `x`, or the category field, names a category as its row writes it, and its `y`, or
+/// the value field, a value on the value axis, whichever way the chart lies. `fields` are the
+/// category field and the value field. Call it once the marks stand: the text keeps clear of
+/// them, and a value the chart printed by itself gives way to it (FEA-CH-29).
+pub(super) fn category_annotations(
+    ctx: &mut Ctx,
+    frame: &Frame,
+    names: &[&str],
+    fields: [&str; 2],
+    marks: &mut Vec<Item>,
+) {
+    if ctx.block.annotations.is_empty() {
+        return;
+    }
+    let mut taken: Vec<Rect> = frame
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Text(text) => Some(text.bounds),
+            _ => None,
+        })
+        .collect();
+    let value_at = |value: &Value| place::numeric_anchor(value).map(|v| frame.at(v));
+    let category_at = |value: &Value| {
+        let key = match value {
+            Value::String(text) => text.clone(),
+            other => other.to_string(),
+        };
+        names.iter().position(|name| *name == key).map(|c| frame.center(c))
+    };
+    let (category_keys, value_keys) = (["x", fields[0]], ["y", fields[1]]);
+    let categories = place::Along {
+        keys: &category_keys,
+        map: &category_at,
+    };
+    let values = place::Along {
+        keys: &value_keys,
+        map: &value_at,
+    };
+    let (across, down) = if frame.horizontal {
+        (values, categories)
+    } else {
+        (categories, values)
+    };
+    place::annotations_along(ctx, frame.plot, across, down, marks, &mut taken, &[]);
+    let notes: Vec<Rect> = marks
+        .iter()
+        .filter_map(|item| match item {
+            Item::Text(text) if text.role == Role::Annotation => Some(text.bounds),
+            _ => None,
+        })
+        .collect();
+    let mut covered = Vec::new();
+    marks.retain(|item| match item {
+        Item::Text(text) if text.role == Role::Label && notes.iter().any(|note| note.overlaps(&text.bounds, 1.0)) => {
+            covered.push((text.text.clone(), text.bounds));
+            false
+        }
+        _ => true,
+    });
+    for (text, bounds) in covered {
+        ctx.drop_label(&text, DropReason::Collision, "value", Some(bounds));
+    }
+}
+
+/// Redraws the zero baseline as an ordinary gridline. A plot whose values all lie on one side of
+/// zero reaches past it only for the room its marks need, an arrow's length or a hexagon's
+/// height, so a baseline there would run through the marks that sit nearest to it.
+pub(super) fn soft_zero_line(ctx: &Ctx, items: &mut [Item]) {
+    let rule = Style::rgba(ctx.style.rule_soft);
+    for item in items {
+        if let Item::Line { stroke, role, .. } = item
+            && *role == Role::Baseline
+        {
+            *stroke = Stroke::solid(rule, GRID_WIDTH);
+            *role = Role::Grid;
+        }
+    }
 }
 
 /// Value gridlines, tick labels and the zero baseline.
@@ -929,7 +1010,7 @@ pub(super) fn xy_frame(
     for (px, label) in &ticks {
         // The first and last labels stay inside the figure; they lean off their tick if need be.
         let half = ctx.style.figures.width(label, size) / 2.0;
-        let at = px.clamp(outer.x + half, (outer.right() - half).max(outer.x + half));
+        let at = super::tick_label_x(*px, half, *outer);
         items.push(Item::Text(ctx.text(
             label,
             at,

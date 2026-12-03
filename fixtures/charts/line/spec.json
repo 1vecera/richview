@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "type": "line",
+  "title": "CZ leads since March",
+  "encoding": {"x": "date", "y": "share", "color": "country"},
+  "axes": {"y": {"format": "percent", "label": "Share"}},
+  "highlight": {"by": "country", "include": ["CZ"]},
+  "annotations": [
+    {"kind": "point", "at": {"date": "2026-03-01", "share": 0.288}, "text": "Price cut"},
+    {"kind": "line", "at": {"y": 0.25}, "text": "Target"}
+  ],
+  "theme": {"preset": "midnight", "colors": {"brand": "oklch(0.55 0.24 264)"}, "text-size": "large"}
+}

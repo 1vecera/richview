@@ -37,6 +37,9 @@ struct Stage {
 struct Texts {
     /// The value of each stage on the chart.
     labels: Vec<String>,
+    /// The same values, a scale word written as the axis's letter, for a column too narrow for it.
+    #[serde(default)]
+    short: Vec<String>,
     /// Each stage's share of the first stage and of the one before; empty when there is none.
     of_first: Vec<String>,
     of_previous: Vec<String>,
@@ -155,6 +158,10 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
                 };
                 Texts {
                     labels: stages.iter().map(|s| numbers::value(s.value, &label_format)).collect(),
+                    short: stages
+                        .iter()
+                        .map(|s| numbers::compact(s.value, &label_format))
+                        .collect(),
                     of_first: stages.iter().map(|s| share(s.value, first)).collect(),
                     of_previous: stages
                         .iter()
@@ -175,13 +182,21 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
     let name_w = widest(&all, &|s| s.name.clone()).min(pw * NAME_SHARE);
     // The author's `auto_annotations: false` draws no value column and keeps no room for one.
     let values = block.auto_annotations;
-    let value_w = if values {
+    let value_room = pw * VALUE_SHARE;
+    let widest_value = |short: bool| {
         texts
             .iter()
-            .flat_map(|t| &t.labels)
+            .flat_map(|t| if short { &t.short } else { &t.labels })
             .map(|l| ctx.text_width(l))
             .fold(0.0f64, f64::max)
-            .min(pw * VALUE_SHARE)
+    };
+    // Each value prints in its own form. Where a scale word is wider than the column, the values
+    // that take one write it as the axis's letter, so a phone's column drops none; a value that
+    // prints whole stays whole.
+    let short =
+        values && widest_value(false) > value_room + 0.5 && texts.iter().all(|t| t.short.len() == t.labels.len());
+    let value_w = if values {
+        widest_value(short).min(value_room)
     } else {
         0.0
     };
@@ -279,7 +294,8 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
                 ctx.drop_label(&s.name, DropReason::Density, "name", Some(bounds));
             }
             if values {
-                let value_text = texts[fi].labels[k].clone();
+                let column = if short { &texts[fi].short } else { &texts[fi].labels };
+                let value_text = column[k].clone();
                 let t = ctx.text_mid(
                     &value_text,
                     outer.right() - LABEL_GAP,

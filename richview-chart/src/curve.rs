@@ -91,29 +91,61 @@ fn controls(points: &[[f64; 2]], strength: f64) -> Vec<[[f64; 2]; 2]> {
 /// M4 reduction of one run in pixel space: per pixel column keep the first, lowest, highest and
 /// last point, which draws identically to the full run (FEA-CH-17).
 pub fn m4(points: &[[f64; 2]]) -> Vec<[f64; 2]> {
+    m4_at_scale(points, 1.0, 0.0)
+}
+
+pub(crate) fn m4_at_scale(points: &[[f64; 2]], scale: f64, backing_width: f64) -> Vec<[f64; 2]> {
+    m4_stream(points.iter().copied(), scale, backing_width)
+}
+
+/// The backing column in the renderer's canvas coordinates. Plot x is already in chart space,
+/// and the viewport starts at backing column zero.
+pub(crate) fn backing_column(x: f64, scale: f64) -> f64 {
+    (x * scale).floor()
+}
+
+pub(crate) fn m4_stream(
+    points: impl ExactSizeIterator<Item = [f64; 2]>,
+    scale: f64,
+    backing_width: f64,
+) -> Vec<[f64; 2]> {
     if points.len() <= 4 {
-        return points.to_vec();
+        return points.collect();
     }
+    let column = |x: f64| {
+        let pixel = x * scale;
+        // Bound f32 vertex and width conversion, division, and clip-space normalization.
+        // Subtracting the clip origin can affect columns near the left edge too.
+        let error = f64::from(f32::EPSILON) * (2.0 * pixel.abs() + backing_width);
+        (backing_width == 0.0 || (pixel - pixel.round()).abs() > error).then(|| pixel.floor())
+    };
     let mut out = Vec::new();
-    let mut i = 0;
-    while i < points.len() {
-        let column = points[i][0].floor();
-        let start = i;
-        let (mut lo, mut hi) = (i, i);
-        while i < points.len() && points[i][0].floor() == column {
-            if points[i][1] < points[lo][1] {
-                lo = i;
+    let mut points = points.enumerate().peekable();
+    while let Some(first) = points.next() {
+        let Some(bucket) = column(first.1[0]) else {
+            // An uncertain point can witness either adjacent column. Retain it independently
+            // so it cannot displace the certain first, last or extreme in either column.
+            if out.last() != Some(&first.1) {
+                out.push(first.1);
             }
-            if points[i][1] > points[hi][1] {
-                hi = i;
+            continue;
+        };
+        let (mut lo, mut hi, mut last) = (first, first, first);
+        while let Some(&next) = points.peek().filter(|(_, point)| column(point[0]) == Some(bucket)) {
+            if next.1[1] < lo.1[1] {
+                lo = next;
             }
-            i += 1;
+            if next.1[1] > hi.1[1] {
+                hi = next;
+            }
+            last = next;
+            points.next();
         }
-        let mut picks = [start, lo, hi, i - 1];
-        picks.sort_unstable();
-        for p in picks {
-            if out.last() != Some(&points[p]) {
-                out.push(points[p]);
+        let mut picks = [first, lo, hi, last];
+        picks.sort_unstable_by_key(|(index, _)| *index);
+        for (_, point) in picks {
+            if out.last() != Some(&point) {
+                out.push(point);
             }
         }
     }
@@ -199,5 +231,112 @@ mod tests {
         let cols = columns(&[0.2, 0.7, 1.1], &[1.0, 3.0, 5.0]);
         assert_eq!(cols.len(), 2);
         assert_eq!((cols[0].mean, cols[0].min, cols[0].max), (2.0, 1.0, 3.0));
+    }
+
+    fn backing_witnesses(points: &[[f64; 2]], column: impl Fn(f64) -> i64) -> Vec<[f64; 2]> {
+        let mut columns = std::collections::BTreeMap::<i64, Vec<usize>>::new();
+        for (i, [x, _]) in points.iter().enumerate() {
+            columns.entry(column(*x)).or_default().push(i);
+        }
+        let mut keep = vec![false; points.len()];
+        for indices in columns.values() {
+            let first = indices[0];
+            let last = *indices.last().unwrap();
+            let (mut low, mut high) = (first, first);
+            for &i in indices {
+                if points[i][1] < points[low][1] {
+                    low = i;
+                }
+                if points[i][1] > points[high][1] {
+                    high = i;
+                }
+            }
+            for i in [first, low, high, last] {
+                keep[i] = true;
+            }
+        }
+        points
+            .iter()
+            .zip(keep)
+            .filter_map(|(&point, keep)| keep.then_some(point))
+            .collect()
+    }
+
+    #[test]
+    fn fractional_canvas_width_keeps_the_last_peak_before_a_backing_boundary() {
+        let points = [
+            [400.01, 0.0],
+            [400.05, 1.0],
+            [400.12, -1.0],
+            [400.14, 2.0],
+            [400.18, 0.0],
+        ];
+        let scale = crate::layout::canvas_draw_scale(801.0, 1.25);
+        assert_eq!(backing_column(points[1][0], scale), 499.0);
+        assert_eq!(backing_column(points[1][0], 1.25), 500.0);
+        assert_eq!(
+            backing_witnesses(&points, |x| (x / 801.0 * 1001.0).floor() as i64),
+            points
+        );
+        assert_eq!(m4_at_scale(&points, scale, 1001.0), points);
+    }
+
+    #[test]
+    fn fractional_and_integer_canvas_scales_match_independent_backing_witnesses() {
+        for width in 600..=1200 {
+            let css = f64::from(width);
+            for dpr in [1.25, 1.5, 1.75, 2.625, 3.0] {
+                let pixels = (css * dpr).round() as u32;
+                let mut points = Vec::new();
+                let mut border = Vec::new();
+                for boundary in [17, pixels / 3, pixels * 2 / 3, pixels - 2] {
+                    for (offset, y) in [
+                        (-0.46, 2.0),
+                        (-0.36, -1.0),
+                        (-0.28, 4.0),
+                        (-0.18, 0.0),
+                        (-0.08, -2.0),
+                        (0.06, 3.0),
+                        (0.17, 1.0),
+                        (0.27, 7.0),
+                        (0.39, -4.0),
+                        (0.45, 6.0),
+                    ] {
+                        let x = (f64::from(boundary) + offset) / f64::from(pixels) * css;
+                        points.push([x, y]);
+                    }
+                    let x = (f64::from(boundary) / f64::from(pixels) * css) as f32;
+                    border.push([f64::from(x.next_down()), 1.5]);
+                    border.push([f64::from(x.next_up()), 2.5]);
+                    if boundary == 17 {
+                        // Clip-space subtraction shifts a left-edge point by more than its x ULP.
+                        // These interior witnesses disappear if the error bound omits canvas width.
+                        for (offset, y) in [(-6e-5, 0.5), (-3e-5, 0.8), (-1e-5, 0.6)] {
+                            let x = (f64::from(boundary) + offset) / f64::from(pixels) * css;
+                            border.push([x, y]);
+                        }
+                    }
+                }
+                let scale = crate::layout::canvas_draw_scale(css, dpr);
+                let ideal_column = |x: f64| (x / css * f64::from(pixels)).floor() as i64;
+                assert_eq!(
+                    m4_at_scale(&points, scale, f64::from(pixels)),
+                    backing_witnesses(&points, ideal_column),
+                    "{width}px at {dpr}",
+                );
+                points.extend(&border);
+                points.sort_by(|a, b| a[0].total_cmp(&b[0]));
+                let reduced = m4_at_scale(&points, scale, f64::from(pixels));
+                let shader_column = |x: f64| {
+                    let clip = x as f32 / css as f32 * 2.0 - 1.0;
+                    ((f64::from(clip) + 1.0) * 0.5 * f64::from(pixels)).floor() as i64
+                };
+                let ideal = backing_witnesses(&points, ideal_column);
+                let shader = backing_witnesses(&points, shader_column);
+                for witness in border.iter().chain(&ideal).chain(&shader) {
+                    assert!(reduced.contains(witness), "{width}px at {dpr} lost {witness:?}");
+                }
+            }
+        }
     }
 }

@@ -8,21 +8,26 @@ Use an icicle chart to show the parts of a whole and the parts inside them as st
 
 ```chart
 type: icicle
-title: Engineering is the largest group, then sales
-subtitle: Thousands of dollars; width is budget, colour is the top-level group
+title: Images weigh more than all the code on the page
+subtitle: Kilobytes sent for one product page; width is size, colour is the kind of file
 data:
   inline:
-    - {part: Engineering}
-    - {part: Platform, group: Engineering}
-    - {part: Core, group: Platform, budget: 260}
-    - {part: Product, group: Engineering, budget: 310}
-    - {part: Sales}
-    - {part: EMEA, group: Sales, budget: 240}
-    - {part: Americas, group: Sales, budget: 260}
-    - {part: Operations, budget: 180}
-encoding: {label: part, parent: group, y: budget}
+    - { part: Images }
+    - { part: Hero photo, kind: Images, kb: 820 }
+    - { part: Gallery, kind: Images, kb: 640 }
+    - { part: Icons, kind: Images, kb: 60 }
+    - { part: Scripts }
+    - { part: Framework, kind: Scripts, kb: 310 }
+    - { part: App code, kind: Scripts, kb: 220 }
+    - { part: Analytics, kind: Scripts, kb: 140 }
+    - { part: Fonts }
+    - { part: Display font, kind: Fonts, kb: 110 }
+    - { part: Text font, kind: Fonts, kb: 90 }
+    - { part: Styles, kb: 70 }
+    - { part: HTML, kb: 40 }
+encoding: { label: part, parent: kind, y: kb }
 axes:
-  y: {unit: k}
+  y: { unit: kB }
 ```
 
 ## Source
@@ -30,21 +35,26 @@ axes:
 ````rmd
 ```chart
 type: icicle
-title: Engineering is the largest group, then sales
-subtitle: Thousands of dollars; width is budget, colour is the top-level group
+title: Images weigh more than all the code on the page
+subtitle: Kilobytes sent for one product page; width is size, colour is the kind of file
 data:
   inline:
-    - {part: Engineering}
-    - {part: Platform, group: Engineering}
-    - {part: Core, group: Platform, budget: 260}
-    - {part: Product, group: Engineering, budget: 310}
-    - {part: Sales}
-    - {part: EMEA, group: Sales, budget: 240}
-    - {part: Americas, group: Sales, budget: 260}
-    - {part: Operations, budget: 180}
-encoding: {label: part, parent: group, y: budget}
+    - { part: Images }
+    - { part: Hero photo, kind: Images, kb: 820 }
+    - { part: Gallery, kind: Images, kb: 640 }
+    - { part: Icons, kind: Images, kb: 60 }
+    - { part: Scripts }
+    - { part: Framework, kind: Scripts, kb: 310 }
+    - { part: App code, kind: Scripts, kb: 220 }
+    - { part: Analytics, kind: Scripts, kb: 140 }
+    - { part: Fonts }
+    - { part: Display font, kind: Fonts, kb: 110 }
+    - { part: Text font, kind: Fonts, kb: 90 }
+    - { part: Styles, kb: 70 }
+    - { part: HTML, kb: 40 }
+encoding: { label: part, parent: kind, y: kb }
 axes:
-  y: {unit: k}
+  y: { unit: kB }
 ```
 ````
 

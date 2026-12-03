@@ -303,7 +303,7 @@
       "paths": [
         "assets/showcase/fonts/",
         "scripts/fonts/",
-        "crates/richview-core/assets/font-manifest.json"
+        "crates/richview-chart-spec/assets/"
       ],
       "steps": [
         "fonts"

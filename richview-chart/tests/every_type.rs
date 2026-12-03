@@ -38,6 +38,27 @@ fn every_new_type_has_a_golden_fixture_that_meets_the_contract() {
     }
 }
 
+/// A note stands as a line of its own under the plot (FEA-CH-14): it opens with a capital letter or
+/// a figure, never with a small letter as a fragment does.
+#[test]
+fn every_note_opens_as_a_line_of_its_own() {
+    let mut noted = 0;
+    for kind in ChartType::all() {
+        let Some((spec, rows)) = fixture(kind.name()) else {
+            continue;
+        };
+        for width in WIDTHS {
+            let Some(note) = draw_at(&spec, &rows, width).note else {
+                continue;
+            };
+            noted += 1;
+            let first = note.chars().next().expect("a note has text");
+            assert!(!first.is_lowercase(), "{} at {width} px: {note}", kind.name());
+        }
+    }
+    assert!(noted > 0, "no fixture has a note");
+}
+
 #[test]
 fn every_fixture_names_a_type_the_engine_draws() {
     let dir = format!("{}/tests/fixtures/types", env!("CARGO_MANIFEST_DIR"));

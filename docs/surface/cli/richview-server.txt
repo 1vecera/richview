@@ -26,9 +26,9 @@ Options:
       --org-report-limit <ORG_REPORT_LIMIT>
           Maximum live reports per hosted organization [env: RICHVIEW_ORG_REPORT_LIMIT=] [default: 50]
       --mail-outbox <MAIL_OUTBOX>
-          Local delivery outbox for hosted verification mail [env: RICHVIEW_MAIL_OUTBOX=]
+          Local delivery outbox for invitations or hosted verification mail [env: RICHVIEW_MAIL_OUTBOX=]
       --smtp-host <SMTP_HOST>
-          TLS SMTP relay for hosted verification mail [env: RICHVIEW_SMTP_HOST=]
+          TLS SMTP relay for invitations or hosted verification mail [env: RICHVIEW_SMTP_HOST=]
       --smtp-port <SMTP_PORT>
           SMTP submission port [env: RICHVIEW_SMTP_PORT=] [default: 587]
       --smtp-tls <SMTP_TLS>
@@ -36,9 +36,9 @@ Options:
       --smtp-user <SMTP_USER>
           SMTP login; the password comes only from RICHVIEW_SMTP_PASSWORD [env: RICHVIEW_SMTP_USER]
       --mail-from <MAIL_FROM>
-          Sender mailbox for hosted mail [env: RICHVIEW_MAIL_FROM=]
+          Sender mailbox for outgoing mail [env: RICHVIEW_MAIL_FROM=]
       --mail-daily-limit <MAIL_DAILY_LIMIT>
-          Maximum hosted messages accepted per UTC day [env: RICHVIEW_MAIL_DAILY_LIMIT=] [default: 1000]
+          Maximum messages accepted per UTC day [env: RICHVIEW_MAIL_DAILY_LIMIT=] [default: 1000]
       --signup-account-limit <SIGNUP_ACCOUNT_LIMIT>
           Maximum hosted accounts; raising it requires restarting the server [env: RICHVIEW_SIGNUP_ACCOUNT_LIMIT=] [default: 500]
       --org-creation-limit <ORG_CREATION_LIMIT>
@@ -49,6 +49,12 @@ Options:
           Who can read a report until its owner shares it: private, org or public [env: RICHVIEW_DEFAULT_VISIBILITY=] [default: private]
       --admin-email <ADMIN_EMAIL>
           Creates this admin on first start when the server has no people yet; the password comes from RICHVIEW_ADMIN_PASSWORD [env: RICHVIEW_ADMIN_EMAIL=]
+      --oidc-issuer <OIDC_ISSUER>
+          OpenID Connect issuer of this organization's identity provider [env: RICHVIEW_OIDC_ISSUER=]
+      --oidc-client-id <OIDC_CLIENT_ID>
+          [env: RICHVIEW_OIDC_CLIENT_ID=]
+      --oidc-client-secret <OIDC_CLIENT_SECRET>
+          [env: RICHVIEW_OIDC_CLIENT_SECRET]
       --github-client-id <GITHUB_CLIENT_ID>
           Lets people sign in with GitHub; the client secret comes only from RICHVIEW_GITHUB_CLIENT_SECRET. Hosted mode only [env: RICHVIEW_GITHUB_CLIENT_ID=]
       --microsoft-client-id <MICROSOFT_CLIENT_ID>

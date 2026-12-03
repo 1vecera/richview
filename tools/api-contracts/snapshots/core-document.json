@@ -20,23 +20,8 @@
       },
       {
         "name": "Diagnostic",
-        "kind": "struct",
-        "declaration": "# [ derive ( Debug , Clone , Serialize , Deserialize , PartialEq ) ] pub struct Diagnostic",
-        "publicFields": [
-          "pub level : String",
-          "pub code : String",
-          "pub message : String",
-          "# [ serde ( skip_serializing_if = \"Option::is_none\" , default ) ] pub fix : Option < String >",
-          "# [ serde ( skip_serializing_if = \"Option::is_none\" , default ) ] pub expected : Option < String >",
-          "# [ serde ( skip_serializing_if = \"Option::is_none\" , default ) ] pub retry : Option < bool >",
-          "pub path : String",
-          "# [ serde ( skip_serializing_if = \"Option::is_none\" , default ) ] pub file : Option < String >",
-          "# [ serde ( skip_serializing_if = \"Option::is_none\" , default ) ] pub line : Option < usize >",
-          "# [ serde ( skip_serializing_if = \"Option::is_none\" , default ) ] pub column : Option < usize >",
-          "# [ serde ( skip_serializing_if = \"Option::is_none\" , default ) ] pub tag : Option < String >",
-          "# [ serde ( skip_serializing_if = \"Option::is_none\" , default ) ] pub details : Option < Value >"
-        ],
-        "privateFields": false
+        "kind": "use",
+        "declaration": "pub use richview_chart_spec : : Diagnostic ;"
       },
       {
         "name": "Document",
@@ -213,46 +198,6 @@
         ]
       },
       {
-        "name": "impl Diagnostic",
-        "kind": "impl",
-        "types": [
-          "Diagnostic"
-        ],
-        "declaration": "impl Diagnostic",
-        "members": [
-          {
-            "name": "expected",
-            "kind": "fn",
-            "declaration": "pub fn expected ( mut self , expected : impl Into < String > ) - > Self"
-          },
-          {
-            "name": "fix",
-            "kind": "fn",
-            "declaration": "pub fn fix ( mut self , fix : impl Into < String > ) - > Self"
-          },
-          {
-            "name": "in_file",
-            "kind": "fn",
-            "declaration": "pub fn in_file ( mut self , file : impl Into < String > ) - > Self"
-          },
-          {
-            "name": "new",
-            "kind": "fn",
-            "declaration": "pub fn new ( level : & str , code : & str , message : impl Into < String > , path : impl Into < String > , ) - > Self"
-          },
-          {
-            "name": "retry",
-            "kind": "fn",
-            "declaration": "pub fn retry ( mut self , retry : bool ) - > Self"
-          },
-          {
-            "name": "with_details",
-            "kind": "fn",
-            "declaration": "pub fn with_details ( mut self , details : Value ) - > Self"
-          }
-        ]
-      },
-      {
         "name": "impl Document",
         "kind": "impl",
         "types": [
@@ -380,6 +325,26 @@
     ],
     "declarations": [
       {
+        "name": "Diagnostic",
+        "kind": "struct",
+        "declaration": "# [ derive ( Debug , Clone , Serialize , Deserialize , PartialEq ) ] pub struct Diagnostic",
+        "publicFields": [
+          "pub level : String",
+          "pub code : String",
+          "pub message : String",
+          "# [ serde ( skip_serializing_if = \"Option::is_none\" , default ) ] pub fix : Option < String >",
+          "# [ serde ( skip_serializing_if = \"Option::is_none\" , default ) ] pub expected : Option < String >",
+          "# [ serde ( skip_serializing_if = \"Option::is_none\" , default ) ] pub retry : Option < bool >",
+          "pub path : String",
+          "# [ serde ( skip_serializing_if = \"Option::is_none\" , default ) ] pub file : Option < String >",
+          "# [ serde ( skip_serializing_if = \"Option::is_none\" , default ) ] pub line : Option < usize >",
+          "# [ serde ( skip_serializing_if = \"Option::is_none\" , default ) ] pub column : Option < usize >",
+          "# [ serde ( skip_serializing_if = \"Option::is_none\" , default ) ] pub tag : Option < String >",
+          "# [ serde ( skip_serializing_if = \"Option::is_none\" , default ) ] pub details : Option < Value >"
+        ],
+        "privateFields": false
+      },
+      {
         "name": "LearnSection",
         "kind": "struct",
         "declaration": "# [ derive ( Debug , Clone , Serialize , Deserialize ) ] pub struct LearnSection",
@@ -430,6 +395,56 @@
         "name": "check_document",
         "kind": "fn",
         "declaration": "pub fn check_document ( mut document : crate : : Document , options : & RenderOptions , ) - > Result < CheckReport , Vec < Diagnostic > >"
+      },
+      {
+        "name": "impl Diagnostic",
+        "kind": "impl",
+        "types": [
+          "Diagnostic"
+        ],
+        "declaration": "impl Diagnostic",
+        "members": [
+          {
+            "name": "at",
+            "kind": "fn",
+            "declaration": "pub fn at ( self , line : usize , tag : & str ) - > Self"
+          },
+          {
+            "name": "expected",
+            "kind": "fn",
+            "declaration": "pub fn expected ( mut self , expected : impl Into < String > ) - > Self"
+          },
+          {
+            "name": "fix",
+            "kind": "fn",
+            "declaration": "pub fn fix ( mut self , fix : impl Into < String > ) - > Self"
+          },
+          {
+            "name": "in_file",
+            "kind": "fn",
+            "declaration": "pub fn in_file ( mut self , file : impl Into < String > ) - > Self"
+          },
+          {
+            "name": "new",
+            "kind": "fn",
+            "declaration": "pub fn new ( level : & str , code : & str , message : impl Into < String > , path : impl Into < String > , ) - > Self"
+          },
+          {
+            "name": "retry",
+            "kind": "fn",
+            "declaration": "pub fn retry ( mut self , retry : bool ) - > Self"
+          },
+          {
+            "name": "with_details",
+            "kind": "fn",
+            "declaration": "pub fn with_details ( mut self , details : Value ) - > Self"
+          },
+          {
+            "name": "with_location",
+            "kind": "fn",
+            "declaration": "pub fn with_location ( mut self , line : Option < usize > , tag : & str ) - > Self"
+          }
+        ]
       },
       {
         "name": "learn_bundle",

@@ -110,6 +110,75 @@ fn circle_areas_follow_the_totals_and_overlaps_follow_their_sizes() {
     }
 }
 
+/// The words drawn as labels, with their boxes.
+fn label_texts(g: &Geometry) -> Vec<(String, richview_chart::geometry::Rect)> {
+    g.panels
+        .iter()
+        .flat_map(|p| &p.items)
+        .filter_map(|i| match i {
+            Item::Text(t) if t.role == richview_chart::geometry::Role::Label => Some((t.text.clone(), t.bounds)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn overlaps_print_their_values_within_the_label_budget() {
+    let (spec, rows) = fixture();
+    // Wide: the four overlaps (210, 180, 150, 70) print, each in a region of its own, the sets by name.
+    let g = draw_at(&spec, &rows, 1440.0);
+    let labels = label_texts(&g);
+    for value in ["210", "180", "150", "70"] {
+        assert!(labels.iter().any(|(t, _)| t == value), "{value} is printed: {labels:?}");
+    }
+    for name in ["Email", "App", "Web"] {
+        assert!(labels.iter().any(|(t, _)| t == name), "{name} is named");
+    }
+    assert!(g.dropped.iter().all(|d| d.kind.as_deref() != Some("overlap-value")));
+    // Each value stands inside its own overlap's outline.
+    let panel = &g.panels[0];
+    for (text, bounds) in labels.iter().filter(|(t, _)| t.parse::<f64>().is_ok()) {
+        let heading = panel
+            .observations
+            .iter()
+            .find(|o| o.readout.lines[0].value == *text && o.readout.heading.contains(" and "))
+            .map(|o| o.area.unwrap())
+            .expect("an overlap with this value");
+        assert!(
+            bounds.inside(&heading, 1.0),
+            "{text} stands inside the box of its overlap"
+        );
+    }
+    // A pair's value counts the middle too, and the note says so.
+    assert!(
+        g.note
+            .as_deref()
+            .unwrap_or_default()
+            .contains("counts the part all three share")
+    );
+    // A phone's budget is three: the three largest print, the smallest is reported as dropped.
+    let narrow = draw_at(&spec, &rows, 320.0);
+    let printed = label_texts(&narrow)
+        .iter()
+        .filter(|(t, _)| t.parse::<f64>().is_ok())
+        .count();
+    assert!(printed <= 3, "{printed} values on a phone");
+    assert!(
+        printed
+            + narrow
+                .dropped
+                .iter()
+                .filter(|d| d.kind.as_deref() == Some("overlap-value"))
+                .count()
+            == 4
+    );
+    // The author's switch keeps the values off.
+    let mut quiet = spec.clone();
+    quiet["auto_annotations"] = json!(false);
+    let g = draw_at(&quiet, &rows, 1440.0);
+    assert!(label_texts(&g).iter().all(|(t, _)| t.parse::<f64>().is_err()));
+}
+
 #[test]
 fn the_pointer_finds_the_smallest_region_by_its_outline() {
     let (spec, rows) = fixture();
@@ -195,9 +264,10 @@ fn a_set_name_is_drawn_inside_its_circle_or_reported() {
     let (spec, rows) = fixture();
     for width in WIDTHS {
         let g = draw_at(&spec, &rows, width);
-        let names = g
-            .items()
-            .filter(|i| matches!(i, Item::Text(t) if t.role == richview_chart::geometry::Role::Label))
+        // The overlaps' values are labels too; the names are the labels that are not numbers.
+        let names = label_texts(&g)
+            .iter()
+            .filter(|(t, _)| t.parse::<f64>().is_err())
             .count();
         let dropped = g
             .dropped

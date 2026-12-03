@@ -1,0 +1,108 @@
+{
+  "id": "drafts-hosted-deletion",
+  "title": "Draft card: hosted data and account deletion",
+  "status": "draft",
+  "summary": "Daniel requested self-service data and account deletion on 30 November 2026. This proposal records the scope and shared-organization default for review; it does not establish legal compliance or change an accepted answer.",
+  "items": [
+    {
+      "id": "DRAFT-42",
+      "part": "04c-features-surfaces",
+      "kind": "feature",
+      "importance": "key",
+      "refId": "F-HOSTED-DELETION",
+      "group": "Hosted accounts",
+      "title": "Delete hosted data or an account",
+      "question": "What does a signed-in person delete through Delete my data and Delete my account, and what happens to shared organization reports and copies?",
+      "why": "Daniel requested both options for hosted RichView. People need to understand the scope and remaining copies before they confirm an irreversible deletion.",
+      "proposed": "Hosted RichView offers Delete my data and Delete my account on Account. Both require recent verification of the current person and deliberate confirmation of the exact scope; authority never comes from a supplied person ID. Delete my data removes the person-controlled reports, all their versions and stored attachments in the confirmed scope while keeping the account. Delete my account removes the account, credentials, sessions, memberships, invitations and applicable person-controlled content. Sole-member organizations are removed; shared organizations require another owner and keep their organizational reports under that owner. Before confirmation the person sees what remains and how to request erasure or restriction of personal content in shared material. A contested or legally retained item follows a verified request and recorded purpose or exception, not an automatic claim of permanent retention. At access revocation the server durably records the deletion job. It resumes at startup and through maintenance until its stores succeed or are named pending. A status-only token, if issued, is returned once, stored as a digest, audited, limited to that job and expires on completion or after a bounded time. It cannot change scope or grant account or report access. Completion covers all applicable stores or names every outstanding item and its deadline; it never claims immediate erasure of recipient downloads or all backups. The service clears the current browser's stored drafts where supported and explains cleanup on other devices. Production rollout and irreversible production deletion wait for Daniel's go.",
+      "options": [
+        {
+          "label": "Explicit data and account scopes, with a shared-content request path",
+          "detail": "Provides both requested options, shows what stays and routes requests about shared content for review."
+        },
+        {
+          "label": "Account removal with content handled manually",
+          "detail": "Offers fewer automatic deletion controls and requires separate handling of report content."
+        },
+        {
+          "label": "Email-only handling",
+          "detail": "Leaves both requested self-service actions unavailable."
+        }
+      ],
+      "recommendation": "Explicit data and account scopes with a shared-content request path, as Daniel requested both self-service options.",
+      "confidence": "stated",
+      "sources": [
+        {
+          "label": "Daniel requested GDPR compliance and Delete my data and Delete my account options",
+          "ref": "Daniel's request of 30 November 2026",
+          "date": "2026-11-30"
+        },
+        {
+          "label": "Hosted roles and governance",
+          "ref": "FEA-SF-19"
+        },
+        {
+          "label": "Hosted privacy and report visibility",
+          "ref": "OPN-54"
+        },
+        {
+          "label": "Hosted and local product boundaries",
+          "ref": "INT-36"
+        },
+        {
+          "label": "Explicit deletion and version tombstones",
+          "ref": "ARC-21, TYP-64"
+        }
+      ],
+      "conflicts": "Supplements the existing deletion and governance semantics; accepted answers remain unchanged. Shared report retention is a proposed default, not a blanket legal exception."
+    },
+    {
+      "id": "DRAFT-43",
+      "part": "04c-features-surfaces",
+      "kind": "feature",
+      "importance": "key",
+      "refId": "F-HOSTED-DELETION-PAGES",
+      "group": "Hosted accounts",
+      "title": "The Account page's two deletions",
+      "question": "How does a signed-in person reach, understand and confirm Delete my data and Delete my account on the hosted Account page, and what do the pages say and never say?",
+      "why": "DRAFT-42 decides what each deletion does. People reach it only through the Account page, and an irreversible action needs words that match what the server does: nothing less than what stays, and no promise the code does not keep.",
+      "proposed": "The hosted Account page ends with one quiet section, Delete your data or your account, with two separate rows: Delete my data and Delete my account. Each opens its own page with three steps in order. First, what the action deletes and what stays, in words taken from the server's own preflight, with the reports and organizations named, a request path (daniel@richview.ai) for personal content inside other people's reports, and a line for each thing RichView cannot reach from here: copies others downloaded, backups and drafts on other devices. Second, confirm it is you: the password for a password account, a fresh sign-in with a connected provider otherwise, and the verified-email link the server sends when the provider does not say when the person signed in; the verification counts for ten minutes and for either deletion, and the Account page says when it is standing. Third, the deliberate confirmation: for each shared organization the person owns with no other owner, a named successor; then the exact words (delete my data, delete my account) typed by the person.\n\n- **No promise the code does not keep.** The pages never claim compliance with a law, that everything is gone, or a time for completion. A data deletion that the server is still carrying out says so and asks for nothing more. An account deletion says the account is closed and the removal is not finished, because the server's acceptance is a pending job.\n- **A closed account.** The answer that closes the account signs the person out, asks the browser to clear its stored drafts, and shows a status key once, on that page, never in an address. A public status page takes the key in a form body and says what is still being removed; a missing key is stated as 'no record', which does not prove that everything is gone.\n- **Failures.** A wrong password, wrong words or an expired verification delete nothing and say so. A deletion that may have started says that, never that nothing happened, and does not offer sign-in.\n- **Forms.** The pages are server-rendered forms that work without script. Every form goes through the same CSRF and origin guard as the JSON routes and calls their handlers, so the rules of DRAFT-42 are kept in one place.\n- **Gone.** The Account page's sentence that sent people to the Impressum to delete an account.",
+      "options": [
+        {
+          "label": "Server-rendered pages with three steps and a typed confirmation",
+          "detail": "Works without script and reuses the JSON routes' guard and handlers; the person reads the plan before they are asked to prove who they are."
+        },
+        {
+          "label": "One dialog on the Account page",
+          "detail": "Shorter to reach, but it needs script the hosted pages do not carry and puts a long plan and a verification inside a small surface."
+        },
+        {
+          "label": "A single Delete everything button",
+          "detail": "Merges the two scopes DRAFT-42 keeps apart and hides what stays."
+        }
+      ],
+      "recommendation": "Server-rendered pages with three steps and a typed confirmation, so each action can be read, verified and confirmed on its own.",
+      "confidence": "proposed",
+      "sources": [
+        {
+          "label": "Daniel requested Delete my data and Delete my account options",
+          "ref": "Daniel's request of 30 November 2026",
+          "date": "2026-11-30"
+        },
+        {
+          "label": "Delete hosted data or an account",
+          "ref": "DRAFT-42"
+        },
+        {
+          "label": "Hosted roles and governance",
+          "ref": "FEA-SF-19"
+        },
+        {
+          "label": "Hosted privacy and report visibility",
+          "ref": "OPN-54"
+        }
+      ],
+      "conflicts": "Supplements DRAFT-42 and replaces the Account page's line that sent people to the Impressum; accepted answers remain unchanged. The words of what stays come from the server's preflight and follow it if it changes."
+    }
+  ]
+}

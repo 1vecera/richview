@@ -1,5 +1,63 @@
 use super::*;
 
+#[test]
+fn compact_lines_keep_share_and_preview_image_bytes() {
+    use richview_chart::payload::{Payload, Quant};
+    use serde_json::{Value, json};
+    let rows: Vec<Vec<Value>> = (0..600)
+        .map(|i| {
+            vec![
+                json!(i),
+                json!(i % 100),
+                json!(if i % 2 == 0 { "North" } else { "South" }),
+                json!(if i % 3 == 0 { "A" } else { "B" }),
+            ]
+        })
+        .collect();
+    let shown: Vec<Value> = (0..600).map(|i| json!(i % 100)).collect();
+    let legacy = Payload {
+        block: json!({"type":"line", "title":"Rates", "encoding":{"x":"x", "y":"y", "color":"series", "facet":"facet"},
+            "controls":[{"kind":"filter", "field":"series", "options":["North", "South"]}]}),
+        columns: vec!["x".into(), "y".into(), "series".into(), "facet".into()],
+        rows: rows.clone(),
+        quant: [(
+            "y".into(),
+            Quant {
+                min: 0.0,
+                max: 99.0,
+                steps: 99,
+                resolution: Some(1.0),
+            },
+        )]
+        .into(),
+        shown: [("y".into(), shown.clone())].into(),
+        ..Payload::default()
+    };
+    let mut cells: Vec<Vec<Value>> = (0..4)
+        .map(|i| rows.iter().map(|r| r[i].clone()).collect())
+        .collect();
+    cells.push(shown);
+    let mut compact = richview_chart::columns::encode(&cells).unwrap();
+    compact.shown.push("y".into());
+    let encoded = Payload {
+        compact: Some(compact),
+        rows: Vec::new(),
+        shown: Default::default(),
+        ..legacy.clone()
+    };
+    let a = vec![serde_json::to_value(legacy).unwrap()];
+    let b = vec![serde_json::to_value(encoded).unwrap()];
+    assert_eq!(chart_svg(&a), chart_svg(&b));
+    assert_eq!(
+        card_png("Rates", "Daniel", "scientific", &a).unwrap(),
+        card_png("Rates", "Daniel", "scientific", &b).unwrap()
+    );
+    assert_eq!(
+        chart_picture_png("scientific", &a, 600, 450, 1.0).unwrap(),
+        chart_picture_png("scientific", &b, 600, 450, 1.0).unwrap()
+    );
+}
+
 fn card(style: &str, lead: Lead) -> ShareCard {
     ShareCard {
         title: "Why the measurement gap keeps widening & what to do about it".into(),
@@ -515,7 +573,9 @@ fn a_faceted_chart_shows_its_first_row_of_panels() {
     let source = "# Sets\n\n```chart\ntype: scatter\ntitle: Four sets\ndata:\n  inline:\n    - {set: I, x: 1, y: 2}\n    - {set: II, x: 1, y: 3}\n    - {set: III, x: 2, y: 2}\n    - {set: IV, x: 2, y: 4}\n    - {set: I, x: 3, y: 5}\nencoding: {x: x, y: y, facet: set}\n```\n";
     let charts = charts_of(source);
     let sets = |width: f64| {
-        let rows = top::first(&charts, width).unwrap().rows;
+        let top::FirstRows::Objects(rows) = top::first(&charts, width).unwrap().rows else {
+            panic!("the scatter fixture uses legacy object rows")
+        };
         richview_chart::rows::distinct(&rows, "set")
     };
     assert_eq!(sets(1072.0), ["I", "II"]);

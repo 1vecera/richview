@@ -196,7 +196,7 @@ pub fn stage(root: &Path, public: &Path) -> Result<()> {
         let entry = entry?;
         fs::copy(entry.path(), folder.join(entry.file_name()))?;
     }
-    let notices = root.join("crates/richview-core/assets/font-licenses");
+    let notices = root.join("crates/richview-chart-spec/assets/font-licenses");
     let mut sections = String::new();
     for (family, upstream, file, role, reason) in NOTICES {
         let notice = fs::read_to_string(notices.join(file))?;
@@ -256,7 +256,7 @@ mod tests {
         assert!(found > 0);
         for (_, _, file, ..) in NOTICES {
             assert!(
-                root.join("crates/richview-core/assets/font-licenses")
+                root.join("crates/richview-chart-spec/assets/font-licenses")
                     .join(file)
                     .is_file(),
                 "{file}"

@@ -525,7 +525,7 @@ fn a_stage_letters_its_charts_in_a_face_the_engine_measures() {
         ("air", "Geist Mono,"),
         ("scientific", "RichView Code,"),
         ("brutalist", "Space Mono,"),
-        ("hand-drawn", "Patrick Hand,"),
+        ("hand-drawn", "Patrick Hand Figures, Patrick Hand,"),
     ] {
         let deck = render_in(DECK, style).html;
         let faces: Vec<String> = deck

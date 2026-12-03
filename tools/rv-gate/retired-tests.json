@@ -1645,6 +1645,11 @@
 		{
 			"test": "crates/richview-build/src/documentation.rs::documentation_build_renders_both_install_states_and_preserves_gallery_sources",
 			"reason": "Split into one test for each install state (the_private_, the_before_launch_ and the_launch_documentation_build_renders_and_preserves_gallery_sources) so the three stagings run on separate threads; each runs the same assertions the loop ran."
+		},
+		{
+			"test": "crates/richview-build/src/manifest.rs::wasm_from_takes_only_a_folder_of_exactly_the_three_raw_modules",
+			"reason": "Renamed to wasm_from_takes_only_a_folder_of_exactly_the_four_raw_modules when the docs chart Wasm became a fourth raw module on the --wasm-from path; it makes the same assertions for four modules.",
+			"commit": "5fab04b79"
 		}
 	]
 }

@@ -742,11 +742,11 @@ async fn browser_error_pages_use_the_signed_out_chrome_without_changing_api_erro
             .to_vec(),
     )
     .unwrap();
-    // The signed-out chrome: the mark home above the card, the legal links below.
+    // A single-server error uses Cowork’s signed-out chrome and omits the service operator’s legal links.
     assert!(
         body.contains(
             "<header class=\"auth-head\"><a class=\"auth-brand\" href=\"https://richview.ai/\""
-        ) && body.contains("<footer class=\"auth-foot\">")
+        ) && !body.contains("<footer class=\"auth-foot\">")
             && body.contains("Not found")
     );
     let wrong_method = host
@@ -805,43 +805,23 @@ async fn browser_error_pages_use_the_signed_out_chrome_without_changing_api_erro
 }
 
 #[tokio::test]
-async fn cowork_site_navigation_points_to_the_main_website() {
+async fn local_sign_in_uses_the_cowork_form_without_hosted_signup_or_mail() {
     let host = Host::new();
-    let (_, body) = host.call("GET", "/", None, json!({})).await;
-    assert!(body.contains("href=\"https://richview.ai/\" aria-label=\"RichView home\""));
-    for (href, label) in [
-        ("https://richview.ai/docs/", "Docs"),
-        ("https://richview.ai/docs/charts", "Gallery"),
-        (
-            "https://richview.ai/showcase/openai-vs-anthropic/",
-            "Flagship report",
-        ),
-        ("https://richview.ai/docs/charts", "Chart gallery"),
-        ("https://richview.ai/impressum", "Impressum"),
-        ("https://richview.ai/privacy", "Privacy"),
-        ("https://richview.ai/licenses", "Font licences"),
-    ] {
-        assert!(
-            body.contains(&format!("href=\"{href}\">{label}</a>")),
-            "missing destination for {label}"
+    let (status, body) = host.call("GET", "/", None, json!({})).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("Sign in to RichView"));
+    assert!(
+        body.contains(r#"class="auth-brand" href="https://richview.ai/"#)
+            || body.contains(r#"href="https://richview.ai/" aria-label="RichView home""#)
+    );
+    assert!(body.contains(r#"action="/ui/sign-in""#));
+    for path in ["/forgot", "/sign-up", "/ui/orgs"] {
+        assert!(!body.contains(&format!(r#"href="{path}""#)));
+        assert_eq!(
+            host.call("GET", path, None, json!({})).await.0,
+            StatusCode::NOT_FOUND
         );
     }
-    let header = body
-        .split("<header class=\"nav\">")
-        .nth(1)
-        .unwrap()
-        .split("</header>")
-        .next()
-        .unwrap();
-    let footer = body
-        .split("<footer class=\"foot\">")
-        .nth(1)
-        .unwrap()
-        .split("</footer>")
-        .next()
-        .unwrap();
-    assert!(!header.contains("href=\"/"));
-    assert!(!footer.contains("href=\"/"));
 }
 
 #[tokio::test]
@@ -2144,7 +2124,13 @@ mod matrix {
     fn allowed(rule: Rule, role: Role) -> bool {
         match rule {
             Rule::Public | Rule::Shared | Rule::SignIn | Rule::Session | Rule::Preview => true,
-            Rule::View | Rule::Edit | Rule::Manage | Rule::Share | Rule::Delete => {
+            Rule::BrowserSession | Rule::DeletionStatus => false,
+            Rule::View
+            | Rule::Edit
+            | Rule::EditPage
+            | Rule::Manage
+            | Rule::Share
+            | Rule::Delete => {
                 matches!(role, Role::Owner | Role::Admin)
             }
             Rule::Publish => !matches!(role, Role::Anonymous | Role::Reader),
@@ -2220,6 +2206,22 @@ mod matrix {
                     let (status, body) = host
                         .call(spec.method, &path, who.as_deref(), body_for(&spec))
                         .await;
+                    if spec.rule == Rule::EditPage {
+                        // A bearer token is not a browser session. The editor sends all such
+                        // callers to sign in, before looking up the report (as the view page does).
+                        assert_eq!(status, StatusCode::SEE_OTHER, "{role:?} on {}", spec.path);
+                        let missing = path_for(&host, &spec, "no-such-report").await;
+                        let (missing_status, missing_body) = host
+                            .call(spec.method, &missing, who.as_deref(), body_for(&spec))
+                            .await;
+                        assert_eq!(
+                            (status, body),
+                            (missing_status, missing_body),
+                            "{role:?} on {}",
+                            spec.path
+                        );
+                        continue;
+                    }
                     let denied = matches!(
                         status,
                         StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN | StatusCode::NOT_FOUND

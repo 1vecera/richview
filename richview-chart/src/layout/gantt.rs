@@ -337,8 +337,9 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
                 series: None,
                 obs: None,
             });
-            let half = font.width(label, size) / 2.0;
-            let at = tx.clamp(outer.x + half, (outer.right() - half).max(outer.x + half));
+            // The figures face draws the label, so it measures it.
+            let half = ctx.style.figures.width(label, size) / 2.0;
+            let at = super::tick_label_x(*tx, half, *outer);
             items.push(Item::Text(ctx.text(
                 label,
                 at,

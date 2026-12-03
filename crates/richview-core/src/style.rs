@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use std::{collections::BTreeMap, sync::OnceLock};
 
 pub(crate) mod background;
-mod brand;
+use richview_chart_spec::{brand, theme::on_accent};
 pub mod checks;
 pub(crate) mod code;
 mod components;
@@ -28,7 +28,7 @@ pub struct ResolvedStyle {
 
 /// The five builtins in the order of STY-07. `sleek` is the default (STY-06).
 pub fn builtin_style_names() -> &'static [&'static str] {
-    &["sleek", "air", "scientific", "brutalist", "hand-drawn"]
+    &richview_chart_spec::theme::BASE_PRESETS
 }
 
 /// The builtin every cascade starts from when it names none (STY-17).
@@ -185,22 +185,6 @@ pub fn custom_properties_to_css(props: &Value) -> Result<String, Vec<Diagnostic>
 
 /// Custom properties for resolved tokens. A `-phone` token replaces its base token at
 /// phone widths, so every consumer of `--rv-size-h2` follows the narrow scale.
-/// The token a chart readout's border takes instead of the hairline. A panel with no shadow is
-/// told from the chart by its border alone, so it takes whichever of `rule` and `ink-faint`
-/// contrasts more with the panel's fill; a panel with a shadow keeps the hairline (STY-41 as
-/// assumed).
-fn readout_edge(props: &BTreeMap<String, String>) -> Option<&'static str> {
-    use richview_chart::color;
-    let get = |name: &str| props.get(name).map(String::as_str);
-    if get("--rv-shadow-float").is_some_and(|shadow| shadow.trim() != "none") {
-        return None;
-    }
-    let panel = color::parse(get("--rv-bg-elev").or(get("--rv-bg"))?)?;
-    let rule = color::parse(get("--rv-rule")?)?;
-    let faint = color::parse(get("--rv-ink-faint")?)?;
-    (color::contrast(faint, panel) > color::contrast(rule, panel)).then_some("--rv-ink-faint")
-}
-
 fn token_css(props: &BTreeMap<String, String>) -> String {
     let (phone, wide): (Vec<_>, Vec<_>) = props
         .iter()
@@ -224,14 +208,9 @@ fn token_css(props: &BTreeMap<String, String>) -> String {
     css
 }
 
-const PHONE_SUFFIX: &str = "-phone";
+use richview_chart_spec::settings::{PHONE_SUFFIX, size_token};
 
-/// Characters no style grammar admits. A sink refuses a value that has one instead of
-/// escaping it, so a refusal points at a grammar that is missing (TYP-51).
-pub(crate) fn sink_refuses(value: &str) -> bool {
-    value.contains([';', '{', '}', '<', '>', '\\', '@'])
-        || value.to_ascii_lowercase().contains("url(")
-}
+pub(crate) use richview_chart_spec::css::sink_refuses;
 
 /// The typed serializer's last check: drop any property whose value a sink refuses and fail
 /// the render with an internal error that names the key.
@@ -504,7 +483,12 @@ pub fn resolve_styles(refs: &[String], diagnostics: &mut Vec<Diagnostic>) -> Res
         }
     }
     settings::apply(&mut merged);
-    derive_author_colours(&mut merged, palette, colours_at.as_deref(), diagnostics);
+    richview_chart_spec::theme::derive_author_colours(
+        &mut merged,
+        palette,
+        colours_at.as_deref(),
+        diagnostics,
+    );
     background::derive(
         &mut merged,
         background_at.as_deref().unwrap_or("background"),
@@ -533,7 +517,7 @@ pub fn resolve_styles(refs: &[String], diagnostics: &mut Vec<Diagnostic>) -> Res
     }
     let mut css = token_css(&props);
     css.push_str(&format!(":root{{color-scheme:{scheme}}}\n"));
-    if let Some(edge) = readout_edge(&props) {
+    if let Some(edge) = richview_chart_spec::css::readout_edge(&props) {
         css.push_str(&format!(":root{{--rv-readout-rule:var({edge})}}\n"));
     }
     css.push_str(&motion_css(&merged["motion"]));
@@ -596,22 +580,11 @@ pub fn resolve_styles(refs: &[String], diagnostics: &mut Vec<Diagnostic>) -> Res
     }
 }
 
-/// The bundled font catalogs in embedding order. Native builds compile them in; WebAssembly
-/// builds leave them out, so the runtime every interactive report embeds stays small.
-#[cfg(not(target_arch = "wasm32"))]
-const BUNDLED_FONT_CATALOGS: [&str; 5] = [
-    include_str!("../assets/fonts-editorial.css"),
-    include_str!("../assets/fonts-brutalist.css"),
-    include_str!("../assets/fonts-scientific.css"),
-    include_str!("../assets/fonts-sleek.css"),
-    include_str!("../assets/fonts-hand-drawn.css"),
-];
-
 /// The supplied math face, selected after Markdown has produced actual MathML.
 pub(crate) fn math_font_css() -> String {
     #[cfg(not(target_arch = "wasm32"))]
     {
-        catalog_faces(include_str!("../../../assets/fonts-math.css"))
+        catalog_faces(crate::font_assets::MATH_CATALOG)
             .into_iter()
             .map(|(_, face)| format!("{face}\n"))
             .collect()
@@ -632,7 +605,10 @@ pub(crate) fn math_font_css() -> String {
 /// as `richview-fonts.css` for the hosts that render reports there.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn bundled_font_catalog() -> String {
-    BUNDLED_FONT_CATALOGS.concat()
+    crate::font_assets::CATALOGS
+        .iter()
+        .map(|(_, css)| *css)
+        .collect()
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -657,9 +633,9 @@ fn font_catalog() -> &'static [(String, &'static str)] {
     {
         static CATALOG: OnceLock<Vec<(String, &'static str)>> = OnceLock::new();
         CATALOG.get_or_init(|| {
-            BUNDLED_FONT_CATALOGS
-                .into_iter()
-                .flat_map(catalog_faces)
+            crate::font_assets::CATALOGS
+                .iter()
+                .flat_map(|(_, css)| catalog_faces(css))
                 .collect()
         })
     }
@@ -801,124 +777,6 @@ fn recipe_layer(name: &str) -> Option<&'static Value> {
         .get(name)
 }
 
-/// Text set on the accent, as in Brutalist's knockout metric (STY-33): white or black, whichever
-/// stands out more. One of the two always reaches 4.5:1, so any accent that meets its own floor
-/// can carry text (STY-73).
-fn on_accent(merged: &mut Value) {
-    use richview_chart::color;
-    let Some(accent) = merged
-        .pointer("/tokens/accent")
-        .and_then(Value::as_str)
-        .and_then(color::parse)
-    else {
-        return;
-    };
-    let white = color::Oklch::new(1.0, 0.0, 0.0);
-    let black = color::Oklch::new(0.0, 0.0, 0.0);
-    let text = if color::contrast(white, accent) >= color::contrast(black, accent) {
-        "oklch(1 0 0)"
-    } else {
-        "oklch(0 0 0)"
-    };
-    merged["tokens"]["on-accent"] = json!(text);
-}
-
-/// Derive every colour from the author's colours and the colour steps (STY-73), then put back
-/// the author's palette, when supplied.
-fn derive_author_colours(
-    merged: &mut Value,
-    palette: Option<Value>,
-    colours_at: Option<&str>,
-    diagnostics: &mut Vec<Diagnostic>,
-) {
-    let colours = merged.pointer("/settings/colors").cloned();
-    let text = |key: &str| {
-        colours
-            .as_ref()
-            .and_then(|colours| colours.get(key))
-            .and_then(Value::as_str)
-            .map(str::to_owned)
-    };
-    let (brand, secondary, background) = (text("brand"), text("secondary"), text("background"));
-    let tint = settings::step(merged, "tint");
-    let gridlines = settings::step(merged, "gridlines");
-    let Some(derived) = brand::derive_colours(
-        merged,
-        brand::Colours {
-            brand: brand.as_deref(),
-            secondary: secondary.as_deref(),
-            background: background.as_deref(),
-        },
-        tint,
-        gridlines,
-    ) else {
-        return;
-    };
-    let at = colours_at.unwrap_or("styles");
-    if derived.adjusted {
-        let accent = derived.layer["tokens"]["accent"].as_str().unwrap_or("");
-        let link = derived.layer["tokens"]["link"].as_str().unwrap_or("");
-        diagnostics.push(Diagnostic::new(
-            "info",
-            "style.company-adjusted",
-            format!(
-                "Brand colour {} was moved to accent {accent} and link {link} to meet contrast on the page",
-                brand.as_deref().unwrap_or("")
-            ),
-            format!("{at}.brand"),
-        ));
-    }
-    if derived.secondary_skipped {
-        diagnostics.push(Diagnostic::new(
-            "info",
-            "style.company-secondary",
-            format!(
-                "The secondary colour {} was left out because it could not be told from the first series",
-                secondary.as_deref().unwrap_or("")
-            ),
-            format!("{at}.secondary"),
-        ));
-    } else if let Some(adjusted) = &derived.secondary_adjusted {
-        diagnostics.push(Diagnostic::new(
-            "info",
-            "style.company-secondary",
-            format!(
-                "The secondary colour {} was adjusted to {adjusted} for contrast and distinction",
-                secondary.as_deref().unwrap_or("")
-            ),
-            format!("{at}.secondary"),
-        ));
-    }
-    if let Some(page) = &derived.background_adjusted {
-        diagnostics.push(Diagnostic::new(
-            "info",
-            "style.company-adjusted",
-            format!(
-                "Page colour {} was moved to {page}, only as far as text needs to reach 7:1 and four series 3:1 on it",
-                background.as_deref().unwrap_or("")
-            ),
-            format!("{at}.background"),
-        ));
-    }
-    if derived.palette_failed {
-        diagnostics.push(Diagnostic::new(
-            "warning",
-            "style.company-palette",
-            "A distinct six-colour palette could not be derived; the preset's palette remains",
-            format!("{at}.brand"),
-        ));
-    }
-    merge_layer(merged, &derived.layer);
-    if let Some(palette) = palette {
-        merged["chart"]["palette"] = palette;
-    }
-    // Text set on the accent (Brutalist's knockout metric) takes white or black, whichever
-    // stands out more, once the author's colours chose the accent.
-    if colours.is_some() {
-        on_accent(merged);
-    }
-}
-
 /// Merges one style layer. A layer that names a `motion.character` and leaves some timing
 /// leaves out takes those from the character's preset, over whatever lower layers set, so
 /// `motion: {character: crisp}` alone is a crisp style (INT-12).
@@ -1053,14 +911,6 @@ fn valid_shadow(value: &str) -> bool {
         .captures(value)
         .and_then(|parts| parts.get(1))
         .is_some_and(|colour| valid_color(colour.as_str()))
-}
-
-/// The type scale: body, small and heading sizes, each with an optional phone value.
-fn size_token(key: &str) -> bool {
-    matches!(
-        key.strip_suffix(PHONE_SUFFIX).unwrap_or(key),
-        "size-base" | "size-small" | "size-h3" | "size-h2" | "size-h1" | "size-display"
-    )
 }
 
 fn valid_letter_spacing(value: &Value) -> bool {
@@ -1618,3 +1468,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/support/chart_presets.rs"]
+mod chart_presets;

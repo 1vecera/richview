@@ -1905,7 +1905,7 @@
       "title": "Charts: internal engine or standalone library",
       "question": "Is the chart engine also offered as a standalone chart library with its own public spec, or only used inside RichView?",
       "why": "A standalone library needs its own API, packaging, docs and compatibility promises, and the public `richview-charts` repository still describes an older ECharts engine.",
-      "proposed": "The chart engine is RichView’s internal engine, used through Rich Markdown chart blocks and the browser runtime. During the rewrite it is not published as a standalone library, npm package or public JSON chart API: the engine’s JSON spec stays internal (TYP-22), and the generated npm packages are dropped (FEA-SF-49, ARC-48, ARC-49). The fate of the public `richview-charts` repository is INT-40.",
+      "proposed": "The chart engine is also offered as a standalone chart library, RichView Charts: one versioned chart spec drawn by the same Rust engine in a web page, a notebook or a headless process. It ships as the npm package `@richviewai/richview-charts` (`packages/charts-js`, with React and SVG entries), the Python package `richview-charts` (`bindings/python`) and the Rust crate `richview-charts` (`crates/richview-charts`), documented in RichView's docs, starting at `docs/public/charts-library.md`. Its chart spec, `packages/charts-js/schema/chart.v1.schema.json`, is the package's versioned public contract (TYP-22); Rich Markdown chart blocks stay RichView's own contract and draw through the same engine. Daniel approved publishing it to npm, PyPI and crates.io on 2 Dec 2026; each upload waits until he has seen the exact artefacts (INT-41). Its docs are part of RichView's docs, in their own sections at the bottom of the sidebar, and the website mentions it. The old generated facades stay dropped (ARC-48, ARC-49), and the fate of the public `richview-universe/richview-charts` repository is still INT-40.",
       "options": [
         {
           "label": "Internal engine",
@@ -1916,8 +1916,8 @@
           "detail": "Wider reach (“Charts” in the October ecosystem, the `/charts/` JSON page); a second public contract and package to maintain."
         }
       ],
-      "recommendation": "Internal engine: one contract is enough until the core launches.",
-      "confidence": "inferred",
+      "recommendation": "Standalone library beside the internal engine: Daniel chose it on 30 Nov 2026.",
+      "confidence": "stated",
       "sources": [
         {
           "label": "Daniel: charting in its own repository with ECharts as supplier",
@@ -1941,9 +1941,21 @@
           "label": "Public `richview-charts`: “an Apache ECharts SSR-to-SVG renderer”, last pushed 2026-07-07",
           "ref": "https://github.com/richview-universe/richview-charts",
           "date": "2026-10-21"
+        },
+        {
+          "label": "Daniel's go for RichView Charts as a published package (30 Nov 2026, 22:47) and the npm scope @richviewai (1 Dec 2026, 09:52: \"nope, use richviewai\"), relayed by the chief of staff",
+          "date": "2026-12-01"
+        },
+        {
+          "label": "Daniel: \"yes per registry, richview-charts as package name and richviewai org thanks - docs part of normal rw docs under specific sections under bottom, website mentions somewhere that rw charts work thanks\" (13:00, confirmed by the chief of staff)",
+          "date": "2026-12-02"
+        },
+        {
+          "label": "Daniel: npm name \"richviewai/richview-charts\", and the website line approved (2 Dec 2026, about 16:55, in the RichView lead's pane)",
+          "date": "2026-12-02"
         }
       ],
-      "conflicts": "The charting-repository issue (June) asked for charting in a separate repository; the Rust engine now lives in this monorepo as `richview-chart`. If this card changes, TYP-22 makes the engine spec that package’s versioned contract."
+      "conflicts": "Until 1 Dec 2026 this card proposed an internal engine only, with no npm package or public JSON chart API; Daniel's go of 30 Nov reverses that. TYP-22 now makes the chart spec that package's versioned contract, and FEA-SF-49's \"new feature card when an outside consumer needs one\" is met by this package. The PyPI and crates.io name `richview-charts` matches the legacy public repository that INT-40 and OPN-25 archive."
     },
     {
       "id": "INT-33",

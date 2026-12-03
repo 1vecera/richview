@@ -1442,7 +1442,7 @@
       "title": "The engine's JSON spec stays internal",
       "question": "Does the type system treat the chart engine's own JSON `Spec` and the `richview-chart` binary as internal, as ARC-19 and INT-32 decide?",
       "why": "ARC-19 makes `.rmd` chart blocks the only public chart contract and INT-32 rules out a public JSON chart API during the rewrite, so this part only records the consequence for types. The `richview-chart` binary still exposes `validate`, `render` and `from-rmd` on the JSON spec and reads `data.url` relative to the spec file with no report-folder confinement.",
-      "proposed": "The JSON `Spec` (time, panes, transforms, view, interaction, source) is internal: it has no documented grammar, may change freely behind the `.rmd` contract, and its standalone JSON examples become engine tests. The `richview-chart` binary either takes `.rmd` chart blocks under the report-folder rules (T-REPORT-FOLDER) or is dropped (ARC-19, ARC-40). Which engine features block YAML reaches: D-TYP-TEMPORAL-FEATURES.",
+      "proposed": "Inside RichView the engine's JSON `Spec` (time, panes, transforms, view, interaction, source) stays internal: it has no documented grammar for report authors and may change behind the `.rmd` contract, and its standalone JSON examples become engine tests. RichView Charts (INT-32) has its own public spec, `packages/charts-js/schema/chart.v1.schema.json`, versioned by that package; a breaking change to it is a new spec version, not a silent edit. The `richview-chart` binary either takes `.rmd` chart blocks under the report-folder rules (T-REPORT-FOLDER) or is dropped (ARC-19, ARC-40). Which engine features block YAML reaches: D-TYP-TEMPORAL-FEATURES.",
       "confidence": "observed",
       "sources": [
         {
@@ -1464,6 +1464,10 @@
           "label": "`richview-chart validate|render|from-rmd`; `data.url` joined to the spec file's directory",
           "ref": "https://github.com/1vecera/richview/blob/b4db233/richview-chart/src/bin/richview-chart.rs#L1-L40",
           "date": "2026-10-22"
+        },
+        {
+          "label": "Daniel's go for RichView Charts as a published package (30 Nov 2026, 22:47) and the npm scope @richviewai (1 Dec 2026, 09:52: \"nope, use richviewai\"), relayed by the chief of staff",
+          "date": "2026-12-01"
         }
       ],
       "conflicts": "ARC-19 and INT-32 own the decision; the earlier escape hatch (the spec becomes a package contract if the engine is published) is removed because INT-32 excludes a standalone library during the rewrite. Cross-part contradiction: answer OPN-68 first; it decides this card's conflict."

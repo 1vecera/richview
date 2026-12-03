@@ -320,7 +320,7 @@ test("the value axis is read from the labels beside the grid lines, and a log-li
 /** A vertical Pareto of `values` in the drawn order, with the note the chart prints. */
 const pareto = (values: number[], drawn = values) => ({
 	type: "pareto",
-	note: "bars are sorted from the largest down; the line is the running share of the total, on the axis at the right",
+	note: "Bars are sorted from the largest down; the line is the running share of the total, on the axis at the right",
 	panels: [{ plot: { x: 15, y: 27.4, w: 500, h: 241.5 }, labels: [], hlines: [], vlines: [], rects: drawn.map((v: number, i: number) => ({ obs: i, series: 0, x: 16 + i * 100, y: 268.9 - v / 5, w: 90, h: v / 5 })) }],
 	marks: values.map((v, i: number) => ({ panel: 0, obs: i, id: `row:${i}`, series: 0, heading: ["Alpha", "Beta", "Gamma"][i], area: { x: 15 + i * 100, y: 27.4, w: 100, h: 241.5 }, lines: [{ name: "n", value: v.toLocaleString("en"), series: 0 }] })),
 });

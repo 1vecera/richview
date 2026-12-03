@@ -1,0 +1,75 @@
+{
+  "id": "drafts-highlight-outline",
+  "title": "Draft card: every highlight takes the one dark outline",
+  "status": "draft",
+  "summary": "A draft card proposing that every highlight a chart shows, whatever the type, the style or the input, takes the same dark outline: a 1.5 px ink line at 85% over a 3.5 px paper line, with nothing in the mark's own colour. It is written under DEL-06 because it replaces the ring, band, edge and glow treatments FEA-CH-53 decides, extends the outline to the legend (FEA-CH-33) and to an author's highlight at rest, and keeps the dimming of FEA-CH-52. DRAFT-37 belongs in part 04a beside FEA-CH-53; it amends FEA-CH-53, FEA-CH-33 and FEA-CH-52, and is not in a part file yet.",
+  "items": [
+    {
+      "id": "DRAFT-37",
+      "part": "04a-features-chart",
+      "kind": "decision",
+      "importance": "key",
+      "refId": "D-HIGHLIGHT-OUTLINE",
+      "component": "C-WEB-CHART-HOST",
+      "group": "Motion",
+      "title": "Every highlight takes the one dark outline",
+      "question": "Does every highlight on a chart, by pointer, finger, keyboard, legend or the author's own `highlight`, take the same dark outline in every style, and do the own-colour rings, bands, edges and glows go?",
+      "why": "FEA-CH-53 gives a hovered mark one of five answers by chart type: an own-colour ring (line dots, bars, scatter points, flow nodes), a dark line inside a 25% band of the mark's colour, a dark line with a faint 12% edge, a dark line alone, or an own-colour band (OHLC). A radar, a parallel chart, a ribbon, a chord diagram, a waffle, a vector field and a word cloud take nothing of their own under the pointer. The keyboard adds a link-colour ring where the pointer's answer is not an outline. A legend pick only dims, and an author's highlight only keeps colour and mutes the rest. A reader meets the same idea, this mark is the one, in seven looks. Daniel asked on 28 November: \"make all highlights consistent. Every highlight gets the black outline; the ones without it are out, in every style.\"",
+      "proposed": "**One outline for every highlight: a 1.5 px line in the style's ink at 85% over a 3.5 px line in the paper colour, along the edge of the highlighted mark, on every chart type and every style.** Nothing in the mark's own colour joins it.\n\n- **The rule.** `interaction::outline` names the widths and the opacity, `interaction::emphasis` names whether a type outlines a mark or a point's dot, and the engine's `outline` module draws it; the web host and the layout both use that one drawing.\n- **Light and dark.** The ink is the style's text ink: dark on a light page, light on Sleek's dark page. Over the paper line it reads the same on every built-in style, at 4.5:1 or more.\n- **The inputs.** Pointer, touch and keyboard draw the same outline on the same mark. The keyboard's link-colour ring around a mark goes; the frame's ring on arrival stays (STY-38).\n- **Marks.** A filled mark takes the line along its edge. A tile that touches its neighbours takes it as a tile that thin gaps set apart does. A line (a line chart's, a parallel line, a whisker) takes a casing: the ink line and the paper line wider than the line itself, and the line again in its own colour on top. A hollow mark, such as a rising candle, takes the lines a paper line outside its own outline. A point takes a paper ring and an ink ring round it; a hovered scatter point still grows by 60%, or 25% when sized by a field, and the outline follows it. A line-based chart's hover dot is outlined as a point is. A line inside its mark's own box, such as a box plot's median, takes nothing.\n- **Types that took nothing.** Radar, parallel, ribbon, chord, waffle, OHLC, vector, word cloud, the contour chart's grid node and flow edges outline the mark or polygon under the pointer. Other marks recede where FEA-CH-52 has them recede today.\n- **A mark that is not drawn.** A word that found no room is not drawn. The keyboard still reaches it in its order, its readout names it and nothing is outlined.\n- **Gone.** The 1.25 px own-colour ring and its 3.05:1 lightness nudge, the 4 px band at 25%, the 6 px edge at 12%, OHLC's own-colour band and the flow node's own-colour border ring. The table of nudged ring colours in FEA-CH-53 goes with them.\n- **The legend (FEA-CH-33).** Hover or focus on a legend entry outlines every mark of the series, as a hovered mark is outlined, and the other series still dim (FEA-CH-52). A Sankey and an alluvial diagram outline the series and dim nothing (DRAFT-32). A chart with more than 400 marks in the series keeps the dimming alone.\n- **An author's highlight.** The rows `highlight.include` matches take the outline at rest, in the chart itself, so a static export shows it, with or without `highlight.mute`; the rest still mutes where it does today (TYP-78). Hovering a highlighted mark draws the same outline.\n- **Scope.** Charts only. Row and cell emphasis in report tables is not part of this card.",
+      "options": [
+        {
+          "label": "One dark outline for every highlight, own colour gone",
+          "detail": "One look for a reader to learn and one drawing to keep right in every style. The cost is the colour cue of the ring: on a chart with many series the outline no longer says which series it is, the mark's own fill does."
+        },
+        {
+          "label": "Keep the five treatments and add the outline to the types without one",
+          "detail": "Nothing a reader knows changes. It leaves seven looks for one idea, which is what Daniel asked to end."
+        },
+        {
+          "label": "Outline for the pointer and the legend, but leave the author's highlight as it is",
+          "detail": "A smaller change to charts a reader sees without touching them, and the one place a highlight still means something different."
+        }
+      ],
+      "recommendation": "One dark outline for every highlight, own colour gone: it is Daniel's ruling of 28 November, and the lead settled the six questions that followed it on the same evening.",
+      "confidence": "stated",
+      "sources": [
+        {
+          "label": "Daniel: \"make all highlights consistent. Every highlight gets the black outline; the ones without it are out, in every style.\"",
+          "ref": "tmp/team/launch/d16/launch/next26/brief-highlight-outlines.md",
+          "date": "2026-11-28"
+        },
+        {
+          "label": "The lead's answers to the six questions of the inventory: Sleek's outline is its light ink over a paper line; an author's highlight takes the outline at rest; the outline is the keyboard's mark focus; types with none take it; dimming stays and a legend pick outlines the series; charts only",
+          "ref": "tmp/team/launch/d16/launch/next26/highlight-outlines/INVENTORY.md",
+          "date": "2026-11-28"
+        },
+        {
+          "label": "Hover draws a crisp ring, a dark outline, or a band, by type",
+          "ref": "FEA-CH-53",
+          "date": "2026-10-16"
+        },
+        {
+          "label": "A legend entry emphasises its series on hover or focus",
+          "ref": "FEA-CH-33",
+          "date": "2026-10-16"
+        },
+        {
+          "label": "Emphasis dims the others",
+          "ref": "FEA-CH-52",
+          "date": "2026-10-16"
+        },
+        {
+          "label": "Label highlights: an author's highlight keeps colour and mutes the rest",
+          "ref": "TYP-78",
+          "date": "2026-10-22"
+        },
+        {
+          "label": "Sankey and alluvial outline from the legend and dim nothing",
+          "ref": "DRAFT-32",
+          "date": "2026-11-26"
+        }
+      ],
+      "conflicts": "FEA-CH-53 keeps OHLC's band in the mark's own colour and the flow node's ring in its border's colour, and has a table of ring colours nudged to 3.05:1; this card removes all three. FEA-CH-52 dims the others to 30%, and the engine's floors are 20% for a series and 35% for scatter points; this card names no figure. A legend pick that outlines and dims at once is the one place an outline and a dimming meet, and DRAFT-32's Sankey and alluvial exception stays. TYP-78 mutes the rest of an author's highlight and says nothing of an outline."
+    }
+  ]
+}

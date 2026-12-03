@@ -216,6 +216,20 @@ pub fn shown(value: f64, format: &Format) -> f64 {
     }
 }
 
+/// Exclusive magnitude bound within which every integer survives the readout format unchanged.
+#[doc(hidden)]
+pub fn unchanged_integer_limit(format: &Format) -> u64 {
+    let significant = 10_u64.pow(u32::from(format.digits.clamp(1, 15)));
+    match format.kind {
+        Kind::Year => 10_u64.pow(15),
+        Kind::Number if format.digits >= 3 => significant.max(10_000),
+        Kind::Auto if format.digits >= 3 => 10_000,
+        Kind::Auto => significant.min(10_000),
+        Kind::NumberCompact => significant.min(1_000),
+        Kind::Number | Kind::Percent => significant,
+    }
+}
+
 /// Decimal digits needed to print `value` (already rounded) without losing digits.
 fn decimals_of(value: f64) -> usize {
     if value == 0.0 || !value.is_finite() {

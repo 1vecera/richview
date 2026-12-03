@@ -1,0 +1,10 @@
+/* Standalone host framing. Figure internals come from the shared chart CSS. */
+:scope, :scope * { box-sizing: border-box; }
+:scope {
+  color: var(--rv-ink);
+}
+[data-rv-standalone]:not(.rv-chart--expanded) {
+  margin: 0;
+  padding: var(--rv-chart-inset, 0px);
+  background: var(--rv-bg-chart);
+}

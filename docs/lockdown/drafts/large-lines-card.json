@@ -1,0 +1,39 @@
+{
+	"id": "drafts-large-lines",
+	"title": "Draft card: large line charts within a 10 MB report",
+	"status": "draft",
+	"summary": "Draft card for Daniel's large-line ask (29 Nov 2026: match the Highcharts line-boost demo, the largest chart that works in at most 10 MB), written under DEL-06 because no card sets a large-data performance target. Route (a), chosen by Daniel, is recorded on TYP-74, TYP-36, TYP-43 and TYP-105.",
+	"items": [
+		{
+			"id": "DRAFT-41",
+			"part": "07-performance",
+			"kind": "decision",
+			"importance": "important",
+			"refId": "P-LARGE-LINES",
+			"group": "Large data",
+			"title": "Large line charts within the offline byte budget",
+			"question": "What must a large line chart achieve, and how is it measured, so that the largest chart that works fits a self-contained report of at most 10,000,000 bytes?",
+			"why": "Daniel asked on 29 November 2026 to match the Highcharts line-boost demo (500,000 points) and to make the largest chart work within a 10 MB file. Today RichView refuses 500,000 points at its 5 MB input limit, and 250,000 points make a 45.7 MB report that takes 7.2 s to open on Lenovo's GPU (large-data research).",
+			"proposed": "Use the current Highcharts line-boost demo as the large-line interaction reference. Record its actual data count and shape, plot dimensions, browser/GPU, motion setting, page bytes, data generation, first draw and interaction readiness. Its data are generated in the browser, so marketing-page transfer time is disclosed separately from chart processing. Compare RichView on the same host/browser and matched plot dimensions. Report cold loading, first draw, all-data readiness, native generation, resident/linear memory, pointer-to-updated-readout/canvas timing and zoom timing separately. CPU submission is not compositor completion.\n\nThe fixture preserves spikes, gaps, duplicate x values, multiple series, missing rows and all source-observation readouts at permitted precision. It measures at least 500,000 points, then increases cardinality to find the largest tested dataset which both works within the responsiveness target and fits in 10,000,000 HTML bytes. Report supported cardinality per data shape/precision rather than promising one point count for arbitrary columns. Exact numeric timing thresholds are filled from the attached capture, not inferred from the demo's marketing text. Existing performance checks and runtime size limits remain in force; this adds evidence and targets, not a weaker gate.",
+			"options": [
+				{
+					"label": "As proposed",
+					"detail": "The Highcharts line-boost demo is the interaction reference, the fixture keeps every observation at author precision, and the largest tested dataset that meets both the responsiveness target and the 10,000,000-byte file is recorded."
+				},
+				{
+					"label": "A fixed point count instead",
+					"detail": "Name a fixed target (for example 500,000 points) instead of searching for the largest dataset that works."
+				}
+			],
+			"recommendation": "As proposed: it is Daniel's stated aim and measures what readers get.",
+			"confidence": "stated",
+			"sources": [
+				{
+					"label": "Large-data research report (private scratch)",
+					"detail": "Measurements of the line-boost demo and RichView line charts at 50k, 100k and 250k on Lenovo, 29 November 2026."
+				}
+			],
+			"conflicts": "PRF-62 sets other performance budgets; this card adds a large-data target beside it."
+		}
+	]
+}

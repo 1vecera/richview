@@ -64,6 +64,7 @@ pub use identity::{SLUG_GRAMMAR, slug_problem, version_problem};
 pub(crate) use identity::{VERSION_GRAMMAR, derive_slug, is_valid_version};
 pub use parser::RICH_TAGS;
 pub use render::render_compat;
+pub use richview_chart_spec::fonts::report as font_assets;
 #[cfg(not(target_arch = "wasm32"))]
 pub use style::bundled_font_catalog;
 pub use style::checks as style_checks;

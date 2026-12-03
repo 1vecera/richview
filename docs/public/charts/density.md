@@ -8,35 +8,44 @@ Use a density chart to show where the values of a sample cluster and how far the
 
 ```chart
 type: density
-title: Replies cluster near seven minutes, with a long slow tail
-subtitle: Minutes to first reply
+title: Female hawks are heavier than males, with little overlap
+subtitle: Body mass of 30 ringed red-tailed hawks
 data:
   inline:
-    - {minutes: 3.1}
-    - {minutes: 4.2}
-    - {minutes: 4.8}
-    - {minutes: 5.0}
-    - {minutes: 5.3}
-    - {minutes: 5.9}
-    - {minutes: 6.1}
-    - {minutes: 6.4}
-    - {minutes: 6.6}
-    - {minutes: 7.0}
-    - {minutes: 7.2}
-    - {minutes: 7.5}
-    - {minutes: 7.9}
-    - {minutes: 8.3}
-    - {minutes: 8.8}
-    - {minutes: 9.4}
-    - {minutes: 10.1}
-    - {minutes: 10.9}
-    - {minutes: 12.0}
-    - {minutes: 13.8}
-    - {minutes: 15.5}
-    - {minutes: 18.9}
-encoding: {x: minutes}
+    - { sex: Female, grams: 1050 }
+    - { sex: Female, grams: 1120 }
+    - { sex: Female, grams: 1120 }
+    - { sex: Female, grams: 1160 }
+    - { sex: Female, grams: 1160 }
+    - { sex: Female, grams: 1180 }
+    - { sex: Female, grams: 1210 }
+    - { sex: Female, grams: 1220 }
+    - { sex: Female, grams: 1240 }
+    - { sex: Female, grams: 1250 }
+    - { sex: Female, grams: 1270 }
+    - { sex: Female, grams: 1290 }
+    - { sex: Female, grams: 1300 }
+    - { sex: Female, grams: 1340 }
+    - { sex: Female, grams: 1380 }
+    - { sex: Male, grams: 800 }
+    - { sex: Male, grams: 830 }
+    - { sex: Male, grams: 860 }
+    - { sex: Male, grams: 880 }
+    - { sex: Male, grams: 900 }
+    - { sex: Male, grams: 900 }
+    - { sex: Male, grams: 910 }
+    - { sex: Male, grams: 920 }
+    - { sex: Male, grams: 940 }
+    - { sex: Male, grams: 950 }
+    - { sex: Male, grams: 970 }
+    - { sex: Male, grams: 980 }
+    - { sex: Male, grams: 1000 }
+    - { sex: Male, grams: 1020 }
+    - { sex: Male, grams: 1060 }
+encoding: { x: grams, color: sex }
+auto_annotations: false
 axes:
-  x: {label: Minutes to first reply}
+  x: { label: Body mass, unit: g }
 ```
 
 ## Source
@@ -44,35 +53,44 @@ axes:
 ````rmd
 ```chart
 type: density
-title: Replies cluster near seven minutes, with a long slow tail
-subtitle: Minutes to first reply
+title: Female hawks are heavier than males, with little overlap
+subtitle: Body mass of 30 ringed red-tailed hawks
 data:
   inline:
-    - {minutes: 3.1}
-    - {minutes: 4.2}
-    - {minutes: 4.8}
-    - {minutes: 5.0}
-    - {minutes: 5.3}
-    - {minutes: 5.9}
-    - {minutes: 6.1}
-    - {minutes: 6.4}
-    - {minutes: 6.6}
-    - {minutes: 7.0}
-    - {minutes: 7.2}
-    - {minutes: 7.5}
-    - {minutes: 7.9}
-    - {minutes: 8.3}
-    - {minutes: 8.8}
-    - {minutes: 9.4}
-    - {minutes: 10.1}
-    - {minutes: 10.9}
-    - {minutes: 12.0}
-    - {minutes: 13.8}
-    - {minutes: 15.5}
-    - {minutes: 18.9}
-encoding: {x: minutes}
+    - { sex: Female, grams: 1050 }
+    - { sex: Female, grams: 1120 }
+    - { sex: Female, grams: 1120 }
+    - { sex: Female, grams: 1160 }
+    - { sex: Female, grams: 1160 }
+    - { sex: Female, grams: 1180 }
+    - { sex: Female, grams: 1210 }
+    - { sex: Female, grams: 1220 }
+    - { sex: Female, grams: 1240 }
+    - { sex: Female, grams: 1250 }
+    - { sex: Female, grams: 1270 }
+    - { sex: Female, grams: 1290 }
+    - { sex: Female, grams: 1300 }
+    - { sex: Female, grams: 1340 }
+    - { sex: Female, grams: 1380 }
+    - { sex: Male, grams: 800 }
+    - { sex: Male, grams: 830 }
+    - { sex: Male, grams: 860 }
+    - { sex: Male, grams: 880 }
+    - { sex: Male, grams: 900 }
+    - { sex: Male, grams: 900 }
+    - { sex: Male, grams: 910 }
+    - { sex: Male, grams: 920 }
+    - { sex: Male, grams: 940 }
+    - { sex: Male, grams: 950 }
+    - { sex: Male, grams: 970 }
+    - { sex: Male, grams: 980 }
+    - { sex: Male, grams: 1000 }
+    - { sex: Male, grams: 1020 }
+    - { sex: Male, grams: 1060 }
+encoding: { x: grams, color: sex }
+auto_annotations: false
 axes:
-  x: {label: Minutes to first reply}
+  x: { label: Body mass, unit: g }
 ```
 ````
 
@@ -89,7 +107,7 @@ A curve may show one existing recorded density evaluation near its sampled peak,
 
 ## Interactions
 
-- Hover or focus the chart to read the values at the nearest x; the crosshair snaps to the nearest observation, and a ring surrounds the filled dot on each curve, as it does on a line chart.
+- Hover or focus the chart to read the values at the nearest x; the crosshair snaps to the nearest observation, and the dark outline surrounds the filled dot on each curve, as it does on a line chart.
 - Click a legend entry to toggle a group when the chart has several.
 - Zoom and pan on the x axis with brush, wheel, pinch, keys or double-click; Escape or reset returns to the full range.
 - Open the Table view, Download PNG or CSV, or Expand the chart.

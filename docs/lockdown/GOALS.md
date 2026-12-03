@@ -114,7 +114,7 @@ INT-21 is decided; the other five cards are open, and Daniel decides them.
 - The voice-to-dashboard demo (PR #64) does not enter RichView. It lives outside this repository, possibly in a repository of its own. (INT-34)
 - The LinkedIn carousel output is dropped (INT-31, INT-77, FEA-RP-46).
 - **Open (Daniel):** INT-33 proposes no dashboards in the rewrite: no dashboard grids, cross-filtering, refresh schedules or saved views; reconsidered after launch as a report layout.
-- **Open (Daniel):** INT-32 proposes that the chart engine stays internal: no standalone library, npm package or public JSON chart API during the rewrite.
+- **Open (Daniel):** INT-32 proposes the chart engine also as a standalone library, RichView Charts: the npm package `@richviewai/richview-charts` and the Python package and Rust crate `richview-charts`, with a versioned chart spec (TYP-22); nothing is published without Daniel's go (INT-41).
 - **Open (Daniel):** INT-80 proposes no tracking of readers or authors: no tracking cookies, analytics events or third-party scripts, and no usage data from the CLI, MCP server or editor.
 - **Open (Daniel):** INT-29 proposes that checks never certify the analysis; beyond syntax-level analysis they make no judgment of a story's quality (INT-77), and the author owns every claim.
 

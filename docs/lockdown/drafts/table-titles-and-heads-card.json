@@ -1,0 +1,60 @@
+{
+  "id": "drafts-table-titles-and-heads",
+  "title": "Draft card: a table's title, its tools and its heads read as a chart's do",
+  "status": "draft",
+  "summary": "A draft card proposing that a table's title is set in the face of a chart's title, stands on one line with the table's tools at its right edge, and that Brutalist and Hand-drawn set their table heads in sentence case, not capitals. It is written under DEL-06 because it amends the table-head clauses of STY-12 and STY-13 and the line DRAFT-33 puts the tools on, and none of the three has an accepted answer. DRAFT-44 belongs in part 06 beside STY-12 and STY-13; it is not in a part file yet.",
+  "items": [
+    {
+      "id": "DRAFT-44",
+      "part": "06-styles",
+      "kind": "style",
+      "importance": "important",
+      "refId": "S-TABLE-TITLE-AND-HEADS",
+      "component": "C-RICHVIEW-WEB",
+      "group": "The five styles",
+      "title": "A table's title, its tools and its heads read as a chart's do",
+      "question": "Is a table's title set like a chart's title and level with the table's tools, and are the table heads of Brutalist and Hand-drawn in sentence case?",
+      "why": "A chart's title is set in the style's display face at 0.9 of the base size and shares its line with the chart's icons. A table's title was set small in the text face, and its download and expand icons stood on a line of their own under it, which left about 60 px between the title and the heads. In Brutalist the heads were Space Mono capitals spaced by 0.06em, and in Hand-drawn Patrick Hand capitals spaced by 0.04em, which the reader of the home page's example report called unreadable: \"titles are so unreadable\", \"fix the caps\".",
+      "proposed": "**A table's title is set as a chart's title is, its tools stand on the title's line at its right edge, and the table heads of every style are in sentence case.**\n\n- **The title.** A table's title takes the face, weight and size of a chart's title: the style's display face, weight 600, 0.9 of the base size, line 1.25.\n- **The tools.** Where a table has a title and no filter, Download and Expand stand on the title's line at its right edge, as a chart's icons do; the title gives up their room. A table with a filter keeps the tools beside the filter box on the line under the title (FEA-RP-70), and a table that scrolls sideways keeps its tools on the line under its title, where both stay in place over the moving columns. A table with no title keeps the tools on a line of its own.\n- **The heads.** Brutalist sets its table heads in Space Mono 400, and Hand-drawn in Patrick Hand, both in sentence case with no added spacing. Their rules under the heads stay (STY-61).\n- **What does not change.** The other marks of the two styles stay: capitals for the report's title and section heads, the heavy bars, the pencil strokes.\n\nThis replaces \"table heads in capitals, +0.06em\" in STY-12, \"table heads and source labels (capitals, +0.02 to +0.04em)\" for the table heads in STY-13, and the tools' \"line under its title\" in DRAFT-33 for the tables above.",
+      "options": [
+        {
+          "label": "Sentence case heads, the chart title's face, tools on the title's line",
+          "detail": "One title and one head read the same across charts and tables, and the heads are the text the reader came for. The cost is that Brutalist and Hand-drawn lose a mark of their character in tables, and that the first paint reserves the title's line instead of the line under it."
+        },
+        {
+          "label": "Keep the capitals and loosen their spacing",
+          "detail": "The two styles keep the mark, but capitals in a mono face stay slower to read than words, and the heads would still be unlike a chart's labels."
+        },
+        {
+          "label": "Leave the heads and move only the tools",
+          "detail": "The smallest change, which leaves the complaint about the capitals unanswered."
+        }
+      ],
+      "recommendation": "Sentence case heads, the chart title's face, tools on the title's line: Daniel's words on the example report were that the table titles were unreadable and the capitals were to be fixed.",
+      "confidence": "inferred",
+      "sources": [
+        {
+          "label": "Daniel on the visual audit's defect 29, the table's icons on a row of their own: \"titles are so unreadable\", \"fix the caps\"",
+          "ref": "tmp/team/launch/d16/launch/next27/audit-defects-all.md",
+          "date": "2026-11-29"
+        },
+        {
+          "label": "The lead: sentence case in Brutalist and Hand-drawn, the title in the chart title's face, icons on the title's row",
+          "ref": "lead message, 30 Nov 2026 08:12",
+          "date": "2026-11-30"
+        },
+        {
+          "label": "The table heads in capitals of Brutalist and Hand-drawn",
+          "ref": "STY-12, STY-13",
+          "date": "2026-10-26"
+        },
+        {
+          "label": "The tools of a table on the line under its title",
+          "ref": "DRAFT-33",
+          "date": "2026-11-26"
+        }
+      ],
+      "conflicts": "STY-12 and STY-13 say capitals for table heads and docs/guide/styles.md repeats it; this card replaces those clauses for table heads only. DRAFT-33 puts the tools on the line under the title; this card moves them to the title's line where a table has a title and no filter."
+    }
+  ]
+}

@@ -8,24 +8,31 @@ Use a candlestick chart when each period has an open, a high, a low and a close,
 
 ```chart
 type: candlestick
-title: Prices climbed from 101 to 105 despite two dips
+title: Shares fell 12% on the profit warning and won back half within two weeks
 digits: 4
-subtitle: Daily open, high, low and close in dollars
+subtitle: Daily open, high, low and close in euros
 data:
   inline:
-    - {day: '2026-03-02', open: 101.2, high: 103.8, low: 100.4, close: 103.1}
-    - {day: '2026-03-03', open: 103.1, high: 104.6, low: 102.2, close: 102.6}
-    - {day: '2026-03-04', open: 102.6, high: 102.9, low: 99.8, close: 100.3}
-    - {day: '2026-03-05', open: 100.3, high: 101.7, low: 99.5, close: 101.4}
-    - {day: '2026-03-06', open: 101.4, high: 104.2, low: 101.1, close: 103.9}
-    - {day: '2026-03-09', open: 103.9, high: 106.0, low: 103.5, close: 105.2}
-    - {day: '2026-03-10', open: 105.2, high: 105.8, low: 102.9, close: 103.4}
-    - {day: '2026-03-11', open: 103.4, high: 104.1, low: 102.0, close: 103.8}
-    - {day: '2026-03-12', open: 103.8, high: 107.1, low: 103.6, close: 106.5}
-    - {day: '2026-03-13', open: 106.5, high: 107.4, low: 105.1, close: 105.3}
-encoding: {x: day, open: open, high: high, low: low, close: close}
+    - { day: '2025-10-06', open: 83.4, high: 84.6, low: 82.8, close: 84.2 }
+    - { day: '2025-10-07', open: 83.9, high: 85.5, low: 83.3, close: 85.1 }
+    - { day: '2025-10-08', open: 85.4, high: 86.3, low: 83.7, close: 84.6 }
+    - { day: '2025-10-09', open: 84.4, high: 86.6, low: 83.9, close: 85.9 }
+    - { day: '2025-10-10', open: 85.6, high: 86.8, low: 85.1, close: 86.4 }
+    - { day: '2025-10-13', open: 78.9, high: 79.9, low: 75.1, close: 76.1 }
+    - { day: '2025-10-14', open: 76.3, high: 77.2, low: 74.3, close: 74.8 }
+    - { day: '2025-10-15', open: 74.6, high: 76.7, low: 73.7, close: 75.9 }
+    - { day: '2025-10-16', open: 76.2, high: 78.2, low: 75.8, close: 77.2 }
+    - { day: '2025-10-17', open: 77.3, high: 78.1, low: 75.9, close: 76.6 }
+    - { day: '2025-10-20', open: 76.3, high: 79.1, low: 75.9, close: 78.4 }
+    - { day: '2025-10-21', open: 78.7, high: 80.1, low: 78.0, close: 79.1 }
+    - { day: '2025-10-22', open: 78.9, high: 79.9, low: 77.7, close: 78.5 }
+    - { day: '2025-10-23', open: 78.8, high: 81.3, low: 78.1, close: 80.3 }
+    - { day: '2025-10-24', open: 80.2, high: 81.8, low: 79.6, close: 81.0 }
+encoding: { x: day, open: open, high: high, low: low, close: close }
+annotations:
+  - { kind: line, at: { x: '2025-10-13' }, text: Profit warning }
 axes:
-  y: {label: Price, unit: '$'}
+  y: { label: Share price, unit: € }
 ```
 
 ## Source
@@ -33,24 +40,31 @@ axes:
 ````rmd
 ```chart
 type: candlestick
-title: Prices climbed from 101 to 105 despite two dips
+title: Shares fell 12% on the profit warning and won back half within two weeks
 digits: 4
-subtitle: Daily open, high, low and close in dollars
+subtitle: Daily open, high, low and close in euros
 data:
   inline:
-    - {day: '2026-03-02', open: 101.2, high: 103.8, low: 100.4, close: 103.1}
-    - {day: '2026-03-03', open: 103.1, high: 104.6, low: 102.2, close: 102.6}
-    - {day: '2026-03-04', open: 102.6, high: 102.9, low: 99.8, close: 100.3}
-    - {day: '2026-03-05', open: 100.3, high: 101.7, low: 99.5, close: 101.4}
-    - {day: '2026-03-06', open: 101.4, high: 104.2, low: 101.1, close: 103.9}
-    - {day: '2026-03-09', open: 103.9, high: 106.0, low: 103.5, close: 105.2}
-    - {day: '2026-03-10', open: 105.2, high: 105.8, low: 102.9, close: 103.4}
-    - {day: '2026-03-11', open: 103.4, high: 104.1, low: 102.0, close: 103.8}
-    - {day: '2026-03-12', open: 103.8, high: 107.1, low: 103.6, close: 106.5}
-    - {day: '2026-03-13', open: 106.5, high: 107.4, low: 105.1, close: 105.3}
-encoding: {x: day, open: open, high: high, low: low, close: close}
+    - { day: '2025-10-06', open: 83.4, high: 84.6, low: 82.8, close: 84.2 }
+    - { day: '2025-10-07', open: 83.9, high: 85.5, low: 83.3, close: 85.1 }
+    - { day: '2025-10-08', open: 85.4, high: 86.3, low: 83.7, close: 84.6 }
+    - { day: '2025-10-09', open: 84.4, high: 86.6, low: 83.9, close: 85.9 }
+    - { day: '2025-10-10', open: 85.6, high: 86.8, low: 85.1, close: 86.4 }
+    - { day: '2025-10-13', open: 78.9, high: 79.9, low: 75.1, close: 76.1 }
+    - { day: '2025-10-14', open: 76.3, high: 77.2, low: 74.3, close: 74.8 }
+    - { day: '2025-10-15', open: 74.6, high: 76.7, low: 73.7, close: 75.9 }
+    - { day: '2025-10-16', open: 76.2, high: 78.2, low: 75.8, close: 77.2 }
+    - { day: '2025-10-17', open: 77.3, high: 78.1, low: 75.9, close: 76.6 }
+    - { day: '2025-10-20', open: 76.3, high: 79.1, low: 75.9, close: 78.4 }
+    - { day: '2025-10-21', open: 78.7, high: 80.1, low: 78.0, close: 79.1 }
+    - { day: '2025-10-22', open: 78.9, high: 79.9, low: 77.7, close: 78.5 }
+    - { day: '2025-10-23', open: 78.8, high: 81.3, low: 78.1, close: 80.3 }
+    - { day: '2025-10-24', open: 80.2, high: 81.8, low: 79.6, close: 81.0 }
+encoding: { x: day, open: open, high: high, low: low, close: close }
+annotations:
+  - { kind: line, at: { x: '2025-10-13' }, text: Profit warning }
 axes:
-  y: {label: Price, unit: '$'}
+  y: { label: Share price, unit: € }
 ```
 ````
 
@@ -61,6 +75,7 @@ axes:
 - A row whose high is below its open or close, or whose low is above them, fails the chart and names the row; rows missing a price are left out and reported
 - `axes.y` sets `label`, `unit` and `min` / `max`; the price axis does not have to include zero
 - `digits` sets the precision of axis labels and readouts, so prices with decimals need it
+- `annotations` add a rule on a period or at a price, such as the day of an announcement; `x` names the period as the rows write it
 - On an upright chart the last close stands right of the plot at its own height as a tag in the last period's colour, joined to its mark by a hairline; the period's high is printed over its wick as `High` and the number, the low under its wick as `Low` and the number. The two come as a pair: where either would meet the tag or a mark, or has no room, neither is printed. An upright chart whose panel (the chart, or each of its facets) is at least 480 px wide keeps a line of room past the highest and the lowest wick for them; a narrower one prints the pair only where its axis leaves a place for both. A horizontal chart has no room for any of the three and prints none. `auto_annotations: false` prints none of the three and gives the plot the tag's room and that of the two lines
 - `style.ratio` sets the width to height ratio (16:9 by default)
 

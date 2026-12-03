@@ -1,0 +1,70 @@
+{
+	"id": "drafts-side-legend",
+	"title": "Draft card: a legend beside the plot",
+	"status": "draft",
+	"summary": "A draft card for the legend that stands beside the plot in the expanded view of a short, wide window. FEA-CH-33 says where a legend stands (above the plot unless the style places it elsewhere, folding to two rows on phones) and says nothing of one beside the plot, which the expanded view has had since 4 November (e78396381, under FEA-CH-44). It is written under DEL-06 to record what landed on 29 November (cf01ef6ab): the legend beside the plot is a column of one entry a row, at the 44 px touch target. DRAFT-39 belongs in part 04a beside FEA-CH-33; it amends FEA-CH-33 and is not in a part file yet.",
+	"items": [
+		{
+			"id": "DRAFT-39",
+			"part": "04a-features-chart",
+			"kind": "decision",
+			"importance": "detail",
+			"refId": "D-LEGEND-BESIDE",
+			"component": "C-WEB-CHART-HOST",
+			"group": "Legends and keys",
+			"title": "A legend beside the plot stands one entry to a row",
+			"question": "When the expanded view of a short, wide window stands a chart's legend beside its plot, how does the legend lay out, and what keeps its entries tappable?",
+			"why": "FEA-CH-33 puts the legend above the plot unless the style places it elsewhere. FEA-CH-44 opens one near-fullscreen modal on every device, and FEA-CH-68 sets the window a phone held sideways or a laptop zoomed in presents: landscape, at most 600 px tall and 1024 px wide. In that window height is the scarce dimension (the dialog leaves about 185 px of height for a chart at 568 by 320), so on 4 November the expanded view was given the choice of standing the legend and the method note in a column beside the plot, narrowing the chart to the room, where that shows no less of the plot than the legend above and the note under it (e78396381), with no card behind it. The legend kept its wrapping row, so in the column's width it broke into rows of two and one (\"Adelie  Chinstrap\" over \"Gentoo\"), which reads as a broken row. The lead judged it so on the 3-D crops of 29 November and asked for one entry to a row; the entries then stood 45 px apart, and the lead's ruling was that the dialog's 44 px touch target is the floor, so 45 px is the tightest pitch that keeps it.",
+			"proposed": "**In the expanded view of a window FEA-CH-68 calls short and wide, a chart's legend and method note stand in one column beside the plot, the legend first, where the chart narrowed to the room that leaves, never below 240 px wide, shows no less of its plot than it does with the legend above it and the note under it; where it does not, they stand above and under, as FEA-CH-33 puts them. The legend in that column is one entry a row, from the plot's top edge.**\n\n- **One entry a row.** The column lists the entries as a pie's own key stands when it is beside the plot. Their order, buttons and states are those of FEA-CH-33: hover or focus emphasises a series, click or Enter hides it, a hidden entry is struck through.\n- **The touch target.** Each entry keeps a 44 px target, so the column's entries stand 45 px apart. This is the floor, not a style: the dialog's controls are not made smaller to fit more entries.\n- **When the column of single entries does not fit.** A legend of many entries wraps within the column's width, as it did. The host tries the column of single entries first, then the wrapped legend in the column, and keeps the first layout that fits the room and shows no less of the plot.\n- **Nothing else moves.** Above 600 px tall or 1024 px wide, on a phone held upright (FEA-CH-68), in the page and in a window where the column shows less of the plot, the legend stands where FEA-CH-33 puts it. An author's `style.ratio` and the chart's own ratio are not changed by this card.\n- **Checked.** `verify-figure-expand` taps eight points of a 44 px square round each entry of every expanded chart, and its cases at 568 by 320, 640 by 360 and 844 by 390 must not scroll.",
+			"options": [
+				{
+					"label": "A column of one entry a row, wrapped only where it does not fit",
+					"detail": "Reads as a list beside the plot, keeps the 44 px target and the plot's height. A legend of many entries still wraps, as before."
+				},
+				{
+					"label": "Always the wrapped legend in the column's width",
+					"detail": "The state before 29 November: no check of what the wrap makes of a short legend, and rows of two and one for three entries."
+				},
+				{
+					"label": "Never a column: the legend always stands above the plot",
+					"detail": "Consistent with FEA-CH-33 and the simplest to keep right, but the legend then takes a row out of the plot's height in a window where the chart has about 185 px at 568 by 320, and a chart with a long legend gets a shorter plot."
+				}
+			],
+			"recommendation": "A column of one entry a row, wrapped only where it does not fit: it is what landed on 29 November after the lead judged the crops, and it keeps the 44 px target.",
+			"confidence": "inferred",
+			"sources": [
+				{
+					"label": "The lead on the 3-D dialog crops: the legend wraps two and one, so give it one entry per line, top-aligned with the frame; then, entries about 45 px apart, pack them at the legend's normal spacing; then, the 44 px target is the floor, so 45 px is the tightest pitch that keeps it",
+					"ref": "cf01ef6ab",
+					"date": "2026-11-29"
+				},
+				{
+					"label": "Stand a legend beside the plot one entry to a row",
+					"ref": "cf01ef6ab",
+					"date": "2026-11-29"
+				},
+				{
+					"label": "Short, wide windows: a narrowed chart's legend, note and key stand beside its plot",
+					"ref": "e78396381",
+					"date": "2026-11-04"
+				},
+				{
+					"label": "Legend: above the plot unless the style places it elsewhere; entries are buttons",
+					"ref": "FEA-CH-33",
+					"date": "2026-10-16"
+				},
+				{
+					"label": "One expanded view on every device",
+					"ref": "FEA-CH-44",
+					"date": "2026-10-16"
+				},
+				{
+					"label": "Expanded chart on a phone held upright, and the short, wide window",
+					"ref": "FEA-CH-68",
+					"date": "2026-10-16"
+				}
+			],
+			"conflicts": "FEA-CH-33 puts the legend above the plot and folds more than six entries on phones under 600 px wide to two rows with a \"+N\" button; this card puts it beside the plot in a short, wide window and leaves the fold as the legend has it. FEA-CH-65 lets a chart grow taller for a legend above the plot, and a column beside the plot adds no height. No card names the dialog's 44 px touch target; this card names it for legend entries only."
+		}
+	]
+}

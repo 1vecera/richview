@@ -270,6 +270,9 @@ pub fn between(a: &Geometry, b: &Geometry, t: f64) -> Geometry {
         panel.items = items;
         // Readouts belong to the new state only once it has arrived.
         panel.observations.clear();
+        if let Some(indexed) = out.indexed.get_mut(k) {
+            *indexed = None;
+        }
     }
     out
 }
@@ -278,6 +281,30 @@ pub fn between(a: &Geometry, b: &Geometry, t: f64) -> Geometry {
 mod tests {
     use super::*;
     use richview_chart::block::ChartBlock;
+
+    #[test]
+    fn indexed_readouts_wait_until_the_transition_arrives() {
+        use crate::payload::{Chart, Payload};
+        use richview_chart::hit::{self, Step};
+        let rows: Vec<_> = (0..600).map(|i| serde_json::json!(i)).collect();
+        let values: Vec<_> = (0..600).map(|i| serde_json::json!(i % 17)).collect();
+        let payload = Payload {
+            block: serde_json::json!({"type":"line", "title":"T", "encoding":{"x":"x", "y":"y"}}),
+            columns: vec!["x".into(), "y".into()],
+            compact: richview_chart::columns::encode(&[rows, values]),
+            ..Payload::default()
+        };
+        let chart = Chart::from_payload(payload).unwrap();
+        let from = chart.geometry(600.0, &[], None);
+        let to = chart.geometry(640.0, &[], None);
+        assert!(to.indexed.first().is_some_and(Option::is_some));
+        let halfway = between(&from, &to, 0.5);
+        assert!(hit::step(&halfway, None, Step::First).is_none());
+        let arrived = between(&from, &to, 1.0);
+        let target =
+            hit::step(&arrived, None, Step::First).expect("the arrived chart has readouts");
+        assert!(hit::announce(&arrived, target).is_some());
+    }
     use richview_chart::layout::{ChartTheme, Options, layout};
     use serde_json::{Value, json};
 

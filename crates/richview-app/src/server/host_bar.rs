@@ -151,8 +151,28 @@ pub(super) fn bar(
     } else {
         format!("<span class=\"rv-soft rv-wide\"> · {org}</span>")
     };
+    // Someone who may change the report gets one way to: Edit when they turned on editing in the
+    // browser, else Change, which leads to the words for their agent (Daniel, 29 Nov: "edit
+    // visible only to you", and the editor an experiment that is off until turned on). A phone
+    // keeps the badge and Share, whose page starts with the same words.
+    let change = if state
+        .access
+        .rights(principal, key)
+        .contains(&crate::access::Right::Edit)
+    {
+        let key = escape(key);
+        if state.access.editing(&user.id) {
+            format!("<a class=\"rv-wide\" href=\"{app}/reports/{key}/edit\">Edit</a>")
+        } else {
+            format!(
+                "<a class=\"rv-wide\" href=\"{app}/reports/{key}#change\" title=\"Ask your agent to change it\">Change</a>"
+            )
+        }
+    } else {
+        String::new()
+    };
     // On a phone the organization and the longer clauses give way, so the bar stays one line.
-    let all = format!("<a href=\"{app}/\">All reports</a>");
+    let all = format!("<a href=\"{app}/\">All reports</a>{change}");
     if acl.owner == user.id {
         // A phone shows the badge and the button; the count of people is for wider screens.
         let (badge, who) = match access.visibility {
@@ -176,7 +196,7 @@ pub(super) fn bar(
             "",
             &format!("Your report {badge}<span class=\"rv-soft rv-wide\"> · {who}</span>"),
             &format!(
-                "<a class=\"rv-wide\" href=\"{app}/\">All reports</a><a class=\"rv-pill\" href=\"{app}/reports/{}\">Share</a>",
+                "<a class=\"rv-wide\" href=\"{app}/\">All reports</a>{change}<a class=\"rv-pill\" href=\"{app}/reports/{}\">Share</a>",
                 escape(key)
             ),
         ));
@@ -191,7 +211,7 @@ pub(super) fn bar(
             &face(&access.owner_name, false),
             &format!("<strong>Shared with you</strong><span class=\"rv-soft\">{by}</span>{from}"),
             &format!(
-                "<a href=\"{app}/?show=shared\"><span class=\"rv-wide\">Find it again under Shared with me</span><span class=\"rv-narrow\">Find it again</span></a>"
+                "<a href=\"{app}/?show=shared\"><span class=\"rv-wide\">Find it again under Shared with me</span><span class=\"rv-narrow\">Find it again</span></a>{change}"
             ),
         ));
     }

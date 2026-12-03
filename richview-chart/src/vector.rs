@@ -11,6 +11,10 @@ use crate::geometry::{
 use crate::layout::ChartTheme;
 use std::fmt::Write;
 
+/// How strongly an area's hatch draws over its fill: the plot, the legend swatch and every
+/// renderer use it, so a translucent area's hatch reads the same on screen and in an export.
+pub const AREA_HATCH_OPACITY: f64 = 0.6;
+
 fn n(v: f64) -> String {
     let r = (v * 100.0).round() / 100.0;
     if r == r.trunc() {
@@ -411,7 +415,11 @@ pub fn legend_swatch(g: &Geometry, s: usize, swatch: Swatch) -> Option<String> {
             // An area's hatch draws at 0.6, as on the plot: the opacity of its one compound
             // stroke, never a group's, which a PDF prints as a transparency group rather than
             // vector paths.
-            let ink = if area { ink.with_alpha(ink.alpha() * 0.6) } else { ink };
+            let ink = if area {
+                ink.with_alpha(ink.alpha() * AREA_HATCH_OPACITY)
+            } else {
+                ink
+            };
             let lines = format!(
                 "<path d=\"{}\" fill=\"none\"{} stroke-width=\"1\" stroke-linecap=\"butt\"/>",
                 hatch_strokes(hatch, Rect::new(0.0, 0.0, 12.0, 12.0), 1.0),
@@ -485,6 +493,38 @@ pub fn share_svg(
     width: f64,
     height: f64,
 ) -> String {
+    share_svg_with(block, theme, width, height, |block, opts| {
+        crate::layout::layout(block, rows, theme, opts)
+    })
+}
+
+/// The same share drawing over decoded chart columns.
+pub fn share_svg_columns(
+    block: &crate::block::ChartBlock,
+    columns: &crate::columns::View<'_>,
+    theme: &ChartTheme,
+    width: f64,
+    height: f64,
+) -> String {
+    share_svg_with(block, theme, width, height, |block, opts| {
+        crate::layout::layout_columns_prepared_reusing(
+            block,
+            columns,
+            theme,
+            opts,
+            &crate::layout::Prepared::default(),
+            Vec::new(),
+        )
+    })
+}
+
+fn share_svg_with(
+    block: &crate::block::ChartBlock,
+    theme: &ChartTheme,
+    width: f64,
+    height: f64,
+    mut layout: impl FnMut(&crate::block::ChartBlock, &crate::layout::Options) -> Geometry,
+) -> String {
     let mut block = block.clone();
     let options = crate::layout::Options {
         width,
@@ -496,7 +536,7 @@ pub fn share_svg(
     let mut g = None;
     for _ in 0..3 {
         block.style.ratio = Some((width / plot_height).clamp(0.5, 6.0));
-        let laid = crate::layout::layout(&block, rows, theme, &options);
+        let laid = layout(&block, &options);
         let excess = laid.height - height;
         g = Some(laid);
         if excess.abs() < 0.5 {
@@ -617,7 +657,7 @@ fn svg_impl(g: &Geometry, theme: &ChartTheme, expand_hatches: bool) -> String {
                     fill,
                     &format!("<path d=\"{}\"", d(path)),
                     bounds,
-                    0.6,
+                    AREA_HATCH_OPACITY,
                     &mut hatch_defs,
                     &mut next_hatch,
                     out,
@@ -625,8 +665,9 @@ fn svg_impl(g: &Geometry, theme: &ChartTheme, expand_hatches: bool) -> String {
             } else if let Some(id) = pattern_id(fill) {
                 write!(
                     out,
-                    "<path d=\"{}\" fill=\"url(#{id})\" fill-opacity=\"0.6\"/>",
-                    d(path)
+                    "<path d=\"{}\" fill=\"url(#{id})\" fill-opacity=\"{}\"/>",
+                    d(path),
+                    n(AREA_HATCH_OPACITY)
                 )
                 .expect("write");
             }
@@ -641,16 +682,33 @@ fn svg_impl(g: &Geometry, theme: &ChartTheme, expand_hatches: bool) -> String {
         } => {
             let fill_attr = fill.map_or_else(|| " fill=\"none\"".to_owned(), |f| paint(f.color, "fill"));
             let stroke_attr = stroke.as_ref().map_or(String::new(), stroke_attrs);
-            match shape_path(*shape, *center, *radius) {
-                Some(p) => write!(out, "<path d=\"{p}\"{fill_attr}{stroke_attr}/>").expect("write"),
-                None => write!(
-                    out,
-                    "<circle cx=\"{}\" cy=\"{}\" r=\"{}\"{fill_attr}{stroke_attr}/>",
+            let outline = match shape_path(*shape, *center, *radius) {
+                Some(p) => format!("<path d=\"{p}\""),
+                None => format!(
+                    "<circle cx=\"{}\" cy=\"{}\" r=\"{}\"",
                     n(center[0]),
                     n(center[1]),
                     n(*radius)
-                )
-                .expect("write"),
+                ),
+            };
+            write!(out, "{outline}{fill_attr}{stroke_attr}/>").expect("write");
+            // A hatched dot carries its hatch as a bar does, as the screen draws it.
+            if let Some(f) = fill.as_ref().filter(|f| f.hatch.is_some()) {
+                if expand_hatches {
+                    let r = radius.max(0.0);
+                    let bounds = Rect::new(center[0] - r, center[1] - r, 2.0 * r, 2.0 * r);
+                    vector_hatch(
+                        f,
+                        &outline,
+                        intersection(bounds, visible),
+                        1.0,
+                        &mut hatch_defs,
+                        &mut next_hatch,
+                        out,
+                    );
+                } else if let Some(id) = pattern_id(f) {
+                    write!(out, "{outline} fill=\"url(#{id})\"/>").expect("write");
+                }
             }
         }
         Item::Text(t) => {

@@ -62,6 +62,11 @@ export function tierIncludes(tier: Tier, stepTier: Tier) {
 }
 
 const cargo = (...args: string[]): GateCommand => ({ cmd: "cargo", args });
+// Use separate Cargo calls to lint both package modules without feature unification.
+export const PACKAGE_WASM_LINTS = ["chart", "svg"].map((feature) => ({
+	...cargo("clippy", "-p", "richview-runtime", "--target", "wasm32-unknown-unknown", "--locked", "--no-default-features", "--features", feature, "--", "-D", "warnings"),
+	id: `clippy-wasm-${feature}`,
+}));
 const node = (...args: string[]): GateCommand => ({ cmd: "node", args });
 const suites = (names: string[], extra: Partial<GateCommand> = {}): GateCommand[] =>
 	names.map((name) => ({ ...node(`scripts/verify-${name}.ts`), entry: `scripts/verify-${name}.ts`, ...extra }));
@@ -139,7 +144,10 @@ export const STEPS: GateStep[] = [
 		tier: "fast",
 		cards: ["DEL-11"],
 		title: "Wasm lint",
-		run: [cargo("clippy", ...WASM_CRATES.flatMap((name) => ["-p", name]), "--target", "wasm32-unknown-unknown", "--locked", "--", "-D", "warnings")],
+		run: [
+			cargo("clippy", ...WASM_CRATES.flatMap((name) => ["-p", name]), "--target", "wasm32-unknown-unknown", "--locked", "--", "-D", "warnings"),
+			...PACKAGE_WASM_LINTS,
+		],
 	},
 	{ id: "arch", tier: "fast", cards: ["DEL-54", "ARC-02", "ARC-03"], title: "Architecture boundaries", fn: "arch" },
 	{ id: "secrets", tier: "fast", cards: ["DEL-55"], title: "Secrets and private data", fn: "secrets" },
@@ -506,6 +514,9 @@ export const STEPS: GateStep[] = [
 		// could not execute; pass rates and drops are findings in {run}/fresh-agent/appendix.md.
 		run: [{ ...node("tools/agent-use/gate.mjs", "--richview", "target/release/richview", "--products", "claude", "--unrun", `codex:${CODEX_UNRUN}`, "--out", "{run}/fresh-agent"), workers: { arg: "--jobs", count: 2 } }],
 	},
+	{ id: "cowork-single", tier: "full", needs: "build", cards: ["FEA-SF-20", "ARC-15"], title: "Self-hosted single-organization Cowork journey", run: [{ ...node("tools/rv-gate/cowork-single.mjs", "--bin", "target/release/richview"), entry: "tools/rv-gate/cowork-single.mjs" }] },
+	{ id: "hosted-editor", tier: "full", needs: "build", cards: ["ARC-08", "ARC-14", "ARC-15", "FEA-RP-62", "FEA-SF-52"], title: "Hosted editor and reader journey on loopback", run: [{ ...node("tools/rv-gate/hosted-editor.mjs", "--bin", "target/release/richview"), entry: "tools/rv-gate/hosted-editor.mjs" }] },
+	{ id: "hosted-deletion", tier: "full", needs: "build", cards: ["FEA-SF-19", "OPN-54"], title: "Hosted Delete my data and Delete my account journey on loopback", run: [{ ...node("tools/rv-gate/hosted-deletion.mjs", "--bin", "target/release/richview"), entry: "tools/rv-gate/hosted-deletion.mjs" }] },
 	{ id: "hosted-smoke", tier: "full", needs: "build", after: ["build", "publish-tests"], cards: ["DEL-77"], title: "Local hosted services smoke", fn: "hostedSmoke", entries: ["tools/rv-gate/hosted-smoke.mts"], retryArtifacts: ["hosted-smoke"] },
 	{ id: "reviews", tier: "full", cards: ["DEL-35", "DEL-71"], title: "Design verdicts and the batch's adversarial review were recorded", fn: "reviews", mode: "prod" },
 	{ id: "audit", tier: "full", cards: ["DEL-38"], title: "Merge and deploy audit", fn: "audit" },

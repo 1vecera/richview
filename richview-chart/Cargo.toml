@@ -5,14 +5,17 @@ edition = "2024"
 rust-version = "1.99"
 license = "MIT"
 description = "The chart engine behind RichView chart blocks: one geometry model per chart, drawn as SVG and by the browser runtime."
-repository = "https://github.com/richview-universe/richview-v3"
-publish = false
+homepage = "https://richview.ai/docs/charts-library"
+documentation = "https://richview.ai/docs/charts-library"
+publish = ["crates-io"]
 autotests = false
 
 [lib]
 crate-type = ["rlib"]
 
 [dependencies]
+base64 = { version = "0.22.1", default-features = false, features = ["alloc"] }
+miniz_oxide = { version = "0.9.1", default-features = false, features = ["with-alloc"] }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 

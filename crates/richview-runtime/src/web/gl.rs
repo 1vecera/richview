@@ -3,12 +3,23 @@
 //! live contexts never apply and a lost context costs one redraw.
 
 use crate::mesh::{ANALYTIC_CIRCLE, FLOATS, Mesh, Op};
+use crate::viewport::scissor_rect;
 use richview_chart::geometry::{Hatch, Rect};
+use richview_chart::layout::canvas_draw_scale;
 use wasm_bindgen::JsCast;
 use web_sys::{
     HtmlCanvasElement, WebGl2RenderingContext as Gl, WebGlBuffer, WebGlProgram, WebGlTexture,
     WebGlUniformLocation, WebGlVertexArrayObject,
 };
+
+/// Keep the screen's original 1× clips, and use the actual columns at other ratios.
+pub(super) fn clip_draw_scale(width: f64, dpr: f64) -> f64 {
+    if dpr == 1.0 {
+        dpr
+    } else {
+        canvas_draw_scale(width, dpr)
+    }
+}
 
 const SOLID_VS: &str = r#"#version 300 es
 in vec2 a_pos; in vec4 a_color; in vec2 a_anchor; in float a_kind; in float a_delay;
@@ -92,7 +103,13 @@ void main() {
     else if (u_hatch == 4) on = mod(p.x, k) < 1.2;
     else if (u_hatch == 5) on = mod(p.x, k) < 1.2 || mod(p.y, k) < 1.2;
     else on = length(mod(p, k) - k / 2.0) < 0.9;
-    if (on) c = vec4(u_hatch_ink.rgb, c.a);
+    // The ink lies over the fill at its own alpha, as the vector export draws it: a
+    // translucent area keeps its hatch visible. The fill's fades (sweep, edge) fade the ink too.
+    if (on) {
+      float k = u_hatch_ink.a * (v_color.a > 0.0 ? c.a / v_color.a : 0.0);
+      o = vec4(u_hatch_ink.rgb * k + c.rgb * c.a * (1.0 - k), k + c.a * (1.0 - k));
+      return;
+    }
   }
   o = vec4(c.rgb * c.a, c.a);
 }"#;
@@ -168,13 +185,25 @@ impl Program {
 pub struct Uploaded {
     vao: WebGlVertexArrayObject,
     buffer: WebGlBuffer,
-    text_vao: Option<WebGlVertexArrayObject>,
-    text_buffer: Option<WebGlBuffer>,
-    texture: Option<WebGlTexture>,
-    /// Text vertex range per text index.
-    text_ranges: Vec<(i32, i32)>,
+    text: Option<UploadedText>,
     /// The renderer these objects belong to; a replaced context cannot draw them.
     generation: u32,
+}
+
+struct UploadedText {
+    vao: WebGlVertexArrayObject,
+    buffer: WebGlBuffer,
+    texture: WebGlTexture,
+    /// Text vertex range per text index.
+    ranges: Vec<(i32, i32)>,
+}
+
+impl UploadedText {
+    fn release(&self, gl: &Gl) {
+        gl.delete_vertex_array(Some(&self.vao));
+        gl.delete_buffer(Some(&self.buffer));
+        gl.delete_texture(Some(&self.texture));
+    }
 }
 
 impl Uploaded {
@@ -191,6 +220,7 @@ pub struct Renderer {
     text: Program,
     generation: u32,
     pending: bool,
+    polled: bool,
     valid: bool,
 }
 
@@ -322,6 +352,7 @@ impl Renderer {
             text,
             generation,
             pending: true,
+            polled: false,
             valid: true,
         };
         if !parallel {
@@ -344,14 +375,12 @@ impl Renderer {
         !self.valid
     }
 
-    /// Poll without waiting for the driver; a lost context must never be mistaken for success.
-    pub fn poll(&mut self) -> Result<bool, String> {
-        if self.invalid() || self.lost() {
-            return Ok(false);
+    /// Poll without waiting for the driver. Only the first mount probes between frames.
+    pub fn poll(&mut self, after_mount: bool) -> Option<Result<bool, String>> {
+        if !self.pending || (after_mount && self.polled) || self.invalid() || self.lost() {
+            return None;
         }
-        if !self.pending {
-            return Ok(true);
-        }
+        self.polled = true;
         if [&self.solid, &self.text].iter().any(|p| {
             !self
                 .gl
@@ -359,10 +388,9 @@ impl Renderer {
                 .as_bool()
                 .unwrap_or(false)
         }) {
-            return Ok(false);
+            return Some(Ok(false));
         }
-        self.finish()?;
-        Ok(true)
+        Some(self.finish().map(|()| true))
     }
 
     fn finish(&mut self) -> Result<(), String> {
@@ -420,8 +448,11 @@ impl Renderer {
     ) -> Result<Uploaded, String> {
         let gl = &self.gl;
         let vao = gl.create_vertex_array().ok_or("no vertex array")?;
+        let Some(buffer) = gl.create_buffer() else {
+            gl.delete_vertex_array(Some(&vao));
+            return Err("no buffer".into());
+        };
         gl.bind_vertex_array(Some(&vao));
-        let buffer = gl.create_buffer().ok_or("no buffer")?;
         gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&buffer));
         unsafe {
             let view = js_sys::Float32Array::view(&mesh.vertices);
@@ -440,35 +471,72 @@ impl Renderer {
             );
         }
         gl.bind_vertex_array(None);
-        let (mut text_vao, mut text_buffer, mut texture) = (None, None, None);
+        let mut uploaded = Uploaded {
+            vao,
+            buffer,
+            text: None,
+            generation: self.generation,
+        };
         if let Some(atlas) = atlas
-            && !text.is_empty()
+            && let Err(error) = self.refresh_text(&mut uploaded, text, text_ranges, atlas)
         {
-            let tvao = gl.create_vertex_array().ok_or("no vertex array")?;
-            gl.bind_vertex_array(Some(&tvao));
-            let tb = gl.create_buffer().ok_or("no buffer")?;
-            gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&tb));
-            unsafe {
-                let view = js_sys::Float32Array::view(text);
-                gl.buffer_data_with_array_buffer_view(Gl::ARRAY_BUFFER, &view, Gl::STATIC_DRAW);
-            }
-            let stride = (TEXT_FLOATS * 4) as i32;
-            for (i, (size, offset)) in [(2, 0), (2, 2), (4, 4), (1, 8)].iter().enumerate() {
-                gl.enable_vertex_attrib_array(i as u32);
-                gl.vertex_attrib_pointer_with_i32(
-                    i as u32,
-                    *size,
-                    Gl::FLOAT,
-                    false,
-                    stride,
-                    offset * 4,
-                );
-            }
-            gl.bind_vertex_array(None);
-            let tex = gl.create_texture().ok_or("no texture")?;
-            gl.bind_texture(Gl::TEXTURE_2D, Some(&tex));
-            gl.pixel_storei(Gl::UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0);
-            gl.tex_image_2d_with_u32_and_u32_and_html_canvas_element(
+            self.release(uploaded);
+            return Err(error);
+        }
+        Ok(uploaded)
+    }
+
+    /// Replace the text upload after fonts change, keeping the chart's mark buffers.
+    pub fn refresh_text(
+        &self,
+        uploaded: &mut Uploaded,
+        text: &[f32],
+        ranges: Vec<(i32, i32)>,
+        atlas: &HtmlCanvasElement,
+    ) -> Result<(), String> {
+        if text.is_empty() {
+            return Ok(());
+        }
+        let gl = &self.gl;
+        let vao = gl.create_vertex_array().ok_or("no text vertex array")?;
+        let Some(buffer) = gl.create_buffer() else {
+            gl.delete_vertex_array(Some(&vao));
+            return Err("no text buffer".into());
+        };
+        let Some(texture) = gl.create_texture() else {
+            gl.delete_vertex_array(Some(&vao));
+            gl.delete_buffer(Some(&buffer));
+            return Err("no text texture".into());
+        };
+        let next = UploadedText {
+            vao,
+            buffer,
+            texture,
+            ranges,
+        };
+        gl.bind_vertex_array(Some(&next.vao));
+        gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&next.buffer));
+        unsafe {
+            let view = js_sys::Float32Array::view(text);
+            gl.buffer_data_with_array_buffer_view(Gl::ARRAY_BUFFER, &view, Gl::STATIC_DRAW);
+        }
+        let stride = (TEXT_FLOATS * 4) as i32;
+        for (i, (size, offset)) in [(2, 0), (2, 2), (4, 4), (1, 8)].iter().enumerate() {
+            gl.enable_vertex_attrib_array(i as u32);
+            gl.vertex_attrib_pointer_with_i32(
+                i as u32,
+                *size,
+                Gl::FLOAT,
+                false,
+                stride,
+                offset * 4,
+            );
+        }
+        gl.bind_vertex_array(None);
+        gl.bind_texture(Gl::TEXTURE_2D, Some(&next.texture));
+        gl.pixel_storei(Gl::UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0);
+        if gl
+            .tex_image_2d_with_u32_and_u32_and_html_canvas_element(
                 Gl::TEXTURE_2D,
                 0,
                 Gl::RGBA as i32,
@@ -476,24 +544,19 @@ impl Renderer {
                 Gl::UNSIGNED_BYTE,
                 atlas,
             )
-            .map_err(|_| "text upload failed")?;
-            gl.tex_parameteri(Gl::TEXTURE_2D, Gl::TEXTURE_MIN_FILTER, Gl::LINEAR as i32);
-            gl.tex_parameteri(Gl::TEXTURE_2D, Gl::TEXTURE_MAG_FILTER, Gl::LINEAR as i32);
-            gl.tex_parameteri(Gl::TEXTURE_2D, Gl::TEXTURE_WRAP_S, Gl::CLAMP_TO_EDGE as i32);
-            gl.tex_parameteri(Gl::TEXTURE_2D, Gl::TEXTURE_WRAP_T, Gl::CLAMP_TO_EDGE as i32);
-            text_vao = Some(tvao);
-            text_buffer = Some(tb);
-            texture = Some(tex);
+            .is_err()
+        {
+            next.release(gl);
+            return Err("text upload failed".into());
         }
-        Ok(Uploaded {
-            vao,
-            buffer,
-            text_vao,
-            text_buffer,
-            texture,
-            text_ranges,
-            generation: self.generation,
-        })
+        gl.tex_parameteri(Gl::TEXTURE_2D, Gl::TEXTURE_MIN_FILTER, Gl::LINEAR as i32);
+        gl.tex_parameteri(Gl::TEXTURE_2D, Gl::TEXTURE_MAG_FILTER, Gl::LINEAR as i32);
+        gl.tex_parameteri(Gl::TEXTURE_2D, Gl::TEXTURE_WRAP_S, Gl::CLAMP_TO_EDGE as i32);
+        gl.tex_parameteri(Gl::TEXTURE_2D, Gl::TEXTURE_WRAP_T, Gl::CLAMP_TO_EDGE as i32);
+        if let Some(previous) = uploaded.text.replace(next) {
+            previous.release(gl);
+        }
+        Ok(())
     }
 
     pub fn release(&self, up: Uploaded) {
@@ -504,14 +567,8 @@ impl Renderer {
         let gl = &self.gl;
         gl.delete_vertex_array(Some(&up.vao));
         gl.delete_buffer(Some(&up.buffer));
-        if let Some(v) = up.text_vao {
-            gl.delete_vertex_array(Some(&v));
-        }
-        if let Some(b) = up.text_buffer {
-            gl.delete_buffer(Some(&b));
-        }
-        if let Some(t) = up.texture {
-            gl.delete_texture(Some(&t));
+        if let Some(text) = up.text {
+            text.release(gl);
         }
     }
 
@@ -538,40 +595,14 @@ impl Renderer {
         gl.blend_func(Gl::ONE, Gl::ONE_MINUS_SRC_ALPHA);
     }
 
-    fn scissor(&self, clip: Option<Rect>, size: [f64; 2], dpr: f64, strict: bool) {
+    fn scissor(&self, clip: Option<Rect>, h: f64, scale: [f64; 2], strict: bool) {
         let gl = &self.gl;
         match clip {
             None => gl.disable(Gl::SCISSOR_TEST),
             Some(r) => {
-                let h = (size[1] * dpr).round();
                 gl.enable(Gl::SCISSOR_TEST);
-                let left = r.x * dpr;
-                let bottom = h - r.bottom() * dpr;
-                // Round explicit feedback clips inward, including at fractional device
-                // pixel ratios.
-                let (x, y, width, height) = if strict {
-                    let x = left.ceil();
-                    let y = bottom.ceil();
-                    (
-                        x,
-                        y,
-                        (r.right() * dpr).floor() - x,
-                        (h - r.y * dpr).floor() - y,
-                    )
-                } else {
-                    (
-                        left.floor(),
-                        bottom.floor(),
-                        (r.w * dpr).ceil(),
-                        (r.h * dpr).ceil(),
-                    )
-                };
-                gl.scissor(
-                    x as i32,
-                    y as i32,
-                    width.max(0.0) as i32,
-                    height.max(0.0) as i32,
-                );
+                let [x, y, width, height] = scissor_rect(r, h, scale, strict);
+                gl.scissor(x, y, width, height);
             }
         }
     }
@@ -616,6 +647,8 @@ impl Renderer {
         (range, strict_clip): (std::ops::Range<usize>, bool),
     ) {
         let gl = &self.gl;
+        let clip_height = (size[1] * dpr).round();
+        let clip_scale = [clip_draw_scale(size[0], dpr), dpr];
         let set_common = |p: &Program| {
             gl.use_program(Some(&p.program));
             gl.uniform2f(p.uniform("u_size"), size[0] as f32, size[1] as f32);
@@ -655,7 +688,7 @@ impl Renderer {
                         use_solid();
                         solid_active = true;
                     }
-                    self.scissor(*clip, size, dpr, strict_clip);
+                    self.scissor(*clip, clip_height, clip_scale, strict_clip);
                     gl.draw_arrays(Gl::TRIANGLES, *first as i32, *count as i32);
                 }
                 Op::Stencil {
@@ -668,7 +701,7 @@ impl Renderer {
                         use_solid();
                         solid_active = true;
                     }
-                    self.scissor(*clip, size, dpr, strict_clip);
+                    self.scissor(*clip, clip_height, clip_scale, strict_clip);
                     gl.enable(Gl::STENCIL_TEST);
                     gl.color_mask(false, false, false, false);
                     gl.stencil_func(Gl::ALWAYS, 0, 0xff);
@@ -696,10 +729,10 @@ impl Renderer {
                     gl.disable(Gl::STENCIL_TEST);
                 }
                 Op::Text { index, clip } => {
-                    let (Some(vao), Some(tex)) = (&up.text_vao, &up.texture) else {
+                    let Some(text) = &up.text else {
                         continue;
                     };
-                    let Some(&(first, count)) = up.text_ranges.get(*index as usize) else {
+                    let Some(&(first, count)) = text.ranges.get(*index as usize) else {
                         continue;
                     };
                     if count == 0 {
@@ -708,10 +741,10 @@ impl Renderer {
                     set_common(&self.text);
                     solid_active = false;
                     gl.active_texture(Gl::TEXTURE0);
-                    gl.bind_texture(Gl::TEXTURE_2D, Some(tex));
+                    gl.bind_texture(Gl::TEXTURE_2D, Some(&text.texture));
                     gl.uniform1i(self.text.uniform("u_tex"), 0);
-                    gl.bind_vertex_array(Some(vao));
-                    self.scissor(*clip, size, dpr, strict_clip);
+                    gl.bind_vertex_array(Some(&text.vao));
+                    self.scissor(*clip, clip_height, clip_scale, strict_clip);
                     gl.draw_arrays(Gl::TRIANGLES, first, count);
                 }
             }

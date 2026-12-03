@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { cli, harness, root, settled, settledCharts, watchErrors } from './browser-harness.ts';
 import type { Page } from 'playwright';
 import { siteModeExpectations } from './site-mode.ts';
+import { checkLandingStaysPut } from './landing-scroll-checks.ts';
 
 // ---- The site's look, as rules over the linked stylesheets (css-policy) ----
 // Reports, the docs' rendered pages and the showcase frames keep their own style; only the files the pages link are the site's.
@@ -291,6 +292,7 @@ const evidence: {
   previews?: Record<string, number>;
   clips?: { src?: string; types: string[] }[];
   best?: { lines: number; rows: number; colours: number };
+  landing_scroll?: Record<string, unknown>;
 } = { routes: [], gone: [], redirects: [], pages: [], links: 0, chart_pages: [], example_styles: [], violations: [], errors: [] };
 const fetchStatus = async (path: string) => {
   const response = await fetch(h.base + path, { redirect: 'manual' });
@@ -313,7 +315,8 @@ try {
   const agents = await fetchStatus('/llms.txt');
   assert.equal(agents.body.includes('https://github.com/1vecera/richview/releases/latest'), installEnabled, 'agent install instructions follow the switch');
   const guide = await fetchStatus('/docs/install');
-  assert.equal(guide.body.includes('https://github.com/1vecera/richview/releases/latest/download/install.sh'), installEnabled, 'documentation install command follows the switch');
+  // A long address in a command carries break offers for a narrow page; they are no part of its text.
+  assert.equal(guide.body.replaceAll('<wbr>', '').includes('https://github.com/1vecera/richview/releases/latest/download/install.sh'), installEnabled, 'documentation install command follows the switch');
   // The extension is a download of the same release: its guide and the agents' reference follow the same switch.
   const extensionGuide = await fetchStatus('/docs/vscode');
   assert.equal(extensionGuide.body.includes('https://github.com/1vecera/richview/releases/latest/download/richview-vscode-linux-x64.vsix'), installEnabled, 'the extension download follows the switch');
@@ -346,7 +349,7 @@ try {
   assert.deepEqual(unexpected, [], 'dist/web holds files the route map does not keep');
 
   // Every chart type has a docs page that is served.
-  const registry = readFileSync(join(root, 'crates/richview-core/src/registry.rs'), 'utf8');
+  const registry = readFileSync(join(root, 'crates/richview-chart-spec/src/registry.rs'), 'utf8');
   const block = registry.slice(registry.indexOf('pub const CHART_TYPES'));
   const landed = [...block.slice(0, block.indexOf('\n];')).matchAll(/^    ChartType \{\n        name: "([^"]+)"/gm)].map(match => match[1]);
   // Only the types the release run accepted are public (FEA-CH-75); no list means every landed type.
@@ -722,6 +725,23 @@ try {
     const drawn = await frame!.locator('figure[data-rv-chart] canvas').count();
     evidence.previews = { ...evidence.previews, [route]: drawn };
     assert.ok(drawn > 0, `${route}: the sandboxed preview draws no chart under the page policy: ${errors.join(' | ')}`);
+    if (route === '/playground') {
+      // The playground opens in Sleek, the default everywhere (STY-06). No pill is chosen, so its example's own
+      // `styles` decide (FEA-SF-34): the example names Sleek, as `init` writes it, and the report is Sleek's dark page.
+      const opened = {
+        styles: (await page.locator('#source').inputValue()).split('\n').filter(line => line.startsWith('styles:')),
+        chosen: await page.locator('#playground-styles button[aria-checked="true"]').count(),
+        // How light the report's page is, 0 black to 1 white: a browser reports the colour as oklch() or as rgb().
+        paper: await frame!.evaluate(() => {
+          const colour = getComputedStyle(document.body).backgroundColor;
+          const [first, second, third] = (colour.match(/[\d.]+/g) ?? []).map(Number);
+          return colour.startsWith('ok') ? first : (0.2126 * first + 0.7152 * second + 0.0722 * third) / (colour.startsWith('rgb') ? 255 : 1);
+        }),
+      };
+      assert.deepEqual(opened.styles, ['styles: [sleek]'], 'the playground example names Sleek');
+      assert.equal(opened.chosen, 0, 'the playground opens with no style pill chosen');
+      assert.ok(opened.paper < 0.5, `the playground opens on Sleek's dark page (its paper is ${opened.paper.toFixed(2)} of white)`);
+    }
     evidence.violations.push(...errors.filter(error => /Content Security Policy|violates the following/i.test(error)));
     await page.close();
   }
@@ -779,7 +799,7 @@ try {
         chartCount: document.querySelector('.element--charts [data-chart-count]')?.textContent ?? null,
         chartsLink: document.querySelector('.element--charts > p a')?.getAttribute('href') ?? null,
         chartsLinkText: text(document.querySelector('.element--charts > p a')),
-        specimens: { lines: document.querySelectorAll('.spec-chart polyline').length, rows: document.querySelectorAll('.spec-table tbody tr').length, colours: document.querySelectorAll('.spec-colour li').length },
+        specimens: { lines: document.querySelectorAll('.spec-chart--wide polyline').length, rows: document.querySelectorAll('.spec-table tbody tr').length, colours: document.querySelectorAll('.spec-colour li').length },
         elementsMore: (link => link && { text: text(link), href: link.getAttribute('href') })(document.querySelector('.best__more a')),
         close: { note: text(document.querySelector('.close__note')), open: text(document.querySelector('.close__open')), updates: text(document.querySelector('.updates__label')), formInside: !!document.querySelector('.updates #interest-form'), fields: [...document.querySelectorAll<HTMLInputElement>('#interest-form input:not([tabindex="-1"])')].map(input => input.type), terms: !!document.querySelector('.updates__terms a[href="/privacy"]') },
         removed: ['#how', '#why', '#flagship', '.signup', '.workflow', '.why'].filter(selector => document.querySelector(selector)),
@@ -881,7 +901,7 @@ try {
     const chartTypes = /(\d+) chart types, from a line chart/.exec(reportsGallery.body.replace(/<[^>]+>/g, ''))?.[1];
     assert.equal(chartTypes, String(galleryTypes + 2), "the docs count the chart gallery's types, the flow chart and the pivot table");
     assert.equal(story.chartCount, chartTypes, 'the home page and the docs state one number of chart types');
-    assert.equal(story.charts, `RichView has its own charting library: ${chartTypes} chart types, from line and bar to Sankey diagrams, treemaps and maps, each drawn from the data beside it. The chart gallery shows them, with flow charts and pivot tables on pages of their own.`);
+    assert.equal(story.charts, `RichView has its own charting library: ${chartTypes} chart types, from line and bar to Sankey diagrams, treemaps and maps, each drawn from the data beside it. The chart gallery shows them, with flow charts and pivot tables on pages of their own. The same charts work on their own as RichView Charts, for JavaScript, Python and Rust.`);
     // The link names what it opens, the gallery, so its list and the number agree (FEA-SF-30).
     assert.equal(story.chartsLinkText, 'chart gallery');
     assert.equal(story.chartsLink, '/docs/charts');
@@ -903,6 +923,31 @@ try {
           ) ? [heading!.textContent] : [];
         }));
       assert.deepEqual(beside, [], `Homepage content beside its heading at ${width}px`);
+    }
+    // The Charts card's chart is read at every width: one drawing shows, its four lines are there, and its ticks, names
+    // and note stand at a size a reader can read, inside the drawing. A wide drawing scaled to a phone set them at 5 px.
+    for (const width of [320, 390, 640, 641, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      const chart = await page.evaluate(() => {
+        const shown = [...document.querySelectorAll<SVGSVGElement>('.spec-chart')].filter(svg => svg.getClientRects().length);
+        return shown.map(svg => {
+          const box = svg.getBoundingClientRect(), scale = box.width / svg.viewBox.baseVal.width;
+          return {
+            lines: svg.querySelectorAll('polyline').length,
+            texts: [...svg.querySelectorAll('text')].map(text => {
+              const at = text.getBoundingClientRect();
+              return { text: text.textContent, size: parseFloat(getComputedStyle(text).fontSize) * scale, left: at.left - box.left, right: box.right - at.right };
+            }),
+          };
+        });
+      });
+      assert.equal(chart.length, 1, `the Charts card shows one drawing of its chart at ${width}px`);
+      assert.equal(chart[0].lines, 4, `the Charts card's chart has its four lines at ${width}px`);
+      assert.equal(chart[0].texts.length, 14, `the Charts card's chart has its ticks, names and note at ${width}px`);
+      for (const text of chart[0].texts) {
+        assert.ok(text.size >= 9, `the Charts card writes "${text.text}" at ${text.size.toFixed(1)}px at ${width}px`);
+        assert.ok(text.left >= -0.5 && text.right >= -0.5, `"${text.text}" leaves the Charts card's chart at ${width}px (${text.left.toFixed(1)}px, ${text.right.toFixed(1)}px)`);
+      }
     }
     // Pages of the styles row stand still and show no scroll bar: each frame is wider than its page by more than its own bar.
     await page.locator('#styles').scrollIntoViewIfNeeded();
@@ -1078,7 +1123,74 @@ try {
     await home.close();
     await playground.close();
   }
+  // The playground's frame is as tall as its report, so its chart is never cut under the plot, and it takes a height from
+  // nothing else: a message counts only from its own report frame (origin null, source the frame), as a number the page
+  // bounds. The key is the runtime's `richview-preview-height`.
+  {
+    const key = 'richview-preview-height';
+    const page = await context.newPage();
+    await page.goto(h.base + '/playground', { waitUntil: 'load' });
+    await page.waitForFunction(() => document.querySelector<HTMLIFrameElement>('#preview')?.style.height.endsWith('px'), null, { timeout: 60_000 });
+    const frame = page.locator('#preview');
+    const tall = () => frame.evaluate(el => el.getBoundingClientRect().height);
+    const own = (await (await frame.elementHandle())!.contentFrame())!;
+    await own.waitForFunction(() => document.querySelectorAll('.rv-chart canvas, .rv-chart svg').length > 0, null, { timeout: 60_000 });
+    await page.waitForTimeout(1500);
+    const settled = await tall();
+    const report = await own.evaluate(() => {
+      const root = document.querySelector('.rv-report')!;
+      return { bottom: root.getBoundingClientRect().bottom + scrollY + parseFloat(getComputedStyle(root).marginBottom), charts: [...document.querySelectorAll('.rv-chart')].map(chart => chart.getBoundingClientRect().bottom + scrollY) };
+    });
+    assert.ok(Math.abs(settled - report.bottom) <= 2, `the frame (${settled}px) is as tall as its report (${report.bottom}px)`);
+    for (const bottom of report.charts) assert.ok(bottom <= settled - 1, `a chart ends at ${bottom}px, under the frame's end (${settled}px)`);
+    // Another source asking for a height changes nothing: the page itself, and another opaque frame.
+    await page.evaluate(key => window.postMessage({ [key]: 9000 }, '*'), key);
+    await page.evaluate(() => {
+      const other = document.createElement('iframe');
+      other.id = 'other-frame';
+      other.setAttribute('sandbox', 'allow-scripts');
+      other.srcdoc = '<p>other</p>';
+      document.body.append(other);
+    });
+    const other = (await (await page.locator('#other-frame').elementHandle())!.contentFrame())!;
+    await other.evaluate(key => parent.postMessage({ [key]: 9000 }, '*'), key);
+    await page.waitForTimeout(500);
+    assert.equal(await tall(), settled, 'a message from another source changes nothing');
+    // From its own frame only a plain number counts, and a long one is held to the page's most.
+    await own.evaluate(key => {
+      for (const value of [NaN, Infinity, -5, 0, 'tall', null, [9000], { value: 9000 }]) parent.postMessage({ [key]: value }, '*');
+      parent.postMessage(String(9000), '*');
+      parent.postMessage({ other: 9000 }, '*');
+    }, key);
+    await page.waitForTimeout(500);
+    assert.equal(await tall(), settled, 'what is not a plain number changes nothing');
+    await own.evaluate(key => parent.postMessage({ [key]: 1e9 }, '*'), key);
+    await page.waitForFunction(() => document.querySelector('#preview')!.getBoundingClientRect().height > 20_000);
+    assert.equal(await tall(), 40_000, 'a long ask is held to 40000px');
+    await page.close();
+  }
+  // On a phone the frame stands below the fold and loads as the reader comes near; it is as tall as its report there too.
+  for (const size of [{ width: 390, height: 844 }, { width: 320, height: 640 }]) {
+    const phone = await h.browser.newContext({ viewport: size });
+    const page = await phone.newPage();
+    await page.goto(h.base + '/playground', { waitUntil: 'load' });
+    await page.locator('.pg__preview').scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => document.querySelector<HTMLIFrameElement>('#preview')?.style.height.endsWith('px'), null, { timeout: 60_000 });
+    const own = (await (await page.locator('#preview').elementHandle())!.contentFrame())!;
+    await own.waitForFunction(() => document.querySelectorAll('.rv-chart canvas, .rv-chart svg').length > 0, null, { timeout: 60_000 });
+    await page.waitForTimeout(1500);
+    const tall = await page.locator('#preview').evaluate(el => el.getBoundingClientRect().height);
+    const report = await own.evaluate(() => {
+      const root = document.querySelector('.rv-report')!;
+      return { bottom: root.getBoundingClientRect().bottom + scrollY + parseFloat(getComputedStyle(root).marginBottom), charts: [...document.querySelectorAll('.rv-chart')].map(chart => chart.getBoundingClientRect().bottom + scrollY) };
+    });
+    assert.ok(Math.abs(tall - report.bottom) <= 2, `${size.width}px: the frame (${tall}px) is as tall as its report (${report.bottom}px)`);
+    for (const bottom of report.charts) assert.ok(bottom <= tall - 1, `${size.width}px: a chart ends at ${bottom}px, under the frame's end (${tall}px)`);
+    await phone.close();
+  }
   await context.close();
+  // The home page stays where its reader put it while the styles row loads, by the wheel and by a placed position.
+  evidence.landing_scroll = await checkLandingStaysPut(h);
   assert.deepEqual(evidence.violations, [], 'policy violations');
   assert.deepEqual(evidence.errors, [], 'console errors');
   console.log(JSON.stringify({ status: 'passed', ...evidence, pages: evidence.pages.length, chart_pages: evidence.chart_pages.length }, null, 2));

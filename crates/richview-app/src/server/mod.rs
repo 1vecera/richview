@@ -23,6 +23,7 @@ use tower_http::compression::{
 };
 
 pub mod auth;
+mod deletion;
 pub mod governance;
 mod host_bar;
 pub use host_bar::public_report_example;
@@ -30,6 +31,7 @@ pub mod hosted;
 mod hosted_auth;
 mod hosted_routes;
 pub(crate) mod mail_texts;
+pub(crate) mod oidc;
 mod operator;
 pub mod origin;
 pub mod reports;
@@ -295,6 +297,26 @@ async fn refuse_before_body(
             | axum::http::Method::DELETE
     );
     let path = request.uri().path();
+    let status_path = path == "/api/account/deletion/status"
+        || path
+            .strip_prefix("/api/account/deletion/status/")
+            .is_some_and(|id| id.len() == 64 && id.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    if let Some(token) = auth::bearer(request.headers()).filter(|token| token.starts_with("rvd_"))
+        && (request.method() != axum::http::Method::GET || !status_path)
+    {
+        let _ = state.access.audit(
+            &Principal::DeletionStatus,
+            "account.deletion-status-denied",
+            &crate::access::digest(token),
+            false,
+        );
+        return auth::unauthorized();
+    }
+    if (path.starts_with("/api/account/") || path == "/ui/account/deletion/verify-email")
+        && request.uri().query().is_some()
+    {
+        return api_error(StatusCode::BAD_REQUEST, "Unexpected query parameters");
+    }
     // Sign-in takes credentials and nothing else: a body announced as large is refused on the
     // header; the streaming cap on the route covers a body that does not announce itself.
     if request.method() == axum::http::Method::POST
@@ -308,6 +330,22 @@ async fn refuse_before_body(
     {
         return api_error(StatusCode::PAYLOAD_TOO_LARGE, "Sign-in request too large");
     }
+    // Organization-link forms, like /ui forms, accept a browser session only. Decide
+    // from headers before Axum extracts their body, including for bearer-token callers.
+    if request.method() == axum::http::Method::POST
+        && matches!(path, "/oidc/connect" | "/oidc/disconnect")
+    {
+        if state.access.oidc.is_none() {
+            return auth::not_found();
+        }
+        let caller = auth::caller(&state, request.headers());
+        if matches!(caller.principal, Principal::Anonymous) {
+            return ui::sign_in_first();
+        }
+        if caller.session.is_none() {
+            return auth::unauthorized();
+        }
+    }
     let signing_in = request.method() == axum::http::Method::POST
         && matches!(path, "/api/session" | "/ui/sign-in");
     let hosted_link_form = state.access.is_hosted()
@@ -318,8 +356,7 @@ async fn refuse_before_body(
         && path == "/api/reports";
     // A command line that is signing in has no token yet: these two take a short body from
     // anyone and are bounded by address in the access store.
-    let cli_signing_in = state.access.is_hosted()
-        && request.method() == axum::http::Method::POST
+    let cli_signing_in = request.method() == axum::http::Method::POST
         && matches!(
             path,
             "/api/cli/sign-in"
@@ -433,16 +470,19 @@ async fn not_found() -> Response {
 async fn security_headers(State(state): State<AppState>, request: Request, next: Next) -> Response {
     let hosted = state.access.is_hosted();
     let path = request.uri().path();
-    let sensitive_link = hosted
-        && ["/link/", "/ui/link/", "/sign-in/"]
-            .iter()
-            .any(|prefix| path.starts_with(*prefix));
+    let sensitive_link = path == "/start"
+        || path.starts_with("/start/")
+        || path.starts_with("/oidc/")
+        || hosted
+            && ["/link/", "/ui/link/", "/sign-in/"]
+                .iter()
+                .any(|prefix| path.starts_with(*prefix));
     let hosted_report = hosted
         && ["/r/", "/raw/", "/api/reports/"]
             .iter()
             .any(|prefix| path.starts_with(*prefix));
-    let hosted_personalized = hosted
-        && matches!(
+    let personalized = path.starts_with("/api/account/")
+        || matches!(
             path,
             "/api/session"
                 | "/api/reports"
@@ -460,7 +500,7 @@ async fn security_headers(State(state): State<AppState>, request: Request, next:
                     .split(',')
                     .any(|item| item.trim().starts_with("text/html"))
             });
-    let hosted_app_page = hosted && !origin::on_report_origin(&state, request.headers());
+    let app_page = !origin::on_report_origin(&state, request.headers());
     let mut response = next.run(request).await;
     let is_html = response
         .headers()
@@ -482,8 +522,8 @@ async fn security_headers(State(state): State<AppState>, request: Request, next:
                 preserved.push((name.clone(), value.clone()));
             }
         }
-        response = if hosted_app_page {
-            ui::hosted_error_page(response.status())
+        response = if app_page {
+            ui::app_error_page(response.status(), hosted)
         } else {
             ui::error_page(response.status())
         };
@@ -520,7 +560,7 @@ async fn security_headers(State(state): State<AppState>, request: Request, next:
     }
     // Session and account data belong to the caller. Report access can change even for
     // immutable versions when an organization is suspended or the owner changes visibility.
-    if hosted_report || hosted_personalized {
+    if hosted_report || personalized {
         response
             .headers_mut()
             .insert(header::CACHE_CONTROL, "private, no-store".parse().unwrap());
@@ -884,6 +924,10 @@ pub async fn serve(state: AppState, bind: &str, port: u16) -> Result<(), String>
         state.storage.dir().display()
     );
     let queue = state.access.mail_queue().cloned();
+    let deletion_worker = state
+        .access
+        .is_hosted()
+        .then(|| hosted::start_deletion_maintenance(state.clone()));
     let (stop, wait) = tokio::sync::watch::channel(false);
     let server = axum::serve(listener, build_app(state)).with_graceful_shutdown(async move {
         let mut wait = wait;
@@ -891,7 +935,7 @@ pub async fn serve(state: AppState, bind: &str, port: u16) -> Result<(), String>
     });
     let server = server.into_future();
     tokio::pin!(server);
-    tokio::select! {
+    let result = tokio::select! {
         result = &mut server => result.map_err(|e| e.to_string()),
         _ = shutdown_signal() => {
             let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(25);
@@ -901,7 +945,11 @@ pub async fn serve(state: AppState, bind: &str, port: u16) -> Result<(), String>
             if let Some(queue) = &queue { queue.finish_shutdown(deadline).await; }
             match result { Ok(result) => result.map_err(|e| e.to_string()), Err(_) => Ok(()) }
         }
+    };
+    if let Some(worker) = deletion_worker {
+        worker.abort();
     }
+    result
 }
 
 /// Serves the app and, on a second listener, the report origin (ARC-15). Without a configured
@@ -925,13 +973,14 @@ pub async fn serve_split(
         );
     }
     if state.public_origin.is_none() {
-        let host = if loopback { bind } else { "localhost" };
+        let host = if bind == "::1" { "[::1]" } else { bind };
         state.public_origin = Some(format!("http://{host}:{}", app_addr.port()));
     }
     let origin = report_origin.unwrap_or_else(|| {
-        let host = match bind {
-            "0.0.0.0" | "::" => "localhost",
-            other => other,
+        let host = if bind == "localhost" {
+            "127.0.0.1"
+        } else {
+            "localhost"
         };
         format!("http://{host}:{}", report_addr.port())
     });
@@ -941,7 +990,21 @@ pub async fn serve_split(
         state.storage.dir().display()
     );
     println!("Reports at {origin} (listening on {report_addr})");
+    if let Some(token) = state.access.start_setup()? {
+        eprintln!(
+            "Create the first Cowork administrator: {}/start#{token}",
+            state
+                .public_origin
+                .as_deref()
+                .expect("app origin resolved above")
+                .trim_end_matches('/')
+        );
+    }
     let queue = state.access.mail_queue().cloned();
+    let deletion_worker = state
+        .access
+        .is_hosted()
+        .then(|| hosted::start_deletion_maintenance(state.clone()));
     let (stop, wait) = tokio::sync::watch::channel(false);
     let mut app_wait = wait.clone();
     let mut report_wait = wait;
@@ -958,7 +1021,7 @@ pub async fn serve_split(
         app.and(reports).map_err(|e| e.to_string())
     };
     tokio::pin!(servers);
-    tokio::select! {
+    let result = tokio::select! {
         result = &mut servers => result,
         _ = shutdown_signal() => {
             // Give in-flight requests and the current delivery at most 25 seconds in total.
@@ -969,8 +1032,15 @@ pub async fn serve_split(
             if let Some(queue) = &queue { queue.finish_shutdown(deadline).await; }
             match result { Ok(result) => result, Err(_) => Ok(()) }
         }
+    };
+    if let Some(worker) = deletion_worker {
+        worker.abort();
     }
+    result
 }
+
+#[cfg(test)]
+mod enrollment_tests;
 
 #[cfg(test)]
 mod header_tests {

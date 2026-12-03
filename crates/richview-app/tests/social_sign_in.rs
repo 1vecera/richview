@@ -854,6 +854,40 @@ impl Fixture {
         self.send(b, "POST", path, Some(&form), false, ORIGIN).await
     }
 
+    async fn post_api(&self, b: &mut Browser, path: &str, body: Value) -> Reply {
+        let mut request = Request::builder()
+            .method("POST")
+            .uri(path)
+            .header("host", HOST)
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("x-richview-csrf", &b.csrf);
+        if let Some(cookie) = b.header_for(path, false) {
+            request = request.header(header::COOKIE, cookie);
+        }
+        let response = self
+            .app
+            .clone()
+            .oneshot(request.body(Body::from(body.to_string())).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        let headers = response.headers().clone();
+        let body = String::from_utf8(
+            to_bytes(response.into_body(), 1024 * 1024)
+                .await
+                .unwrap()
+                .to_vec(),
+        )
+        .unwrap();
+        b.absorb(&headers);
+        Reply {
+            status,
+            headers,
+            body,
+        }
+    }
+
     /// The provider's answer arriving in the browser: a navigation from another site.
     async fn arrive(&self, b: &mut Browser, path: &str) -> Reply {
         self.send(b, "GET", path, None, true, ORIGIN).await
@@ -1311,6 +1345,91 @@ async fn vouched_stranger_creates_an_account(p: P) {
         .await;
     assert_eq!(again.status, StatusCode::BAD_REQUEST);
     assert_eq!(fx.access.users().len(), 1);
+}
+
+async fn social_only_account_can_confirm_deletion(p: P, provider_has_auth_time: bool) {
+    let fx = Fixture::new().await;
+    fx.stand.provide(p, NINA);
+    let mut browser = Browser::new();
+    let (_, offer) = fx.sign_in_with(&mut browser, p, None).await;
+    let confirmation = hidden(&offer.body, "confirmation");
+    let created = fx
+        .post(
+            &mut browser,
+            &format!("/sign-in/{}/confirm", p.slug()),
+            &format!("confirmation={}", enc(&confirmation)),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::OK);
+    let person = fx.person_with("nina@example.test").unwrap();
+    assert!(!fx.access.has_password(&person.id));
+    let who = fx.get(&mut browser, "/api/session").await;
+    browser.csrf = serde_json::from_str::<Value>(&who.body).unwrap()["csrf"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    if provider_has_auth_time {
+        fx.stand.google_claim("auth_time", json!(unix_now()));
+    }
+    let mut begun = fx
+        .post_api(
+            &mut browser,
+            &format!("/api/account/deletion/verify/{}", p.slug()),
+            json!({}),
+        )
+        .await;
+    assert_eq!(begun.status, StatusCode::OK, "{}", begun.body);
+    let url = serde_json::from_str::<Value>(&begun.body).unwrap()["url"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    begun.headers.insert(header::LOCATION, url.parse().unwrap());
+    let answer = fx.provider_answer(&begun).await;
+    let callback = fx.arrive(&mut browser, &answer).await;
+    let finished = fx.get(&mut browser, &callback.next()).await;
+    assert_eq!(finished.status, StatusCode::OK, "{}", finished.body);
+    if !provider_has_auth_time {
+        let mail = fx.mail_to("nina@example.test", 1).await;
+        let link = link_in(&mail[0]);
+        let page = fx.get(&mut browser, &link).await;
+        let token = hidden(&page.body, "token");
+        let confirmed = fx
+            .post(
+                &mut browser,
+                "/ui/account/deletion/verify-email",
+                &format!("csrf=@csrf&token={}", enc(&token)),
+            )
+            .await;
+        assert_eq!(
+            confirmed.status,
+            StatusCode::SEE_OTHER,
+            "{}",
+            confirmed.body
+        );
+    }
+    let plan = fx.get(&mut browser, "/api/account/deletion").await;
+    let scope = serde_json::from_str::<Value>(&plan.body).unwrap()["scope"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let response = fx
+        .post_api(
+            &mut browser,
+            "/api/account/deletion",
+            json!({"scope":scope,"confirm":true}),
+        )
+        .await;
+    assert_eq!(response.status, StatusCode::ACCEPTED, "{}", response.body);
+}
+
+#[tokio::test]
+async fn social_only_deletion_uses_a_verified_email_when_the_provider_has_no_auth_time() {
+    social_only_account_can_confirm_deletion(P::GitHub, false).await;
+}
+
+#[tokio::test]
+async fn social_only_deletion_accepts_a_fresh_oidc_authentication_time() {
+    social_only_account_can_confirm_deletion(P::Google, true).await;
 }
 
 #[tokio::test]

@@ -3,6 +3,10 @@
 //! clipboard runtime. Session changes use CSRF-protected POST forms.
 #[path = "hosted_cli.rs"]
 mod hosted_cli;
+#[path = "hosted_deletion.rs"]
+mod hosted_deletion;
+#[path = "hosted_deletion_pages.rs"]
+mod hosted_deletion_pages;
 #[path = "hosted_editor.rs"]
 mod hosted_editor;
 #[path = "hosted_pages.rs"]
@@ -14,6 +18,7 @@ pub(super) use hosted_pages::initials;
 #[path = "hosted_teams.rs"]
 mod hosted_teams;
 pub use hosted_cli::*;
+pub use hosted_deletion::*;
 pub use hosted_editor::*;
 pub use hosted_social::*;
 pub use hosted_teams::*;
@@ -41,8 +46,8 @@ const FOOTER: &str = include_str!("site-footer.html");
 const SITE_CSS: &str = include_str!("../../../../assets/site.css");
 const DOCS_CSS: &str = include_str!("../../../../assets/docs/docs.css");
 const COWORK_CSS: &str = include_str!("cowork.css");
-const EDITORIAL_FONTS: &str = include_str!("../../../richview-core/assets/fonts-editorial.css");
-const UI_FONTS: &str = include_str!("../../../richview-core/assets/fonts-sleek.css");
+const EDITORIAL_FONTS: &str = richview_core::font_assets::EDITORIAL_CATALOG;
+const UI_FONTS: &str = richview_core::font_assets::SLEEK_CATALOG;
 
 /// The site's mark as the page icon, carried in the page like its styles and typefaces: the
 /// hosted origin serves no asset files, and a browser asked for none finds none at /favicon.ico.
@@ -64,6 +69,9 @@ fn icon() -> &'static str {
 /// as the sign-in of any product people know. A page opts in by opening with the plain
 /// `cowork-auth` column; the delete confirmation adds a class and keeps the signed-in chrome.
 const AUTH_OPENING: &str = "<div class=\"cowork-auth\">";
+/// A signed-out page with a form that is not a sign-in (a closed account's status key): it keeps
+/// the mark alone on the ink side, with no sign-in card beside it, when it carries this note.
+const AUTH_PLAIN_NOTE: &str = "<!--auth-plain-->";
 /// An invitation's card (`hosted_pages::accept_invite`), first in its body: the renderer lifts it
 /// onto the ink side, where it takes the place of the flagship's card and the facts.
 const INVITE_OPENING: &str = "<figure class=\"auth-invite\"";
@@ -156,12 +164,16 @@ pub(super) fn escape(text: &str) -> String {
 }
 
 fn page(title: &str, body: &str) -> Response {
-    render_page(title, body, false)
+    render_page(title, body, false, false)
 }
 
 /// Hosted pages reuse the docs clipboard runtime on the app origin. Report pages have a separate policy.
 fn hosted_page(title: &str, body: &str) -> Response {
-    render_page(title, body, true)
+    render_page(title, body, true, true)
+}
+
+fn local_page(title: &str, body: &str) -> Response {
+    render_page(title, body, true, false)
 }
 
 /// A signed-in page opens with the app's rail; its chrome ends with the top bar.
@@ -171,7 +183,7 @@ const APP_CHROME_END: &str = "</header>";
 /// renderer gives such a page the narrower, centred column of a list.
 const LIBRARY_OPENING: &str = "<div class=\"lib-head\">";
 
-fn render_page(title: &str, body: &str, hosted: bool) -> Response {
+fn render_page(title: &str, body: &str, hosted: bool, service_legal: bool) -> Response {
     let body = body.replace("<button type=", "<button class=\"docs-button\" type=");
     let (invite, body) = body
         .starts_with(INVITE_OPENING)
@@ -196,14 +208,14 @@ fn render_page(title: &str, body: &str, hosted: bool) -> Response {
                         "<aside class=\"auth-side auth-side--invite\">{}{invite}</aside>",
                         auth_header()
                     )
-                } else if body.contains("<form") {
+                } else if body.contains("<form") && !body.contains(AUTH_PLAIN_NOTE) {
                     auth_side().to_owned()
                 } else {
                     auth_plain().to_owned()
                 }
             ),
             body,
-            AUTH_FOOTER,
+            if service_legal { AUTH_FOOTER } else { "" },
         )
     } else if let Some(end) = app_split {
         (
@@ -275,6 +287,10 @@ fn token_date(timestamp: &str) -> String {
 }
 
 pub(super) fn hosted_error_page(status: StatusCode) -> Response {
+    app_error_page(status, true)
+}
+
+pub(super) fn app_error_page(status: StatusCode, service_legal: bool) -> Response {
     let (title, message) = match status {
         StatusCode::NOT_FOUND => (
             "Not found",
@@ -289,11 +305,13 @@ pub(super) fn hosted_error_page(status: StatusCode) -> Response {
             "The request could not be completed.",
         ),
     };
-    let mut response = hosted_page(
+    let mut response = render_page(
         title,
         &format!(
             "<div class=\"cowork-auth\"><h1>{title}</h1><p class=\"lede\">{message}</p><p class=\"ways\"><span>Go back and try again, or <a href=\"/\">sign in or go to your reports</a>.</span></p></div>"
         ),
+        true,
+        service_legal,
     );
     *response.status_mut() = status;
     response
@@ -330,6 +348,7 @@ pub async fn forgot_page() -> Response {
 /// Inspect a single-use link without consuming it; mail scanners may open it first.
 pub async fn link_page(
     State(state): State<AppState>,
+    headers: HeaderMap,
     AxumPath(token): AxumPath<String>,
 ) -> Response {
     use crate::access::LinkPurpose;
@@ -343,6 +362,26 @@ pub async fn link_page(
             &hosted_pages::complete_link(&token, false, &reset_keeps(&state, &token)),
         ),
         Some(LinkPurpose::Invite) => hosted_teams::invitation_page(&state, &token, "", "").await,
+        Some(LinkPurpose::VerifyDeletion) => {
+            let caller = auth::caller(&state, &headers);
+            match caller
+                .session
+                .and_then(|session| state.access.csrf_for(&session))
+            {
+                Some(csrf) => hosted_page(
+                    "Confirm identity",
+                    &format!(
+                        "<h1>Confirm your identity</h1><p>Use the browser where you started the deletion request.</p><form method=\"post\" action=\"/ui/account/deletion/verify-email\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><input type=\"hidden\" name=\"token\" value=\"{token}\"><button type=\"submit\">Confirm</button></form>"
+                    ),
+                ),
+                None => hosted_page(
+                    "Continue in your browser",
+                    &format!(
+                        "<p>Continue in the browser where you started this request.</p><a href=\"/link/{token}\">Continue</a>"
+                    ),
+                ),
+            }
+        }
         None => expired_link_page(),
     }
 }
@@ -568,6 +607,18 @@ pub(super) fn safe_next(next: &str) -> Option<&str> {
     if next.starts_with("/cli/authorize?") {
         return crate::access::CliAuthRequest::from_path(next).map(|_| next);
     }
+    // An editor link may return here after sign-in. Accept only a canonical report key, never an
+    // arbitrary app path, query, encoded separator or dot segment.
+    if let Some(key) = next
+        .strip_prefix("/reports/")
+        .and_then(|path| path.strip_suffix("/edit"))
+    {
+        let valid = match key.split_once('/') {
+            Some((org, slug)) => crate::storage::ReportKey::hosted(org, slug).is_ok(),
+            None => crate::storage::validate_slug(key).is_ok(),
+        };
+        return valid.then_some(next);
+    }
     let rest = next.strip_prefix("/r/")?;
     let (path, query) = rest.split_once('?').unwrap_or((rest, ""));
     let plain = |text: &str, extra: &[u8]| {
@@ -629,17 +680,6 @@ pub(super) fn encode_value(text: &str) -> String {
         .collect()
 }
 
-fn notice_html(notice: &Notice) -> String {
-    if notice.m.is_empty() {
-        String::new()
-    } else {
-        format!(
-            "<p class=\"note\" role=\"status\">{}</p>",
-            escape(&notice.m)
-        )
-    }
-}
-
 /// The CSRF token of a signed-in browser session, or the response to send instead.
 fn session_csrf(state: &AppState, caller: &Caller) -> Option<String> {
     caller
@@ -656,29 +696,17 @@ pub(super) fn sign_in_first() -> Response {
     redirect("/", Some("Sign in first."))
 }
 
-fn form_caller(state: &AppState, headers: &HeaderMap, csrf: &str) -> Result<Caller, Response> {
+pub(super) fn form_caller(
+    state: &AppState,
+    headers: &HeaderMap,
+    csrf: &str,
+) -> Result<Caller, Response> {
     let caller = auth::caller(state, headers);
     if matches!(caller.principal, Principal::Anonymous) {
         return Err(sign_in_first());
     }
     let wanted = session_csrf(state, &caller);
-    let origin_ok = if state.access.is_hosted() {
-        auth::same_origin(headers)
-    } else {
-        headers
-            .get(header::ORIGIN)
-            .and_then(|v| v.to_str().ok())
-            .is_none_or(|origin| {
-                let host = headers
-                    .get(header::HOST)
-                    .and_then(|v| v.to_str().ok())
-                    .unwrap_or_default();
-                origin
-                    .split_once("://")
-                    .is_some_and(|(_, authority)| authority == host)
-            })
-    };
-    if wanted.as_deref() != Some(csrf) || !origin_ok {
+    if wanted.as_deref() != Some(csrf) || !auth::same_origin(headers) {
         return Err(api_error(
             StatusCode::FORBIDDEN,
             "Missing or wrong CSRF token",
@@ -712,21 +740,6 @@ fn user_of(principal: &Principal) -> Option<&User> {
     }
 }
 
-fn sign_in_form(notice: &str, next: &str) -> String {
-    let next = safe_next(next).map_or(String::new(), |next| {
-        format!(
-            "<input type=\"hidden\" name=\"next\" value=\"{}\">",
-            escape(next)
-        )
-    });
-    format!(
-        "<h1>RichView</h1>{notice}<p>Sign in to see the reports shared with you.</p>\
-<form method=\"post\" action=\"/ui/sign-in\">{next}<p><label>Email<br><input type=\"email\" name=\"email\" required autocomplete=\"username\"></label></p>\
-<p><label>Password<br><input type=\"password\" name=\"password\" required autocomplete=\"current-password\"></label></p>\
-<p><button type=\"submit\">Sign in</button></p></form>"
-    )
-}
-
 /// `GET /`: the sign-in form, or the report menu of the signed-in person. On `richview serve` it
 /// is the preview instead.
 pub async fn index(
@@ -738,95 +751,7 @@ pub async fn index(
         return page;
     }
     let caller = auth::caller(&state, &headers);
-    if state.access.is_hosted() {
-        return hosted_index(&state, &headers, &caller, &notice).await;
-    }
-    let next = notice.next.clone();
-    let notice = notice_html(&notice);
-    let Some(csrf) = session_csrf(&state, &caller) else {
-        return page("Sign in", &sign_in_form(&notice, &next));
-    };
-    let storage = state.storage.clone();
-    let rows = tokio::task::spawn_blocking(move || storage.list())
-        .await
-        .ok()
-        .and_then(Result::ok)
-        .unwrap_or_default();
-    let name = user_of(&caller.principal).map_or("", |u| u.name.as_str());
-    let mut body = format!(
-        "<div class=\"bar\"><h1>Reports</h1><form method=\"post\" action=\"/ui/sign-out\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><span>{} </span><button type=\"submit\">Sign out</button></form></div>{notice}",
-        escape(&csrf),
-        escape(name)
-    );
-    if state.access.is_admin(&caller.principal) {
-        body.push_str("<p><a href=\"/governance\">People, roles and audit trail</a></p>");
-    }
-    let mut shown = 0;
-    let mut table = String::from(
-        "<table><thead><tr><th>Report</th><th>Visible to</th><th>Links</th><th>Share</th></tr></thead><tbody>",
-    );
-    for row in rows {
-        let Some(slug) = row["slug"].as_str() else {
-            continue;
-        };
-        let rights = state.access.rights(&caller.principal, slug);
-        if !rights.contains(&Right::View) {
-            continue;
-        }
-        shown += 1;
-        let acl = state.access.acl(slug);
-        let title = row["frontmatter"]["title"].as_str().unwrap_or(slug);
-        let version = row["version"].as_str().unwrap_or("");
-        let slug_e = escape(slug);
-        let versions = state.storage.list_versions(slug).unwrap_or_default();
-        let version_links: String = versions
-            .iter()
-            .map(|v| format!("<a href=\"/r/{slug_e}/v/{0}\">{0}</a> ", escape(v)))
-            .collect();
-        let visibility = match acl.visibility {
-            Visibility::Private => "private",
-            Visibility::Org => "everyone here",
-            Visibility::Public => "anyone with the link",
-        };
-        let share = if rights.contains(&Right::Share) {
-            let option = |value: &str, label: &str| {
-                format!(
-                    "<option value=\"{value}\"{}>{label}</option>",
-                    if visibility_name(acl.visibility) == value {
-                        " selected"
-                    } else {
-                        ""
-                    }
-                )
-            };
-            format!(
-                "<form method=\"post\" action=\"/ui/share/{slug_e}\"><input type=\"hidden\" name=\"csrf\" value=\"{}\"><select name=\"visibility\" aria-label=\"Who can see {slug_e}\">{}{}{}</select> <button type=\"submit\">Save</button></form>",
-                escape(&csrf),
-                option("private", "Only me and people I add"),
-                option("org", "Everyone signed in here"),
-                option("public", "Anyone with the link"),
-            )
-        } else {
-            String::new()
-        };
-        table.push_str(&format!(
-            "<tr><td data-label=\"Report\"><a href=\"/r/{slug_e}\">{}</a><br><code>{slug_e}</code> <span class=\"badge\">{}</span></td>\
-<td data-label=\"Visible to\">{}{}</td><td data-label=\"Links\"><input class=\"url\" readonly value=\"{}\" aria-label=\"Link to {slug_e}\"><br>\
-<a href=\"/raw/{slug_e}\">Source</a> · <a href=\"/r/{slug_e}/download\">Download</a><br>Versions: {version_links}</td><td data-label=\"Share\">{share}</td></tr>",
-            escape(title),
-            escape(version),
-            visibility,
-            if acl.visibility == Visibility::Private { " <span class=\"badge\">private</span>" } else { "" },
-            escape(&absolute(&state, &headers, &format!("/r/{slug}"))),
-        ));
-    }
-    table.push_str("</tbody></table>");
-    if shown == 0 {
-        body.push_str("<p>No reports are shared with you yet.</p>");
-    } else {
-        body.push_str(&table);
-    }
-    page("Reports", &body)
+    hosted_index(&state, &headers, &caller, &notice).await
 }
 
 /// The hosted report list: what the signed-in person owns, what their current organization
@@ -839,9 +764,21 @@ async fn hosted_index(
     notice: &Notice,
 ) -> Response {
     if session_csrf(state, caller).is_none() {
-        return hosted_page(
+        if state.access.is_hosted() {
+            return hosted_page(
+                "Sign in",
+                &hosted_pages::sign_in(&notice.m, safe_next(&notice.next), &offers(state)),
+            );
+        }
+        return local_page(
             "Sign in",
-            &hosted_pages::sign_in(&notice.m, safe_next(&notice.next), &offers(state)),
+            &hosted_pages::sign_in_form(
+                &notice.m,
+                safe_next(&notice.next),
+                &[],
+                false,
+                state.access.oidc.is_some(),
+            ),
         );
     }
     let hosted = match hosted_session(state, caller) {
@@ -854,20 +791,42 @@ async fn hosted_index(
             &hosted_pages::suspended(&hosted.nav()),
         );
     }
-    let (Some(server), Some(origin)) = (
-        state.public_origin.as_deref(),
-        state.report_origin.as_deref(),
-    ) else {
-        return hosted_error_page(StatusCode::INTERNAL_SERVER_ERROR);
-    };
+    let server = absolute(state, headers, "");
+    let origin = state.report_origin.as_deref().unwrap_or(&server);
     // Reports shared with this person's address become theirs to open once they are signed in.
-    state
-        .access
-        .claim_shares(|| auth::caller(state, headers).principal);
+    if state.access.is_hosted() {
+        state
+            .access
+            .claim_shares(|| auth::caller(state, headers).principal);
+    }
     let current = hosted.org.as_ref().map(|org| org.id.as_str());
-    let visible: Vec<_> = state
-        .access
-        .visible_reports(&caller.principal)
+    let mut candidates = state.access.visible_reports(&caller.principal);
+    if !state.access.is_hosted()
+        && let Some(org) = &hosted.org
+    {
+        // Reports written before the access database existed inherit the configured visibility.
+        let storage = state.storage.clone();
+        let Ok(Ok(rows)) = tokio::task::spawn_blocking(move || storage.list()).await else {
+            return hosted_error_page(StatusCode::INTERNAL_SERVER_ERROR);
+        };
+        for row in rows {
+            let Some(slug) = row["slug"].as_str() else {
+                continue;
+            };
+            if !state.access.has_record(slug) {
+                candidates.push(VisibleReport {
+                    key: slug.to_owned(),
+                    org: org.id.clone(),
+                    org_name: org.name.clone(),
+                    owner_name: "Server".to_owned(),
+                    visibility: state.access.acl(slug).visibility,
+                    relation: Relation::Organization,
+                    named: false,
+                });
+            }
+        }
+    }
+    let visible: Vec<_> = candidates
         .into_iter()
         // The list works in one organization at a time. A report of another of the person's
         // organizations shows here only when it was shared with them by name.
@@ -919,7 +878,9 @@ async fn hosted_index(
     rows.retain(|row| {
         (match show {
             "mine" => row.relation == Relation::Mine,
-            "shared" => row.relation == Relation::Shared,
+            "shared" => {
+                row.relation == Relation::Shared || (!state.access.is_hosted() && row.named)
+            }
             "org" => row.relation != Relation::Shared,
             _ => true,
         }) && (needle.is_empty() || row.title.to_lowercase().contains(&needle))
@@ -933,6 +894,8 @@ async fn hosted_index(
     let thumbs = tokio::task::spawn_blocking(move || thumbnails(&storage, &wanted, THUMB_WAIT))
         .await
         .unwrap_or_default();
+    // The editor is an experiment a person turns on; until then no row offers it.
+    let editing = state.access.editing(&hosted.person.id);
     let reports: Vec<_> = rows
         .iter()
         .zip(
@@ -947,7 +910,7 @@ async fn hosted_index(
             description: &row.description,
             kind: row.kind,
             shared: &row.shared,
-            can_edit: row.can_edit,
+            can_edit: row.can_edit && editing,
             can_share: row.can_share,
             can_delete: row.can_delete,
             updated: &row.updated,
@@ -973,7 +936,7 @@ async fn hosted_index(
         hosted.role,
         Some(OrgRole::Owner | OrgRole::Admin | OrgRole::Author)
     );
-    let usage = if can_publish {
+    let usage = if can_publish && state.access.is_hosted() {
         if let Some(org) = &hosted.org {
             super::hosted::account_usage(state, &caller.principal, &org.id)
                 .await
@@ -991,7 +954,9 @@ async fn hosted_index(
         None
     };
     // Join notices that could not be mailed go now if the budget allows; the rest stay shown.
-    retry_unsent_notices(state, &hosted.person.id, &hosted.person.email).await;
+    if state.access.is_hosted() {
+        retry_unsent_notices(state, &hosted.person.id, &hosted.person.email).await;
+    }
     let unsent = unsent_view(state, &hosted.person.id);
     let unsent: Vec<(&str, &str)> = unsent
         .iter()
@@ -1000,7 +965,7 @@ async fn hosted_index(
     let nav = hosted.nav();
     let body = hosted_pages::reports(&hosted_pages::ReportList {
         nav: &nav,
-        server,
+        server: &server,
         rows: &reports,
         total,
         show,
@@ -1035,6 +1000,7 @@ struct Row {
     size: Option<u64>,
     url: String,
     relation: Relation,
+    named: bool,
 }
 
 /// The row of one report the person may open, from its stored summary. `today` is a date written
@@ -1051,7 +1017,10 @@ fn list_row(
     let rights = state.access.rights(&caller.principal, &report.key);
     let can_share = rights.contains(&Right::Share);
     let kind = row_kind(&report, can_share);
-    let slug = report.key.split_once('/').map_or("", |(_, slug)| slug);
+    let slug = report
+        .key
+        .split_once('/')
+        .map_or(report.key.as_str(), |(_, slug)| slug);
     let version = summary["version"].as_str().unwrap_or("");
     let stamp = summary["updatedAt"].as_str().unwrap_or("").to_owned();
     Row {
@@ -1079,6 +1048,7 @@ fn list_row(
         size,
         url: format!("{}/r/{}", origin.trim_end_matches('/'), report.key),
         relation: report.relation,
+        named: report.named,
         key: report.key,
     }
 }
@@ -1338,7 +1308,6 @@ pub async fn sign_in(
         Ok((cookie, _csrf)) => {
             let principal = state.access.authenticate(None, Some(&cookie));
             let _ = state.access.audit(&principal, "sign-in", "", true);
-            let _ = headers;
             // A hosted report is on another origin, where a browser does not follow a form
             // under `form-action 'self'`: return to the report's page here instead.
             let hosted_report = safe_next(&form.next)
@@ -1348,13 +1317,26 @@ pub async fn sign_in(
                     let mut parts = rest.split(['/', '?']);
                     Some(format!("/reports/{}/{}", parts.next()?, parts.next()?))
                 });
-            let mut response = redirect(
-                hosted_report
-                    .as_deref()
-                    .or(safe_next(&form.next))
-                    .unwrap_or("/"),
-                None,
-            );
+            let target = hosted_report
+                .as_deref()
+                .or(safe_next(&form.next))
+                .unwrap_or("/");
+            let browser_report = target.starts_with("/r/")
+                && headers
+                    .get(header::ACCEPT)
+                    .and_then(|value| value.to_str().ok())
+                    .is_some_and(|accept| {
+                        accept
+                            .split(',')
+                            .any(|part| part.trim().starts_with("text/html"))
+                    });
+            let mut response = if browser_report {
+                // The next GET carries the new Strict session and can cross to the report host
+                // without the form's origin policy blocking a private version or attachment.
+                moving_on("Open report", "Opening the report you requested.", target)
+            } else {
+                redirect(target, None)
+            };
             response.headers_mut().insert(
                 header::SET_COOKIE,
                 auth::session_cookie(&state, &cookie, 12 * 3600)
@@ -1394,7 +1376,7 @@ pub async fn sign_in(
 
 #[derive(Deserialize)]
 pub struct CsrfForm {
-    csrf: String,
+    pub(super) csrf: String,
 }
 
 /// `POST /ui/sign-out`
@@ -1428,52 +1410,39 @@ pub struct ShareForm {
     visibility: String,
 }
 
-/// `POST /ui/share/{slug}`: who can see the report. Grants for named people stay as they are.
-pub async fn share(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    AxumPath(slug): AxumPath<String>,
-    Form(form): Form<ShareForm>,
-) -> Response {
-    let caller = match form_caller(&state, &headers, &form.csrf) {
-        Ok(caller) => caller,
-        Err(response) => return response,
-    };
-    if let Err(response) = auth::authorize(&state, &caller, &slug, Right::Share) {
-        return response;
-    }
-    let Some(visibility) = Visibility::parse(&form.visibility) else {
-        return api_error(StatusCode::BAD_REQUEST, "Choose private, org or public.");
-    };
-    let grants = state.access.acl(&slug).grants;
-    match state.access.set_acl_authorized(
-        || auth::caller(&state, &headers).principal,
-        &slug,
-        visibility,
-        grants,
-    ) {
-        Ok(_) => {
-            audit(&state, &caller, "report.share", &slug);
-            redirect(
-                "/",
-                Some(&format!("{slug} is now {}.", visibility_name(visibility))),
-            )
-        }
-        Err(error) => access_error(error),
+#[derive(Deserialize)]
+pub struct ReportPath {
+    #[serde(default)]
+    org: String,
+    slug: String,
+}
+
+impl ReportPath {
+    fn key(&self, state: &AppState) -> Result<String, Response> {
+        let key = if state.access.is_hosted() {
+            format!("{}/{}", self.org, self.slug)
+        } else {
+            self.slug.clone()
+        };
+        state
+            .storage
+            .validate_key(&key)
+            .map_err(|_| auth::not_found())?;
+        Ok(key)
     }
 }
 
 /// Change hosted visibility only after validating and authorizing the full organization key.
-pub async fn share_hosted(
+pub async fn share(
     State(state): State<AppState>,
     headers: HeaderMap,
-    AxumPath((org, slug)): AxumPath<(String, String)>,
+    AxumPath(path): AxumPath<ReportPath>,
     Form(form): Form<ShareForm>,
 ) -> Response {
-    let key = format!("{org}/{slug}");
-    if state.storage.validate_key(&key).is_err() {
-        return auth::not_found();
-    }
+    let key = match path.key(&state) {
+        Ok(key) => key,
+        Err(response) => return response,
+    };
     let caller = match form_caller(&state, &headers, &form.csrf) {
         Ok(caller) => caller,
         Err(response) => return response,
@@ -1521,20 +1490,17 @@ pub async fn share_hosted(
 pub async fn delete_confirmation_page(
     State(state): State<AppState>,
     headers: HeaderMap,
-    AxumPath((org, slug)): AxumPath<(String, String)>,
+    AxumPath(path): AxumPath<ReportPath>,
 ) -> Response {
-    let key = format!("{org}/{slug}");
-    if state.storage.validate_key(&key).is_err() {
-        return auth::not_found();
-    }
+    let key = match path.key(&state) {
+        Ok(key) => key,
+        Err(response) => return response,
+    };
     let caller = auth::caller(&state, &headers);
-    let hosted = match hosted_session(&state, &caller) {
+    let hosted = match report_session(&state, &caller, &key, Right::Delete) {
         Ok(hosted) => hosted,
         Err(response) => return response,
     };
-    if let Err(response) = auth::authorize(&state, &caller, &key, Right::Delete) {
-        return response;
-    }
     let storage = state.storage.clone();
     let lookup_key = key.clone();
     let report = match tokio::task::spawn_blocking(move || storage.summary(&lookup_key, None)).await
@@ -1548,7 +1514,9 @@ pub async fn delete_confirmation_page(
             );
         }
     };
-    let title = report["frontmatter"]["title"].as_str().unwrap_or(&slug);
+    let title = report["frontmatter"]["title"]
+        .as_str()
+        .unwrap_or(&path.slug);
     hosted_page(
         "Delete report",
         &hosted_pages::delete_confirmation(&hosted.nav(), &key, title),
@@ -1559,13 +1527,13 @@ pub async fn delete_confirmation_page(
 pub async fn delete_report(
     State(state): State<AppState>,
     headers: HeaderMap,
-    AxumPath((org, slug)): AxumPath<(String, String)>,
+    AxumPath(path): AxumPath<ReportPath>,
     Form(form): Form<CsrfForm>,
 ) -> Response {
-    let key = format!("{org}/{slug}");
-    if state.storage.validate_key(&key).is_err() {
-        return auth::not_found();
-    }
+    let key = match path.key(&state) {
+        Ok(key) => key,
+        Err(response) => return response,
+    };
     let caller = match form_caller(&state, &headers, &form.csrf) {
         Ok(caller) => caller,
         Err(response) => return response,
@@ -1595,103 +1563,444 @@ pub async fn delete_report(
     }
 }
 
+// The browser sends the console or invitation secret in a form body. A plain URL
+// can show instructions, but the server only returns the account form for a valid secret.
+pub async fn start_link() -> Response {
+    local_page(
+        "Open your Cowork link",
+        r#"<div class="cowork-auth"><h1>Open your Cowork link</h1><p class="lede">Use the complete link from the server console or your administrator.</p><form id="cowork-start" method="post" action="/start"><input id="link-code" name="token" type="hidden"><noscript><label>Code after # in your link <input name="manual" autocomplete="off" type="password" required></label><button type="submit">Continue</button></noscript></form></div>"#,
+    )
+}
+
+#[derive(Deserialize)]
+pub struct OpenLink {
+    token: String,
+    #[serde(default)]
+    manual: String,
+}
+
+pub async fn open_link(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(link): Form<OpenLink>,
+) -> Response {
+    if !auth::same_origin(&headers) {
+        return auth::not_found();
+    }
+    let token = if link.token.is_empty() {
+        &link.manual
+    } else {
+        &link.token
+    };
+    let joining = format!(
+        "Choose your own password to join {}.",
+        escape(
+            state
+                .access
+                .single_organization_name()
+                .as_deref()
+                .unwrap_or("Cowork")
+        )
+    );
+    let (title, instructions, action, details) = if state.access.valid_setup_link(token) {
+        ("Set up Cowork", "Name your organization and create its administrator account.", "/start/setup",
+        r#"<div class="field"><label for="setup-organization">Organization name</label><input id="setup-organization" name="organization" required maxlength="80" autocomplete="organization"></div><div class="field"><label for="setup-email">Email</label><input id="setup-email" name="email" type="email" required autocomplete="username"></div>"#.to_owned())
+    } else if let Some((email, _)) = state.access.local_invitation(token) {
+        (
+            "Accept your invitation",
+            joining.as_str(),
+            "/start/join",
+            format!(
+                r#"<div class="field"><label for="setup-email">Email</label><input id="setup-email" type="email" readonly value="{}" autocomplete="username"></div>"#,
+                escape(&email)
+            ),
+        )
+    } else if let Some(email) = state.access.sign_in_link_email(token) {
+        (
+            "Choose a new password",
+            "Your sessions and CLI tokens end when you save it.",
+            "/start/password",
+            format!(
+                r#"<div class="field"><label for="setup-email">Email</label><input id="setup-email" type="email" readonly value="{}" autocomplete="username"></div>"#,
+                escape(&email)
+            ),
+        )
+    } else {
+        return auth::not_found();
+    };
+    let (name, submit) = match action {
+        "/start/setup" => (true, "Create administrator"),
+        "/start/join" => (true, "Create account"),
+        _ => (false, "Save password"),
+    };
+    let name = if name {
+        r#"<div class="field"><label for="setup-name">Your name</label><input id="setup-name" name="name" required maxlength="120" autocomplete="name"></div>"#
+    } else {
+        ""
+    };
+    local_page(
+        title,
+        &format!(
+            r#"<div class="cowork-auth"><h1>{title}</h1><p class="lede">{instructions}</p><form class="panel" method="post" action="{action}"><input type="hidden" id="setup-code" name="token" value="{}">{details}{name}<div class="field"><label for="setup-password">Your password</label><input id="setup-password" name="password" type="password" minlength="12" required autocomplete="new-password"><p class="hint">At least 12 characters.</p></div><button type="submit">{submit}</button></form></div>"#,
+            escape(token)
+        ),
+    )
+}
+
+#[derive(Deserialize)]
+pub struct SetupForm {
+    token: String,
+    organization: String,
+    name: String,
+    email: String,
+    password: String,
+}
+
+#[derive(Deserialize)]
+pub struct NewPasswordForm {
+    token: String,
+    password: String,
+}
+
+/// `POST /start/password`: the person a sign-in link is for saves the password they chose.
+pub async fn choose_password(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<NewPasswordForm>,
+) -> Response {
+    if !auth::same_origin(&headers) {
+        return auth::not_found();
+    }
+    match state
+        .access
+        .use_sign_in_link(form.token, form.password)
+        .await
+    {
+        Ok(user) => {
+            let _ = state
+                .access
+                .audit(&Principal::User(user), "user.password", "", true);
+            redirect("/", Some("Password saved. Sign in to Cowork."))
+        }
+        Err(error) => access_error(error),
+    }
+}
+
+#[derive(Deserialize)]
+pub struct JoinForm {
+    token: String,
+    name: String,
+    password: String,
+}
+
+pub async fn join_local(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<JoinForm>,
+) -> Response {
+    if !auth::same_origin(&headers) {
+        return auth::not_found();
+    }
+    match state
+        .access
+        .accept_local_invitation(form.token, form.name, form.password)
+        .await
+    {
+        Ok(user) => {
+            let _ = state
+                .access
+                .audit(&Principal::User(user), "user.join", "", true);
+            redirect("/", Some("Account created. Sign in to Cowork."))
+        }
+        Err(error) => access_error(error),
+    }
+}
+
+pub async fn setup_admin(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<SetupForm>,
+) -> Response {
+    if !auth::same_origin(&headers) {
+        return api_error(StatusCode::FORBIDDEN, "Cross-site setup is refused.");
+    }
+    let access = state.access.clone();
+    match tokio::task::spawn_blocking(move || {
+        access.finish_setup(
+            &form.token,
+            &form.organization,
+            &form.name,
+            &form.email,
+            &form.password,
+        )
+    })
+    .await
+    {
+        Ok(Ok(administrator)) => {
+            // The trail starts with who took control of the server.
+            let _ = state
+                .access
+                .audit(&Principal::User(administrator), "setup.complete", "", true);
+            redirect("/", Some("Administrator created. Sign in to Cowork."))
+        }
+        Ok(Err(error)) => access_error(error),
+        Err(_) => api_error(StatusCode::INTERNAL_SERVER_ERROR, "Setup unavailable."),
+    }
+}
+
 /// `GET /governance`: people, roles, tokens and the audit trail. Admins only.
 pub async fn governance(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Query(notice): Query<Notice>,
+    Query(query): Query<PeopleQuery>,
 ) -> Response {
     let caller = match auth::admin(&state, &headers, false) {
         Ok(caller) => caller,
         Err(response) => return response,
     };
     let csrf = session_csrf(&state, &caller).unwrap_or_default();
-    let hidden = format!(
-        "<input type=\"hidden\" name=\"csrf\" value=\"{}\">",
-        escape(&csrf)
+    let users = state.access.users();
+    let me = user_of(&caller.principal).map(|user| user.id.as_str());
+    let tokens: Vec<Vec<(String, String)>> = users
+        .iter()
+        .map(|user| {
+            state
+                .access
+                .tokens(&user.id)
+                .iter()
+                .map(|token| {
+                    (
+                        token["id"].as_str().unwrap_or_default().to_owned(),
+                        token["name"].as_str().unwrap_or("token").to_owned(),
+                    )
+                })
+                .collect()
+        })
+        .collect();
+    let joined: Vec<String> = users
+        .iter()
+        .map(|user| report_date(&user.created))
+        .collect();
+    let people: Vec<_> = users
+        .iter()
+        .zip(&tokens)
+        .zip(&joined)
+        .map(|((user, tokens), joined)| hosted_pages::LocalPerson {
+            id: &user.id,
+            name: &user.name,
+            email: &user.email,
+            role: role_word(user.role),
+            disabled: user.disabled,
+            me: me == Some(user.id.as_str()),
+            joined,
+            tokens,
+        })
+        .collect();
+    let open = state.access.open_local_invitations();
+    let invited: Vec<_> = open
+        .iter()
+        .map(|(email, role, left)| hosted_pages::Invited {
+            email,
+            role: role_word(*role),
+            hours: left.div_ceil(3600),
+        })
+        .collect();
+    let audit: Vec<_> = state
+        .access
+        .read_audit(50)
+        .iter()
+        .map(|line| audit_line(line, &users))
+        .collect();
+    let account = hosted_session(&state, &caller).ok();
+    let nav = account.as_ref().map(|account| account.nav());
+    let organization = nav
+        .as_ref()
+        .and_then(|nav| nav.org)
+        .map_or("this server", |(_, name)| name);
+    let content = hosted_pages::people(&hosted_pages::PeoplePage {
+        csrf: &csrf,
+        organization,
+        notice: &query.m,
+        inviting: !query.invite.is_empty(),
+        mail: state.access.mail_queue().is_some(),
+        people: &people,
+        invited: &invited,
+        audit: &audit,
+    });
+    match &nav {
+        Some(nav) => hosted_page(
+            "People and roles",
+            &(hosted_pages::navigation(nav, "members") + &content),
+        ),
+        // The server's own credential has no session, so the page comes without the app's chrome.
+        None => page("People and roles", &content),
+    }
+}
+
+#[derive(Deserialize, Default)]
+pub struct PeopleQuery {
+    #[serde(default)]
+    m: String,
+    /// Any value opens the invitation form.
+    #[serde(default)]
+    invite: String,
+}
+
+fn role_word(role: OrgRole) -> &'static str {
+    match role {
+        OrgRole::Owner => "owner",
+        OrgRole::Admin => "admin",
+        OrgRole::Author => "author",
+        OrgRole::Reader => "reader",
+    }
+}
+
+/// An audit event as the page shows it: people by name, what happened in words, the time in
+/// words.
+fn audit_line(line: &Value, users: &[User]) -> hosted_pages::AuditLine {
+    let text = |key: &str| line[key].as_str().unwrap_or_default();
+    let actor = text("actor");
+    let (who, email) = match actor.strip_prefix("user:") {
+        Some(id) => users.iter().find(|user| user.id == id).map_or_else(
+            || ("Someone since removed".to_owned(), String::new()),
+            |user| (user.name.clone(), user.email.clone()),
+        ),
+        None => (
+            match actor {
+                "service" => "The server’s own credential",
+                "anonymous" => "Someone not signed in",
+                "operator" => "The operator",
+                _ => "Someone",
+            }
+            .to_owned(),
+            String::new(),
+        ),
+    };
+    let what = audit_words(
+        text("action"),
+        text("target"),
+        line["allowed"] != Value::Bool(false),
+        actor.strip_prefix("user:"),
+        users,
     );
-    let mut body = format!(
-        "<div class=\"bar\"><h1>People and roles</h1><a href=\"/\">Reports</a></div>{}",
-        notice_html(&notice)
-    );
-    body.push_str(&format!(
-        "<h2>Add a person</h2><form method=\"post\" action=\"/ui/governance/users\">{hidden}\
-<p><label>Name <input name=\"name\" required></label> <label>Email <input type=\"email\" name=\"email\" required></label></p>\
-<p><label>Role <select name=\"role\"><option value=\"reader\">Reader: reads what is shared</option><option value=\"author\">Author: publishes reports</option><option value=\"admin\">Admin: everything</option></select></label> \
-<label>Password (12+ characters) <input type=\"password\" name=\"password\" minlength=\"12\" autocomplete=\"new-password\"></label> <button type=\"submit\">Add</button></p></form>"
-    ));
-    body.push_str("<h2>People</h2><table><thead><tr><th>Person</th><th>Role</th><th>Standing</th><th>Password and tokens</th></tr></thead><tbody>");
-    for user in state.access.users() {
-        let id = escape(&user.id);
-        let option = |value: &str, role: OrgRole| {
-            format!(
-                "<option value=\"{value}\"{}>{value}</option>",
-                if user.role == role { " selected" } else { "" }
-            )
-        };
-        let tokens: String = state
-            .access
-            .tokens(&user.id)
-            .iter()
-            .map(|t| {
-                format!(
-                    "<li>{} <form class=\"inline\" method=\"post\" action=\"/ui/governance/users/{id}/tokens/{}/revoke\">{hidden}<button type=\"submit\">Revoke</button></form></li>",
-                    escape(t["name"].as_str().unwrap_or("token")),
-                    escape(t["id"].as_str().unwrap_or(""))
-                )
+    hosted_pages::AuditLine {
+        time: text("time").to_owned(),
+        when: token_date(text("time")),
+        who,
+        email,
+        what,
+    }
+}
+
+/// What an audit event says after the name of who did it. No action code or account id reaches
+/// the page: an event this does not know is told by its code's words.
+fn audit_words(
+    action: &str,
+    target: &str,
+    allowed: bool,
+    actor: Option<&str>,
+    users: &[User],
+) -> String {
+    // A target names a person by id, alone or before a slash.
+    let (first, rest) = target.split_once('/').unwrap_or((target, ""));
+    let person = users.iter().find(|user| user.id == first);
+    let name = || person.map_or("a person since removed", |user| user.name.as_str());
+    // Whose it is, when the event is about a token or a password: nothing for one's own.
+    let of = |own: &str, other: &str| {
+        if first.is_empty() || actor == Some(first) {
+            own.to_owned()
+        } else {
+            format!("{other} {}", name())
+        }
+    };
+    // A report is named by its address, without the version after it.
+    let report = || target.split_once('@').map_or(target, |(slug, _)| slug);
+    let said = match action {
+        "setup.complete" => "Finished setup".to_owned(),
+        "sign-in" if allowed => "Signed in".to_owned(),
+        "sign-in" if target.is_empty() => "Tried to sign in".to_owned(),
+        "sign-in" => format!("Tried to sign in as {target}"),
+        "sign-out" => "Signed out".to_owned(),
+        "oidc.sign-in" => "Signed in through the organization".to_owned(),
+        "oidc.connect" => "Connected organization sign-in".to_owned(),
+        "oidc.disconnect" => "Disconnected organization sign-in".to_owned(),
+        "user.invite" => match target.rsplit_once('/') {
+            Some((email, role @ ("owner" | "admin" | "author" | "reader"))) => {
+                format!("Invited {email} as {}", hosted_pages::role_label(role))
+            }
+            _ => format!("Invited {target}"),
+        },
+        "user.invite-renew" => format!(
+            "Made a new invitation link for {}",
+            target.rsplit_once('/').map_or(target, |(email, _)| email)
+        ),
+        "user.invite-withdraw" => format!("Withdrew the invitation for {target}"),
+        "user.join" => "Joined".to_owned(),
+        "user.create" => format!("Created an account for {}", name()),
+        "user.password" => of("Chose a new password", "Set a new password for"),
+        "user.sign-in-link" => format!("Made a new sign-in link for {}", name()),
+        "user.update" => match rest {
+            "disabled" => format!("Disabled {}", name()),
+            "enabled" => format!("Enabled {}", name()),
+            "owner" | "admin" | "author" | "reader" => format!(
+                "Changed the role of {} to {}",
+                name(),
+                hosted_pages::role_label(rest)
+            ),
+            _ => format!("Changed the account of {}", name()),
+        },
+        // A removal names the person by the email recorded with it, since the account is gone.
+        "user.delete" if target.contains('@') => format!("Removed {target}"),
+        "user.delete" => "Removed a person".to_owned(),
+        "token.create" => of("Made a CLI token", "Made a CLI token for"),
+        "token.revoke" => of("Revoked a CLI token", "Revoked a CLI token of"),
+        "token.reuse" => "Used a CLI sign-in that had already been replaced".to_owned(),
+        "cli.sign-in.allow" => "Allowed a CLI sign-in".to_owned(),
+        "cli.sign-in.cancel" => "Cancelled a CLI sign-in".to_owned(),
+        "report.publish" => format!("Published {}", report()),
+        "report.regenerate" => format!("Regenerated {}", report()),
+        "report.delete" => format!("Deleted {}", report()),
+        "report.pin" => format!("Pinned a version of {}", report()),
+        "report.unpin" => format!("Unpinned {}", report()),
+        "report.share" => format!("Changed who can open {}", report()),
+        "denied.governance" => "Tried to open People and roles".to_owned(),
+        "denied.create" => format!("Tried to publish {}", report()),
+        other => {
+            let words = other.replace(['.', '-'], " ");
+            let mut letters = words.chars();
+            letters.next().map_or_else(String::new, |first| {
+                first.to_uppercase().chain(letters).collect()
             })
-            .collect();
-        body.push_str(&format!(
-            "<tr><td data-label=\"Person\">{}<br><code>{}</code></td>\
-<td data-label=\"Role\"><form method=\"post\" action=\"/ui/governance/users/{id}\">{hidden}<select name=\"role\" aria-label=\"Role of {}\">{}{}{}</select> <button type=\"submit\" name=\"action\" value=\"role\">Save</button></form></td>\
-<td data-label=\"Standing\">{} <form class=\"inline\" method=\"post\" action=\"/ui/governance/users/{id}\">{hidden}<button type=\"submit\" name=\"action\" value=\"{}\">{}</button></form> \
-<form class=\"inline\" method=\"post\" action=\"/ui/governance/users/{id}/delete\">{hidden}<button type=\"submit\">Remove</button></form></td>\
-<td data-label=\"Password and tokens\"><form method=\"post\" action=\"/ui/governance/users/{id}/password\">{hidden}<input type=\"password\" name=\"password\" minlength=\"12\" required autocomplete=\"new-password\" aria-label=\"New password for {}\"> <button type=\"submit\">Set</button></form>\
-<ul>{tokens}</ul><form method=\"post\" action=\"/ui/governance/users/{id}/tokens\">{hidden}<input name=\"name\" placeholder=\"Token name\" aria-label=\"Token name for {}\"> <button type=\"submit\">New token</button></form></td></tr>",
-            escape(&user.name),
-            escape(&user.email),
-            escape(&user.name),
-            option("reader", OrgRole::Reader),
-            option("author", OrgRole::Author),
-            option("admin", OrgRole::Admin),
-            if user.disabled { "disabled" } else { "active" },
-            if user.disabled { "enable" } else { "disable" },
-            if user.disabled { "Enable" } else { "Disable" },
-            escape(&user.name),
-            escape(&user.name),
-        ));
+        }
+    };
+    if allowed {
+        said
+    } else {
+        format!("{said} and was refused")
     }
-    body.push_str("</tbody></table><h2>Audit trail</h2><table><thead><tr><th>When</th><th>Who</th><th>What</th><th>On</th></tr></thead><tbody>");
-    for line in state.access.read_audit(50) {
-        let text = |key: &str| escape(line[key].as_str().unwrap_or(""));
-        body.push_str(&format!(
-            "<tr><td data-label=\"When\">{}</td><td data-label=\"Who\">{}</td><td data-label=\"What\">{}{}</td><td data-label=\"On\">{}</td></tr>",
-            text("time"),
-            text("actor"),
-            text("action"),
-            if line["allowed"] == Value::Bool(false) {
-                " (refused)"
-            } else {
-                ""
-            },
-            text("target"),
-        ));
-    }
-    body.push_str("</tbody></table>");
-    page("Governance", &body)
+}
+
+/// A page that shows a one-time link once, for the administrator to copy and send.
+fn link_ready(chrome: &str, title: &str, said: &str, copy: &str, link: &str) -> Response {
+    local_page(
+        title,
+        &format!(
+            r#"{chrome}<h1>{title}</h1><p>{said}</p><figure class="docs-code link-ready"><button type="button" data-copy-source>{copy}</button><details><summary>Show link</summary><code>{}</code></details></figure><p><a href="/governance">Back to people and roles</a></p>"#,
+            escape(link)
+        ),
+    )
 }
 
 #[derive(Deserialize)]
 pub struct NewUserForm {
     csrf: String,
-    name: String,
     email: String,
     role: OrgRole,
     #[serde(default)]
-    password: String,
+    mail: String,
 }
 
-/// `POST /ui/governance/users`
+/// The administrator gets one copyable link. The recipient chooses their name and password.
 pub async fn create_user(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -1701,23 +2010,137 @@ pub async fn create_user(
         Ok(caller) => caller,
         Err(response) => return response,
     };
-    let access = state.access.clone();
-    let password = (!form.password.is_empty()).then_some(form.password);
-    let created = tokio::task::spawn_blocking(move || {
-        access.create_user(&form.name, &form.email, form.role, password.as_deref())
-    })
-    .await;
-    match created {
-        Ok(Ok(user)) => {
-            audit(&state, &caller, "user.create", &user.id);
-            redirect("/governance", Some(&format!("Added {}.", user.name)))
+    let session = match hosted_session(&state, &caller) {
+        Ok(session) => session,
+        Err(response) => return response,
+    };
+    // A link for someone whose invitation is still open replaces it, and the trail says so.
+    let again = crate::email::normalize(&form.email).is_some_and(|email| {
+        state
+            .access
+            .open_local_invitations()
+            .iter()
+            .any(|(open, ..)| *open == email)
+    });
+    let token = match state.access.invite_local(
+        || auth::caller(&state, &headers).principal,
+        &form.email,
+        form.role,
+    ) {
+        Ok(token) => token,
+        Err(crate::access::AccessError::Invalid(message)) => {
+            return redirect("/governance", Some(&message));
         }
-        Ok(Err(crate::access::AccessError::Invalid(message))) => {
-            redirect("/governance", Some(&message))
+        Err(error) => return access_error(error),
+    };
+    let link = absolute(&state, &headers, &format!("/start#{token}"));
+    audit(
+        &state,
+        &caller,
+        if again {
+            "user.invite-renew"
+        } else {
+            "user.invite"
+        },
+        &format!("{}/{}", form.email.trim(), role_word(form.role)),
+    );
+    let mail_note = if form.mail == "yes"
+        && let Some(queue) = state.access.mail_queue()
+    {
+        let mail = crate::mail::Mail {
+            to: form.email.trim().to_owned(),
+            subject: "Your Cowork invitation".into(),
+            body: format!(
+                "You have been invited to Cowork. Choose your name and password using this one-time link within 24 hours.\n\n{link}\n"
+            ),
+            html: None,
+        };
+        if queue.enqueue_link(mail, token).await.is_ok() {
+            " The invitation is queued for email."
+        } else {
+            " Email could not be queued. Send the link yourself."
         }
-        Ok(Err(error)) => access_error(error),
-        Err(_) => api_error(StatusCode::INTERNAL_SERVER_ERROR, "Worker failed"),
+    } else {
+        ""
+    };
+    link_ready(
+        &hosted_pages::navigation(&session.nav(), "members"),
+        "Invitation ready",
+        &format!(
+            "Send this link privately to {}. It works once and expires in 24 hours.{mail_note}",
+            escape(form.email.trim())
+        ),
+        "Copy invitation link",
+        &link,
+    )
+}
+
+#[derive(Deserialize)]
+pub struct WithdrawForm {
+    csrf: String,
+    email: String,
+}
+
+/// `POST /ui/governance/invitations/withdraw`: end an invitation nobody has accepted.
+pub async fn withdraw_invitation(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<WithdrawForm>,
+) -> Response {
+    let caller = match admin_form(&state, &headers, &form.csrf) {
+        Ok(caller) => caller,
+        Err(response) => return response,
+    };
+    match state
+        .access
+        .withdraw_local_invitation(|| auth::caller(&state, &headers).principal, &form.email)
+    {
+        Ok(()) => {
+            audit(&state, &caller, "user.invite-withdraw", form.email.trim());
+            redirect("/governance", Some("Invitation withdrawn."))
+        }
+        Err(error) => access_error(error),
     }
+}
+
+/// `POST /ui/governance/users/{id}/sign-in-link`: a one-time link with which the person
+/// chooses a new password. Nothing of theirs ends until they use it.
+pub async fn sign_in_link(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    AxumPath(id): AxumPath<String>,
+    Form(form): Form<CsrfForm>,
+) -> Response {
+    let caller = match admin_form(&state, &headers, &form.csrf) {
+        Ok(caller) => caller,
+        Err(response) => return response,
+    };
+    let session = match hosted_session(&state, &caller) {
+        Ok(session) => session,
+        Err(response) => return response,
+    };
+    let (token, user) = match state
+        .access
+        .sign_in_link(|| auth::caller(&state, &headers).principal, &id)
+    {
+        Ok(made) => made,
+        Err(crate::access::AccessError::Invalid(message)) => {
+            return redirect("/governance", Some(&message));
+        }
+        Err(error) => return access_error(error),
+    };
+    audit(&state, &caller, "user.sign-in-link", &id);
+    let link = absolute(&state, &headers, &format!("/start#{token}"));
+    link_ready(
+        &hosted_pages::navigation(&session.nav(), "members"),
+        "Sign-in link ready",
+        &format!(
+            "Send this link privately to {}. It works once and expires in 24 hours. Their password, sessions and CLI tokens stay as they are until they choose a new password with it.",
+            escape(&user.email)
+        ),
+        "Copy sign-in link",
+        &link,
+    )
 }
 
 #[derive(Deserialize)]
@@ -1740,89 +2163,20 @@ pub async fn update_user(
         Ok(caller) => caller,
         Err(response) => return response,
     };
-    let (role, disabled) = match form.action.as_str() {
-        "role" => (form.role, None),
-        "disable" => (None, Some(true)),
-        "enable" => (None, Some(false)),
+    // The audit trail says which change it was, after the person's id.
+    let (role, disabled, changed) = match form.action.as_str() {
+        "role" => (form.role, None, form.role.map_or("", role_word)),
+        "disable" => (None, Some(true), "disabled"),
+        "enable" => (None, Some(false), "enabled"),
         _ => return api_error(StatusCode::BAD_REQUEST, "Unknown change."),
     };
     match state.access.update_user(&id, None, role, disabled) {
         Ok(user) => {
-            audit(&state, &caller, "user.update", &id);
+            audit(&state, &caller, "user.update", &format!("{id}/{changed}"));
             redirect("/governance", Some(&format!("Saved {}.", user.name)))
         }
         Err(crate::access::AccessError::Invalid(message)) => {
             redirect("/governance", Some(&message))
-        }
-        Err(error) => access_error(error),
-    }
-}
-
-#[derive(Deserialize)]
-pub struct PasswordForm {
-    csrf: String,
-    password: String,
-}
-
-/// `POST /ui/governance/users/{id}/password`
-pub async fn set_password(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    AxumPath(id): AxumPath<String>,
-    Form(form): Form<PasswordForm>,
-) -> Response {
-    let caller = match admin_form(&state, &headers, &form.csrf) {
-        Ok(caller) => caller,
-        Err(response) => return response,
-    };
-    let access = state.access.clone();
-    let target = id.clone();
-    let result =
-        tokio::task::spawn_blocking(move || access.set_password(&target, &form.password)).await;
-    match result {
-        Ok(Ok(())) => {
-            audit(&state, &caller, "user.password", &id);
-            redirect(
-                "/governance",
-                Some("Password set; the person was signed out."),
-            )
-        }
-        Ok(Err(crate::access::AccessError::Invalid(message))) => {
-            redirect("/governance", Some(&message))
-        }
-        Ok(Err(error)) => access_error(error),
-        Err(_) => api_error(StatusCode::INTERNAL_SERVER_ERROR, "Worker failed"),
-    }
-}
-
-#[derive(Deserialize)]
-pub struct TokenForm {
-    csrf: String,
-    #[serde(default)]
-    name: String,
-}
-
-/// `POST /ui/governance/users/{id}/tokens`: shows the new token once.
-pub async fn create_token(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    AxumPath(id): AxumPath<String>,
-    Form(form): Form<TokenForm>,
-) -> Response {
-    let caller = match admin_form(&state, &headers, &form.csrf) {
-        Ok(caller) => caller,
-        Err(response) => return response,
-    };
-    match state.access.create_token(&id, &form.name) {
-        Ok((token_id, secret)) => {
-            audit(&state, &caller, "token.create", &format!("{id}/{token_id}"));
-            page(
-                "New token",
-                &format!(
-                    "<h1>New token</h1><p class=\"note\">Copy it now. It is shown once and stored only as a digest.</p><p><code>{}</code></p><p><a href=\"/governance\">Back to people</a></p>",
-                    escape(&secret)
-                ),
-            )
         }
         Err(error) => access_error(error),
     }
@@ -1859,9 +2213,16 @@ pub async fn delete_user(
         Ok(caller) => caller,
         Err(response) => return response,
     };
+    // The trail keeps the email, which still names the person once the account is gone.
+    let removed = state
+        .access
+        .users()
+        .into_iter()
+        .find(|user| user.id == id)
+        .map_or_else(|| id.clone(), |user| user.email);
     match state.access.delete_user(&id) {
         Ok(()) => {
-            audit(&state, &caller, "user.delete", &id);
+            audit(&state, &caller, "user.delete", &removed);
             redirect("/governance", Some("Person removed."))
         }
         Err(crate::access::AccessError::Invalid(message)) => {
@@ -1892,14 +2253,9 @@ impl Hosted<'_> {
                 .org
                 .as_ref()
                 .map(|org| (org.id.as_str(), org.name.as_str())),
-            role: self.role.map(|role| {
-                hosted_pages::role_label(match role {
-                    OrgRole::Owner => "owner",
-                    OrgRole::Admin => "admin",
-                    OrgRole::Author => "author",
-                    OrgRole::Reader => "reader",
-                })
-            }),
+            role: self
+                .role
+                .map(|role| hosted_pages::role_label(role_word(role))),
             orgs: &self.orgs,
         }
     }
@@ -1928,6 +2284,20 @@ fn hosted_session<'a>(state: &AppState, caller: &'a Caller) -> Result<Hosted<'a>
             .map(|org| (org.id, org.name))
             .collect(),
     })
+}
+
+/// Check a report page's right before rendering it. Hosted visitors first go through sign-in.
+fn report_session<'a>(
+    state: &AppState,
+    caller: &'a Caller,
+    key: &str,
+    right: Right,
+) -> Result<Hosted<'a>, Response> {
+    if state.access.is_hosted() && caller.session.is_none() {
+        return Err(sign_in_first());
+    }
+    auth::authorize(state, caller, key, right)?;
+    hosted_session(state, caller)
 }
 
 /// The same, for a page that works inside an organization: a person without one is sent to the
@@ -2127,6 +2497,35 @@ pub(super) async fn account_response(
         Ok(identity) => identity,
         Err(response) => return response,
     };
+    if !state.access.is_hosted() {
+        let mut body = hosted_pages::navigation(&hosted.nav(), "account")
+            + &format!(
+                "<h1>Account</h1><p>{} · {}</p>",
+                escape(&hosted.person.name),
+                escape(&hosted.person.email)
+            );
+        if let Some(provider) = &state.access.oidc {
+            if state
+                .access
+                .identities_of(&hosted.person.id)
+                .iter()
+                .any(|id| id.provider == provider.identity_source())
+            {
+                body.push_str(&format!(r#"<p>Organization sign-in connected.</p><form method="post" action="/oidc/disconnect"><input type="hidden" name="csrf" value="{}"><button type="submit">Disconnect organization sign-in</button></form>"#, escape(&hosted.csrf)));
+            } else {
+                body.push_str(&format!(r#"<form method="post" action="/oidc/connect"><input type="hidden" name="csrf" value="{}"><button type="submit">Connect organization sign-in</button></form>"#, escape(&hosted.csrf)));
+            }
+        }
+        let notice = account_notice(&notice.m);
+        if !notice.is_empty() {
+            body.push_str(&format!("<p role=\"status\">{}</p>", escape(&notice)));
+        }
+        body.push_str(&hosted_pages::editing_switch(
+            &hosted.csrf,
+            state.access.editing(&hosted.person.id),
+        ));
+        return hosted_page("Account", &body);
+    }
     if notice.view == "staff-access" {
         let Some(root) = staff_dir else {
             return auth::not_found();
@@ -2174,7 +2573,14 @@ pub(super) async fn account_response(
         sign_in.as_ref().map(SignInView::as_options).as_ref(),
         // Only the page's own messages: the text comes from a code, never from the address.
         &account_notice(&notice.m),
-        staff_dir.is_some(),
+        hosted_pages::AccountExtras {
+            staff_history: staff_dir.is_some(),
+            editing: state.access.editing(&hosted.person.id),
+            deletion_verified_for: caller
+                .session
+                .as_deref()
+                .and_then(|session| state.access.deletion_verified_for(session)),
+        },
     );
     hosted_page("Account", &account)
 }
@@ -2182,6 +2588,22 @@ pub(super) async fn account_response(
 #[cfg(test)]
 mod hosted_response_tests {
     use super::*;
+
+    #[test]
+    fn editor_return_paths_are_canonical_report_addresses() {
+        for path in ["/reports/aaaa0001/quarter/edit", "/reports/quarter/edit"] {
+            assert_eq!(safe_next(path), Some(path));
+        }
+        for path in [
+            "/reports/aaaa0001/quarter/edit?next=//outside.test",
+            "/reports/aaaa0001/../edit",
+            "/reports/aaaa0001/%2foutside/edit",
+            "/reports/aaaa0001/quarter/extra/edit",
+            "/reports//outside/edit",
+        ] {
+            assert_eq!(safe_next(path), None, "{path}");
+        }
+    }
 
     #[tokio::test]
     async fn hosted_hotfix_signup_shows_configured_report_limit() {
@@ -2245,6 +2667,99 @@ mod hosted_response_tests {
         let body = String::from_utf8(body.to_vec()).unwrap();
         assert!(body.contains("bad &lt;name&gt;"));
         assert!(!body.contains("bad <name>"));
+    }
+
+    #[test]
+    fn the_audit_trail_tells_events_in_words_without_codes_or_ids() {
+        let said = |action: &str, target: &str, allowed: bool, actor: Option<&str>| {
+            audit_words(action, target, allowed, actor, &[])
+        };
+        for (action, target, allowed, actor, words) in [
+            ("setup.complete", "", true, Some("u-1"), "Finished setup"),
+            ("sign-in", "", true, Some("u-1"), "Signed in"),
+            (
+                "sign-in",
+                "a@example.test",
+                false,
+                None,
+                "Tried to sign in as a@example.test and was refused",
+            ),
+            (
+                "user.invite",
+                "a@example.test/reader",
+                true,
+                Some("u-1"),
+                "Invited a@example.test as Reader",
+            ),
+            (
+                "user.invite-renew",
+                "a@example.test/reader",
+                true,
+                Some("u-1"),
+                "Made a new invitation link for a@example.test",
+            ),
+            // An invitation recorded before the role was kept with it.
+            (
+                "user.invite",
+                "a@example.test",
+                true,
+                Some("u-1"),
+                "Invited a@example.test",
+            ),
+            (
+                "user.update",
+                "u-2/disabled",
+                true,
+                Some("u-1"),
+                "Disabled a person since removed",
+            ),
+            (
+                "user.delete",
+                "a@example.test",
+                true,
+                Some("u-1"),
+                "Removed a@example.test",
+            ),
+            ("user.delete", "u-2", true, Some("u-1"), "Removed a person"),
+            (
+                "token.revoke",
+                "u-1/t-9",
+                true,
+                Some("u-1"),
+                "Revoked a CLI token",
+            ),
+            (
+                "token.revoke",
+                "u-2/t-9",
+                true,
+                Some("u-1"),
+                "Revoked a CLI token of a person since removed",
+            ),
+            (
+                "report.publish",
+                "quarter@1.2.0",
+                true,
+                Some("u-1"),
+                "Published quarter",
+            ),
+            (
+                "denied.governance",
+                "",
+                false,
+                Some("u-2"),
+                "Tried to open People and roles and was refused",
+            ),
+            // An event without words of its own is told by its code's words.
+            (
+                "organization.rename",
+                "o-1",
+                true,
+                Some("u-1"),
+                "Organization rename",
+            ),
+        ] {
+            assert_eq!(said(action, target, allowed, actor), words, "{action}");
+        }
     }
 
     #[test]

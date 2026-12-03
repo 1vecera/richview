@@ -106,7 +106,10 @@ fn presentation(v: &Value) -> Option<Presentation> {
 /// every value a calendar date, in first-appearance order otherwise; rows without a value belong
 /// to no frame (FEA-BR-02).
 pub fn frames(rows: &[Value], field: &str) -> Vec<String> {
-    let values = rows::distinct(rows, field);
+    sorted_frames(rows::distinct(rows, field))
+}
+
+fn sorted_frames(values: Vec<String>) -> Vec<String> {
     let numbers: Option<Vec<f64>> = values
         .iter()
         .map(|v| match rows::parse_decimal(v) {
@@ -142,6 +145,22 @@ impl Controls {
     /// Read `chart.controls`; `rows` give playback its frames. A dimension that cannot be read
     /// is left out here: validation reports it at its source line.
     pub fn parse(chart: &Value, rows: &[Value]) -> Controls {
+        Self::parse_with(chart, |field| frames(rows, field))
+    }
+
+    /// Parse the same controls from a typed column view.
+    pub fn parse_columns(chart: &Value, columns: &crate::columns::View<'_>) -> Controls {
+        Self::parse_with(chart, |field| {
+            let mut seen = std::collections::BTreeSet::new();
+            let values = (0..columns.len())
+                .filter_map(|i| rows::text_value(&columns.cell(i, field)))
+                .filter(|v| seen.insert(v.clone()))
+                .collect();
+            sorted_frames(values)
+        })
+    }
+
+    fn parse_with(chart: &Value, frames_for: impl Fn(&str) -> Vec<String>) -> Controls {
         let Some(list) = chart.get("controls").and_then(Value::as_array) else {
             return Controls::default();
         };
@@ -181,7 +200,7 @@ impl Controls {
                     let Some(over) = field.clone().or_else(|| x.clone()) else {
                         continue;
                     };
-                    let options = frames(rows, &over)
+                    let options = frames_for(&over)
                         .into_iter()
                         .map(|v| Choice {
                             label: v.clone(),
@@ -273,6 +292,16 @@ impl Controls {
 
     pub fn is_empty(&self) -> bool {
         self.list.is_empty()
+    }
+
+    /// Whether every variant retains a line painter, including states beyond the check limit.
+    pub fn keeps_line_type(&self) -> bool {
+        self.list.iter().all(|control| match &control.kind {
+            Kind::Variant { charts } => charts
+                .iter()
+                .all(|chart| chart.get("type").is_none_or(|kind| kind.as_str() == Some("line"))),
+            _ => true,
+        })
     }
 
     pub fn initial(&self) -> State {
@@ -377,8 +406,34 @@ impl Controls {
     /// Resolve a state: the chart to lay out and the indices of the rows it shows. With
     /// `all_frames`, playback keeps every frame, which is what the axes fit to (FEA-BR-31).
     pub fn resolve(&self, chart: &Value, rows: &[Value], state: &State, all_frames: bool) -> (Value, Vec<usize>) {
+        self.resolve_with(chart, rows.len(), state, all_frames, |i, field| {
+            rows::text(&rows[i], field)
+        })
+    }
+
+    /// Resolve a state to indices without constructing row objects.
+    pub fn resolve_columns(
+        &self,
+        chart: &Value,
+        columns: &crate::columns::View<'_>,
+        state: &State,
+        all_frames: bool,
+    ) -> (Value, Vec<usize>) {
+        self.resolve_with(chart, columns.len(), state, all_frames, |i, field| {
+            rows::text_value(&columns.cell(i, field))
+        })
+    }
+
+    fn resolve_with(
+        &self,
+        chart: &Value,
+        len: usize,
+        state: &State,
+        all_frames: bool,
+        text_at: impl Fn(usize, &str) -> Option<String>,
+    ) -> (Value, Vec<usize>) {
         let view = self.view(chart, state);
-        let mut keep: Vec<usize> = (0..rows.len()).collect();
+        let mut keep: Vec<usize> = (0..len).collect();
         let kind = view.get("type").and_then(Value::as_str).unwrap_or_default();
         let x = view.pointer("/encoding/x").and_then(Value::as_str);
         for (control, &chosen) in self.list.iter().zip(state) {
@@ -390,23 +445,22 @@ impl Controls {
                     let Some(option) = control.options.get(chosen) else {
                         continue;
                     };
-                    keep.retain(|&i| rows::text(&rows[i], field).as_deref() == Some(option.value.as_str()));
+                    keep.retain(|&i| text_at(i, field).as_deref() == Some(option.value.as_str()));
                 }
                 Kind::Playback { field, .. } => {
                     let Some(over) = field.as_deref().or(x) else {
                         continue;
                     };
-                    let index = |row: &Value| {
-                        rows::text(row, over).and_then(|t| control.options.iter().position(|o| o.value == t))
-                    };
+                    let index =
+                        |row: usize| text_at(row, over).and_then(|t| control.options.iter().position(|o| o.value == t));
                     if all_frames {
-                        keep.retain(|&i| index(&rows[i]).is_some());
+                        keep.retain(|&i| index(i).is_some());
                         continue;
                     }
                     // Lines and areas over their own x reveal the series up to the frame; other
                     // charts show the frame's rows (FEA-BR-02).
                     let reveal = matches!(kind, "line" | "area") && Some(over) == x;
-                    keep.retain(|&i| match index(&rows[i]) {
+                    keep.retain(|&i| match index(i) {
                         Some(k) if reveal => k <= chosen,
                         Some(k) => k == chosen,
                         None => false,
@@ -416,6 +470,65 @@ impl Controls {
             }
         }
         (view, keep)
+    }
+
+    /// Resolve the chart block and selected source indices over typed columns.
+    pub fn chart_columns(&self, chart: &Value, columns: &crate::columns::View<'_>, state: &State) -> Option<Resolved> {
+        let (view, kept) = self.resolve_columns(chart, columns, state, false);
+        Some(Resolved {
+            block: ChartBlock::from_value(&view)?,
+            rows: Vec::new(),
+            kept,
+        })
+    }
+
+    /// Compute the same palette and playback fits without materializing row objects.
+    pub fn options_columns(
+        &self,
+        chart: &Value,
+        columns: &crate::columns::View<'_>,
+        state: &State,
+        theme: &ChartTheme,
+        base: &Options,
+    ) -> Options {
+        use crate::layout::{Prepared, layout_columns_prepared_reusing};
+        let mut opts = base.clone();
+        let Some(block) = ChartBlock::from_value(&self.view(chart, state)) else {
+            return opts;
+        };
+        let draw = |view: &crate::columns::View<'_>, opts: &Options| {
+            layout_columns_prepared_reusing(&block, view, theme, opts, &Prepared::default(), Vec::new())
+        };
+        let everything = draw(columns, base);
+        for s in &everything.series {
+            if !opts.colors.iter().any(|(k, _)| *k == s.key) {
+                opts.colors.push((s.key.clone(), s.slot + 1));
+            }
+        }
+        if let Some(k) = self.playback() {
+            let (_, frames) = self.resolve_columns(chart, columns, state, true);
+            let subset = crate::columns::View {
+                kept: Some(&frames),
+                ..*columns
+            };
+            let mut fit = draw(&subset, &opts).fit;
+            fit.names.clear();
+            opts.fit = Some(fit);
+            let mut opening = state.clone();
+            if let (Some(frame), Some(c)) = (opening.get_mut(k), self.list.get(k)) {
+                *frame = c.initial;
+            }
+            let (_, shown) = self.resolve_columns(chart, columns, &opening, false);
+            let subset = crate::columns::View {
+                kept: Some(&shown),
+                ..*columns
+            };
+            let names = draw(&subset, &opts).fit.names;
+            if let Some(fit) = &mut opts.fit {
+                fit.names = names;
+            }
+        }
+        opts
     }
 
     /// The state as the engine draws it; `None` when the chosen view is not a chart.

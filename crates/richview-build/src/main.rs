@@ -12,6 +12,7 @@ mod compress;
 mod distribution;
 mod documentation;
 mod flagship;
+mod font_staging;
 mod manifest;
 mod routes;
 mod runtime;
@@ -36,6 +37,254 @@ fn repo_root(runtime: Option<PathBuf>, compiled: &Path) -> Result<PathBuf> {
         .filter(|dir| dir.join("../../crates/richview-build/Cargo.toml").is_file())
         .unwrap_or_else(|| compiled.to_path_buf());
     Ok(candidate.join("../..").canonicalize()?)
+}
+
+#[derive(Default)]
+struct RuntimeStageOptions<'a> {
+    wasm_from: Option<&'a Path>,
+    assets_only: bool,
+    include_charts: bool,
+}
+
+/// Stage the browser runtimes shared by the site, native exports and the Cowork image.
+fn stage_runtimes(
+    root: &Path,
+    public: &Path,
+    target: &Path,
+    cargo: &str,
+    binder: &str,
+    options: RuntimeStageOptions<'_>,
+) -> Result<()> {
+    let RuntimeStageOptions {
+        wasm_from,
+        assets_only,
+        include_charts,
+    } = options;
+    // With --wasm-from the build binds the given raw Wasm instead of building its own.
+    if !assets_only && wasm_from.is_none() {
+        for (profile, package) in [
+            (SITE_PROFILE, "richview-site"),
+            (RUNTIME_PROFILE, "richview-runtime"),
+        ] {
+            run(
+                root,
+                cargo,
+                &[
+                    "build",
+                    "--profile",
+                    profile,
+                    "--locked",
+                    "--target",
+                    "wasm32-unknown-unknown",
+                    "-p",
+                    package,
+                    "--lib",
+                ],
+            )?;
+        }
+        run(
+            root,
+            cargo,
+            &[
+                "build",
+                "--profile",
+                SITE_PROFILE,
+                "--locked",
+                "--target",
+                "wasm32-unknown-unknown",
+                "-p",
+                "richview-site",
+                "--bin",
+                "docs",
+            ],
+        )?;
+        if include_charts {
+            build_chart_runtime(root, cargo)?;
+        }
+    }
+    run(
+        root,
+        binder,
+        &[
+            raw_wasm(target, wasm_from, SITE_PROFILE, "docs.wasm")
+                .to_str()
+                .ok_or("Invalid docs Wasm path")?,
+            "--target",
+            "no-modules",
+            "--no-modules-global",
+            "richview_docs",
+            "--out-dir",
+            public.to_str().ok_or("Invalid output path")?,
+            "--out-name",
+            "richview_docs",
+        ],
+    )?;
+    run(
+        root,
+        binder,
+        &[
+            raw_wasm(target, wasm_from, SITE_PROFILE, "richview_site.wasm")
+                .to_str()
+                .ok_or("Invalid Wasm path")?,
+            "--target",
+            "no-modules",
+            "--out-dir",
+            public.to_str().ok_or("Invalid output path")?,
+            "--out-name",
+            "richview_site",
+        ],
+    )?;
+    // The report runtime (ARC-06) under its own global, so a page that also runs the site
+    // runtime keeps both. Every report embeds or loads it; nothing else does.
+    run(
+        root,
+        binder,
+        &[
+            raw_wasm(target, wasm_from, RUNTIME_PROFILE, "richview_runtime.wasm")
+                .to_str()
+                .ok_or("Invalid Wasm path")?,
+            "--target",
+            "no-modules",
+            "--no-modules-global",
+            "richview_runtime",
+            "--out-dir",
+            public.to_str().ok_or("Invalid output path")?,
+            "--out-name",
+            "richview_runtime",
+        ],
+    )?;
+    // Offline native exports reuse these exact compressed runtimes. They are rebuilt only when
+    // bindings are generated; consumers validate them against the raw module before trusting it.
+    for name in ["richview_site", "richview_runtime", "richview_docs"] {
+        let wasm = fs::read(public.join(format!("{name}_bg.wasm")))?;
+        let gzip = if name == "richview_runtime" {
+            compress::runtime(&wasm)?
+        } else {
+            let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+            gzip.write_all(&wasm)?;
+            gzip.finish()?
+        };
+        let compressed = public.join(format!("{name}_bg.wasm.gz.tmp"));
+        fs::write(&compressed, gzip)?;
+        fs::rename(compressed, public.join(format!("{name}_bg.wasm.gz")))?;
+    }
+    // The WebAssembly runtime does not compile the font catalogs in; each host that renders
+    // reports with it loads this staged copy and provides it to the core.
+    let font_catalog = richview_core::bundled_font_catalog();
+    fs::write(public.join(FONT_CATALOG), &font_catalog)?;
+    fs::write(
+        public.join("fonts-math.css"),
+        richview_core::font_assets::MATH_CATALOG,
+    )?;
+    if include_charts {
+        stage_chart_runtime(root, target, binder, wasm_from, assets_only)?;
+    }
+    Ok(())
+}
+
+fn build_chart_runtime(root: &Path, cargo: &str) -> Result<()> {
+    run(
+        root,
+        cargo,
+        &[
+            "build",
+            "--profile",
+            SITE_PROFILE,
+            "--locked",
+            "--target",
+            "wasm32-unknown-unknown",
+            "-p",
+            "richview-runtime",
+            "--no-default-features",
+            "--features",
+            "chart",
+        ],
+    )
+}
+
+// Production chart Wasm profile, features, bindgen and font recipe. The local package stager
+// in scripts/stage-charts.sh follows this implementation.
+fn stage_chart_runtime(
+    root: &Path,
+    target: &Path,
+    binder: &str,
+    wasm_from: Option<&Path>,
+    assets_only: bool,
+) -> Result<()> {
+    let output = root.join("dist/charts");
+    if assets_only {
+        for file in ["richview_charts.js", "richview_charts_bg.wasm"] {
+            if !output.join(file).is_file() {
+                return Err(format!(
+                    "--assets-only needs the staged chart asset {}; run `cargo run --release --locked -p richview-build` first",
+                    output.join(file).display()
+                )
+                .into());
+            }
+        }
+        let fonts = output.join("fonts");
+        if !fonts.is_dir()
+            || !fs::read_dir(&fonts)?.any(|entry| {
+                entry.is_ok_and(|entry| {
+                    entry
+                        .path()
+                        .extension()
+                        .is_some_and(|extension| extension == "woff2")
+                })
+            })
+        {
+            return Err(format!(
+                "--assets-only needs staged chart fonts in {}; run `cargo run --release --locked -p richview-build` first",
+                fonts.display()
+            )
+            .into());
+        }
+        return Ok(());
+    }
+
+    fs::create_dir_all(&output)?;
+    let raw = wasm_from.map_or_else(
+        || raw_wasm(target, None, SITE_PROFILE, "richview_runtime.wasm"),
+        |directory| directory.join(manifest::CHART_WASM_FROM_FILE),
+    );
+    if !raw.is_file() {
+        return Err(format!("missing chart Wasm input: {}", raw.display()).into());
+    }
+    run(
+        root,
+        binder,
+        &[
+            raw.to_str().ok_or("Invalid chart Wasm path")?,
+            "--target",
+            "web",
+            "--out-dir",
+            output.to_str().ok_or("Invalid chart output path")?,
+            "--out-name",
+            "richview_charts",
+        ],
+    )?;
+    font_staging::stage_browser_fonts(&output)?;
+    Ok(())
+}
+
+fn stage_chart_package_entry(root: &Path) -> Result<()> {
+    let output = root.join("dist/charts-package");
+    fs::create_dir_all(&output)?;
+    run(
+        root,
+        "node",
+        &[
+            "node_modules/esbuild/bin/esbuild",
+            "packages/charts-js/src/index.ts",
+            "--bundle",
+            "--format=esm",
+            "--target=es2022",
+            "--external:./wasm/richview_charts.js",
+            "--log-level=warning",
+            "--outfile=dist/charts-package/index.js",
+        ],
+    )?;
+    Ok(())
 }
 
 fn staged_install_enabled(
@@ -108,16 +357,44 @@ fn main() -> Result<()> {
     let wasm_from = wasm_from_arg(&args, editor_only)?;
     let wasm_from = wasm_from.as_deref();
     let binder = bindgen(&cargo);
-    let manifest_binder = (!editor_only).then_some(binder.as_str());
-    let build_inputs = manifest::inputs(&root, manifest_binder, wasm_from)?;
     let target = std::env::var_os("CARGO_TARGET_DIR")
         .map(PathBuf::from)
         .map(|p| if p.is_absolute() { p } else { root.join(p) })
         .unwrap_or_else(|| root.join("target"));
+    // A source-only container context has no Git checkout or site distribution to package.
+    if args.len() == 1 && args[0] == "--cowork" {
+        let public = root.join("dist/web");
+        fs::create_dir_all(&public)?;
+        stage_runtimes(
+            &root,
+            &public,
+            &target,
+            &cargo,
+            &binder,
+            RuntimeStageOptions::default(),
+        )?;
+        stage_browser_scripts(&root, &public)?;
+        return run(
+            &root,
+            &cargo,
+            &[
+                "build",
+                "--release",
+                "--locked",
+                "-p",
+                "richview-app",
+                "--bins",
+                "--features",
+                "embedded-runtime",
+            ],
+        );
+    }
+    let manifest_binder = (!editor_only).then_some(binder.as_str());
+    let build_inputs = manifest::inputs(&root, manifest_binder, wasm_from)?;
     let editor = root.join("packages/vscode");
     // Packages carry the notices of the report faces and of the showcase faces.
     let font_licenses = [
-        root.join("crates/richview-core/assets/font-licenses"),
+        root.join("crates/richview-chart-spec/assets/font-licenses"),
         root.join("assets/showcase/fonts/licenses"),
     ];
     let install_enabled = staged_install_enabled(
@@ -170,7 +447,11 @@ fn main() -> Result<()> {
     if assets_only && wasm_from.is_none() {
         own_wasm(&target, &root)?;
     }
-    let public = root.join("dist/web");
+    if assets_only && wasm_from.is_some() {
+        return Err("--assets-only cannot be combined with --wasm-from".into());
+    }
+    let dist = root.join("dist");
+    let public = dist.join("web");
     fs::create_dir_all(&public)?;
     // Old install artifacts must not leak into a disabled or failed build.
     for name in [
@@ -187,125 +468,26 @@ fn main() -> Result<()> {
             Err(error) => return Err(error.into()),
         }
     }
-    // With --wasm-from the build binds the given raw Wasm instead of building its own.
-    if !assets_only && wasm_from.is_none() {
-        for (profile, package) in [
-            (SITE_PROFILE, "richview-site"),
-            (RUNTIME_PROFILE, "richview-runtime"),
-        ] {
-            run(
-                &root,
-                &cargo,
-                &[
-                    "build",
-                    "--profile",
-                    profile,
-                    "--locked",
-                    "--target",
-                    "wasm32-unknown-unknown",
-                    "-p",
-                    package,
-                    "--lib",
-                ],
-            )?;
-        }
-        run(
-            &root,
-            &cargo,
-            &[
-                "build",
-                "--profile",
-                SITE_PROFILE,
-                "--locked",
-                "--target",
-                "wasm32-unknown-unknown",
-                "-p",
-                "richview-site",
-                "--bin",
-                "docs",
-            ],
-        )?;
-    }
-    run(
+    stage_runtimes(
         &root,
+        &public,
+        &target,
+        &cargo,
         &binder,
-        &[
-            raw_wasm(&target, wasm_from, SITE_PROFILE, "docs.wasm")
-                .to_str()
-                .ok_or("Invalid docs Wasm path")?,
-            "--target",
-            "no-modules",
-            "--no-modules-global",
-            "richview_docs",
-            "--out-dir",
-            public.to_str().ok_or("Invalid output path")?,
-            "--out-name",
-            "richview_docs",
-        ],
+        RuntimeStageOptions {
+            wasm_from,
+            assets_only,
+            include_charts: true,
+        },
     )?;
-    run(
-        &root,
-        &binder,
-        &[
-            raw_wasm(&target, wasm_from, SITE_PROFILE, "richview_site.wasm")
-                .to_str()
-                .ok_or("Invalid Wasm path")?,
-            "--target",
-            "no-modules",
-            "--out-dir",
-            public.to_str().ok_or("Invalid output path")?,
-            "--out-name",
-            "richview_site",
-        ],
-    )?;
-    // The report runtime (ARC-06) under its own global, so a page that also runs the site
-    // runtime keeps both. Every report embeds or loads it; nothing else does.
-    run(
-        &root,
-        &binder,
-        &[
-            raw_wasm(&target, wasm_from, RUNTIME_PROFILE, "richview_runtime.wasm")
-                .to_str()
-                .ok_or("Invalid Wasm path")?,
-            "--target",
-            "no-modules",
-            "--no-modules-global",
-            "richview_runtime",
-            "--out-dir",
-            public.to_str().ok_or("Invalid output path")?,
-            "--out-name",
-            "richview_runtime",
-        ],
-    )?;
-    // Offline native exports reuse these exact compressed runtimes. They are rebuilt only when
-    // bindings are generated; consumers validate them against the raw module before trusting it.
-    for name in ["richview_site", "richview_runtime", "richview_docs"] {
-        let wasm = fs::read(public.join(format!("{name}_bg.wasm")))?;
-        let gzip = if name == "richview_runtime" {
-            compress::runtime(&wasm)?
-        } else {
-            let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
-            gzip.write_all(&wasm)?;
-            gzip.finish()?
-        };
-        let compressed = public.join(format!("{name}_bg.wasm.gz.tmp"));
-        fs::write(&compressed, gzip)?;
-        fs::rename(compressed, public.join(format!("{name}_bg.wasm.gz")))?;
-    }
-    // The WebAssembly runtime does not compile the font catalogs in; each host that renders
-    // reports with it loads this staged copy and provides it to the core.
-    let font_catalog = richview_core::bundled_font_catalog();
-    fs::write(public.join(FONT_CATALOG), &font_catalog)?;
-    fs::copy(
-        root.join("assets/fonts-math.css"),
-        public.join("fonts-math.css"),
-    )?;
+    stage_chart_package_entry(&root)?;
     stage_assets(&root, &public, install_enabled)?;
     stage_browser_scripts(&root, &public)?;
     agents::stage(&root, &public, install_enabled)?;
     stage_reports(&root, &public)?;
     documentation::stage(
         &root,
+        &dist,
         &public,
         documentation::BuildFlags {
             install_enabled,
@@ -775,13 +957,20 @@ fn stage_assets(root: &Path, public: &Path, install_enabled: bool) -> Result<()>
             .replace("<!-- richview-demo-style -->", &demo_style)
             .replace("<!-- rv-demo-check -->", &demo_check_json(root, public)?)
             .replace("<!-- rv-source-count -->", &flagship_source_count(root)?)
+            .replace(
+                "<!-- rv-chart-type-options -->",
+                &chrome::chart_type_options(),
+            )
             // The registry's number of chart types; the page never types one (DEL-18).
             .replace(
                 "<!-- rv-chart-count -->",
                 &documentation::chart_count(root)?.to_string(),
             ),
     )))
-    .replace(chrome::AGENT_PROMPT, chrome::agent_prompt(install_enabled));
+    .replace(
+        chrome::AGENT_PROMPT,
+        &chrome::prompt_markup(install_enabled),
+    );
     // The landing ships static and complete until Daniel accepts its scroll story (STY-44): without
     // the canvas and the stage the page never starts the story, and shows the same copy. The story
     // is the opt-in: `RICHVIEW_LANDING=story` builds it for work on it.

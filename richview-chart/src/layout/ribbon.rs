@@ -21,6 +21,10 @@ use serde_json::json;
 
 const RATIO: f64 = 16.0 / 9.0;
 const RIBBON_OPACITY: f64 = 0.32;
+/// A ribbon whose series is told apart by its hatch rather than its colour, as in a style of greys
+/// (Hand-drawn): drawn with its bar's hatch and deeper, because at 0.32 the greys land within a few
+/// steps of each other on the paper and two ribbons could not be followed through a crossing.
+const HATCHED_RIBBON_OPACITY: f64 = 0.5;
 /// Widest a bar grows.
 const MAX_BAR: f64 = 56.0;
 
@@ -320,7 +324,18 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
         let t = (frame.band * 0.42).clamp(2.0, MAX_BAR);
         let mut ribbons: Vec<Item> = Vec::new();
         for &g in &visible {
-            let c0 = Style::rgba(ctx.series_color(g));
+            let hatch = ctx.series[g].hatch;
+            let opacity = if hatch.is_some() {
+                HATCHED_RIBBON_OPACITY
+            } else {
+                RIBBON_OPACITY
+            };
+            let fill = Fill {
+                color: Style::rgba(ctx.series_color(g)).with_alpha(opacity),
+                hatch,
+                hatch_ink: hatch.map(|_| surface),
+                hatch_scale: 1.0,
+            };
             for c in 0..n.saturating_sub(1) {
                 let (Some(a), Some(b)) = (table[g][c], table[g][c + 1]) else {
                     continue;
@@ -341,7 +356,7 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
                 path.close();
                 ribbons.push(Item::Area {
                     path,
-                    fill: Fill::solid(c0.with_alpha(RIBBON_OPACITY)),
+                    fill,
                     role: Role::Band,
                     series: Some(g),
                     obs: None,

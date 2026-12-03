@@ -182,6 +182,11 @@
         "declaration": "pub mod document ;"
       },
       {
+        "name": "font_assets",
+        "kind": "use",
+        "declaration": "pub use richview_chart_spec : : fonts : : report as font_assets ;"
+      },
+      {
         "name": "highlight_html",
         "kind": "use",
         "declaration": "pub use highlight : : highlight_html ;"

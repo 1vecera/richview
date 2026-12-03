@@ -8,18 +8,21 @@ Use a Pareto chart to show how few causes account for most of a total, such as d
 
 ```chart
 type: pareto
-title: Misalignment and discolouration cause most defects
-subtitle: Defects per cause, with the running share of the total
+title: Three causes explain four in five help-desk tickets
+subtitle: Tickets by cause in March, with the running share of the total
 data:
   inline:
-    - { cause: Scratches, defects: 18 }
-    - { cause: Misalignment, defects: 52 }
-    - { cause: Cracks, defects: 9 }
-    - { cause: Discolouration, defects: 31 }
-    - { cause: Other, defects: 6 }
-encoding: {x: cause, y: defects}
+    - { cause: Password resets, tickets: 410 }
+    - { cause: Printers, tickets: 260 }
+    - { cause: VPN, tickets: 190 }
+    - { cause: Email, tickets: 110 }
+    - { cause: Other, tickets: 90 }
+encoding: { x: cause, y: tickets }
+auto_annotations: false
+annotations:
+  - { kind: line, at: { x: VPN }, text: 81% }
 axes:
-  y: {label: Defects}
+  y: { label: Tickets }
 ```
 
 ## Source
@@ -27,18 +30,21 @@ axes:
 ````rmd
 ```chart
 type: pareto
-title: Misalignment and discolouration cause most defects
-subtitle: Defects per cause, with the running share of the total
+title: Three causes explain four in five help-desk tickets
+subtitle: Tickets by cause in March, with the running share of the total
 data:
   inline:
-    - { cause: Scratches, defects: 18 }
-    - { cause: Misalignment, defects: 52 }
-    - { cause: Cracks, defects: 9 }
-    - { cause: Discolouration, defects: 31 }
-    - { cause: Other, defects: 6 }
-encoding: {x: cause, y: defects}
+    - { cause: Password resets, tickets: 410 }
+    - { cause: Printers, tickets: 260 }
+    - { cause: VPN, tickets: 190 }
+    - { cause: Email, tickets: 110 }
+    - { cause: Other, tickets: 90 }
+encoding: { x: cause, y: tickets }
+auto_annotations: false
+annotations:
+  - { kind: line, at: { x: VPN }, text: 81% }
 axes:
-  y: {label: Defects}
+  y: { label: Tickets }
 ```
 ````
 
@@ -48,6 +54,7 @@ axes:
 - Bars are sorted from the largest down, and a line at the right adds them up as a share of the total on a 0 to 100 % axis
 - Only sorting and adding up are done for you; a negative value fails the chart
 - Each bar prints its value; `auto_annotations: false` leaves the values to the readout
+- `annotations` add a rule on a bar or at a value, or a ring at the end of a bar, such as the cause at which the running share passes four fifths; `x` names the bar as its row writes it
 - The chart summary says how many causes were needed to pass most of the total
 - `axes.y` sets `label`, `format`, `unit`, `min` and `max`; `encoding.facet` makes one panel per value and `style.facet_scale: free` gives each its own value scale; `style.ratio` sets the width to height ratio
 

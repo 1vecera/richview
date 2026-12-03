@@ -12,7 +12,7 @@ These illustrative shares give each country's households with broadband. A count
 ```chart
 type: map
 title: Broadband reaches nine in ten households in much of Europe
-subtitle: Share of households; darker is higher
+subtitle: Share of households; the stronger the colour, the higher
 data:
   inline:
     - {country: Czechia, share: 91}

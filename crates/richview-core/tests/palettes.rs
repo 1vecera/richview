@@ -117,7 +117,12 @@ fn product_colours_are_authored_in_oklch() {
     // The independently developed landing/reel remain owned by their existing PR.
     for relative in [
         "crates/richview-core/assets",
+        "crates/richview-chart-spec/assets",
         "crates/richview-core/src",
+        "crates/richview-chart-spec/src",
+        "crates/richview-charts/src",
+        "crates/richview-runtime/src/web/host/package.css",
+        "fixtures/charts",
         "richview-chart/src",
         "crates/richview-site/src/browser.rs",
         "crates/richview-site/src/browser/showcase.rs",

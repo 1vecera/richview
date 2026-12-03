@@ -248,7 +248,102 @@ fn bind_menu() {
     });
 }
 
+/// The secret of a console or invitation link: the 43 URL-safe characters after its `#`.
+fn link_secret(fragment: &str) -> Option<&str> {
+    fragment.strip_prefix('#').filter(|token| {
+        token.len() == 43
+            && token
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+    })
+}
+
+/// Exchange a console or invitation fragment for its account form without putting the
+/// credential in a request URL, referrer or browser history.
+fn open_cowork_link() -> Result<(), JsValue> {
+    if let Some(form) =
+        query("#cowork-start").and_then(|el| el.dyn_into::<web_sys::HtmlFormElement>().ok())
+        && let Some(code) =
+            query("#link-code").and_then(|el| el.dyn_into::<HtmlInputElement>().ok())
+        && let Ok(fragment) = window().location().hash()
+        && let Some(token) = link_secret(&fragment)
+    {
+        code.set_value(token);
+        window()
+            .history()?
+            .replace_state_with_url(&JsValue::NULL, "", Some("/start"))?;
+        form.submit()?;
+    }
+    Ok(())
+}
+
+/// The row of tabs on a phone is narrower than its tabs and fades out on the right. Bring the
+/// current tab in front of that fade.
+fn show_current_tab() {
+    /// The width of the fade, 3rem at the default text size.
+    const FADE: f64 = 48.0;
+    let Some(current) = query(".app-nav [aria-current=\"page\"]") else {
+        return;
+    };
+    let Some(row) = current.closest(".app-nav").ok().flatten() else {
+        return;
+    };
+    if row.scroll_width() <= row.client_width() {
+        return;
+    }
+    let hidden = current.get_bounding_client_rect().right()
+        - (row.get_bounding_client_rect().right() - FADE);
+    if hidden > 0.0 {
+        row.set_scroll_left(row.scroll_left() + hidden.ceil() as i32);
+    }
+}
+
+/// The server writes a moment in UTC. Show it in the reader's own time zone, in the same words.
+fn show_local_times() {
+    let Ok(times) = document().query_selector_all("time[data-local-time]") else {
+        return;
+    };
+    let options = js_sys::Object::new();
+    for (key, value) in [
+        ("day", "numeric"),
+        ("month", "short"),
+        ("year", "numeric"),
+        ("hour", "2-digit"),
+        ("minute", "2-digit"),
+    ] {
+        let _ = js_sys::Reflect::set(&options, &key.into(), &value.into());
+    }
+    for i in 0..times.length() {
+        let Some(time) = times.item(i).and_then(|t| t.dyn_into::<Element>().ok()) else {
+            continue;
+        };
+        let Some(stored) = time.get_attribute("datetime") else {
+            continue;
+        };
+        let moment = js_sys::Date::new(&JsValue::from_str(&stored));
+        if moment.get_time().is_nan() {
+            continue;
+        }
+        let local: String = moment.to_locale_string("en-GB", &options).into();
+        time.set_text_content(Some(&local));
+    }
+}
+
 pub(crate) fn start() -> Result<(), JsValue> {
+    open_cowork_link()?;
+    show_current_tab();
+    if query(".app-nav").is_some() {
+        // Turning a phone changes how much of the row fits.
+        on(&window().into(), "resize", |_| show_current_tab());
+    }
+    show_local_times();
+    // Someone who has this page open and then pastes the complete link changes only the part
+    // after the `#`, and the browser does not load the page again.
+    if query("#cowork-start").is_some() {
+        on(&window().into(), "hashchange", |_| {
+            let _ = open_cowork_link();
+        });
+    }
     bind_menu();
     bind_style_links();
     bind_search();
@@ -474,7 +569,19 @@ fn bind_feedback() -> Result<(), JsValue> {
 
 #[cfg(test)]
 mod tests {
-    use super::stays_on_page;
+    use super::{link_secret, stays_on_page};
+
+    #[test]
+    fn only_a_whole_link_secret_is_sent_to_the_server() {
+        let whole = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNO-_";
+        assert_eq!(link_secret(&format!("#{whole}")), Some(whole));
+        // A part of the page, a cut link and other characters stay in the address.
+        let cut = format!("#{}", &whole[1..]);
+        let padded = format!("{cut}=");
+        for fragment in ["", "#", "#people", whole, cut.as_str(), padded.as_str()] {
+            assert_eq!(link_secret(fragment), None, "{fragment}");
+        }
+    }
 
     #[test]
     fn a_link_to_a_part_of_this_page_stays_on_it() {

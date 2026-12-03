@@ -7,7 +7,7 @@ styles: [scientific]
 
 ## Wind over a 5 km grid
 
-These illustrative readings give the direction of the wind at each point as an angle in degrees counter-clockwise from east, so 90 points north, and its speed. Longer, darker arrows are stronger wind, and a key decodes the colour.
+These illustrative readings give the direction of the wind at each point as an angle in degrees counter-clockwise from east, so 90 points north, and its speed. Longer arrows in a stronger colour are stronger wind, and a key decodes the colour.
 
 ```chart
 type: vector

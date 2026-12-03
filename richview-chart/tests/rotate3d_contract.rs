@@ -6,7 +6,7 @@ use super::common;
 
 use common::*;
 use richview_chart::block::ChartBlock;
-use richview_chart::geometry::{DropReason, Geometry, Item, Role};
+use richview_chart::geometry::{DropReason, Geometry, Item, Rect, Role};
 use richview_chart::hit;
 use richview_chart::interaction::{ROTATES, rotates};
 use richview_chart::layout::{
@@ -187,10 +187,11 @@ fn cube_edge(g: &Geometry, elevation: f64) -> f64 {
 
 #[test]
 fn the_box_keeps_one_size_at_every_angle() {
-    // The smallest the cube may be at each width: a fit that shrinks it to nothing fails here.
-    let least = [(320.0, 20.0), (390.0, 30.0), (1440.0, 80.0)];
+    // The least of its width the cube's edge takes, on a phone as on a desk: a fit that leaves the
+    // box a thumbnail among its axis titles fails here.
+    const LEAST: f64 = 0.3;
     for (kind, spec, rows) in fixtures() {
-        for (width, least) in least {
+        for width in WIDTHS {
             let mut sizes = Vec::new();
             // Turned square to the viewer, floor edges seen end-on stand upright too.
             for view in views().into_iter().filter(|v| v[0] % 90.0 != 0.0) {
@@ -199,8 +200,8 @@ fn the_box_keeps_one_size_at_every_angle() {
             }
             let first = sizes[0].1;
             assert!(
-                first >= least,
-                "{kind} at {width} px: the cube is {first} px, under {least}"
+                first >= LEAST * width,
+                "{kind} at {width} px: the cube is {first} px, under {LEAST} of the width"
             );
             for (view, edge) in &sizes {
                 assert!(
@@ -289,6 +290,71 @@ fn the_vertical_axis_labels_stand_further_out_as_the_view_rises() {
             "{kind}: {low}, {mid}, {high} px at 28, 60 and 85 degrees"
         );
         assert!(high >= low + 5.0, "{kind}: {high} px at 85 degrees against {low}");
+    }
+}
+
+#[test]
+fn a_phones_column_gets_a_square_frame_and_a_wider_one_the_types_ratio() {
+    for (kind, spec, rows) in fixtures() {
+        let frame = |spec: &Value, width: f64| draw_view(spec, &rows, width, None, &[]).panels[0].frame;
+        for width in [320.0, 390.0, 479.0] {
+            let f = frame(&spec, width);
+            assert!((f.h - f.w).abs() < 1e-9, "{kind} at {width} px: {f:?}");
+        }
+        for width in [480.0, 672.0, 1440.0] {
+            let f = frame(&spec, width);
+            assert!((f.h - width * 0.75).abs() < 1e-9, "{kind} at {width} px: {f:?}");
+        }
+        // The author's ratio holds at every width.
+        let mut authored = spec.clone();
+        authored["style"] = json!({"ratio": 2.0});
+        for width in [320.0, 1440.0] {
+            let f = frame(&authored, width);
+            assert!((f.h - width / 2.0).abs() < 1e-9, "{kind} at {width} px: {f:?}");
+        }
+    }
+}
+
+/// Where the box's edges reach on the page.
+fn box_bounds(g: &Geometry) -> Rect {
+    g.items()
+        .filter_map(|item| match item {
+            Item::Line {
+                path,
+                role: Role::Baseline,
+                ..
+            } => path.bounds(),
+            _ => None,
+        })
+        .reduce(|all, b| all.union(&b))
+        .expect("the box's edges")
+}
+
+#[test]
+fn on_a_phone_the_axis_titles_stand_in_rows_over_and_under_the_box() {
+    // At the narrowest width titles beside their axes would leave the box a tenth of the frame.
+    let width = 320.0;
+    for (kind, spec, rows) in fixtures() {
+        for view in views() {
+            let g = draw_view(&spec, &rows, width, Some(view), &[]);
+            let cube = box_bounds(&g);
+            let titles: Vec<Rect> = g
+                .items()
+                .filter_map(|item| match item {
+                    Item::Text(t) if t.role == Role::AxisTitle => Some(t.bounds),
+                    _ => None,
+                })
+                .collect();
+            // The vertical axis's title over the box and the two others under it: none stands at
+            // the box's side, where its width would come off the box.
+            let over = titles.iter().filter(|b| b.bottom() <= cube.y + 1e-6).count();
+            let under = titles.iter().filter(|b| b.y >= cube.bottom() - 1e-6).count();
+            assert_eq!(
+                (over, under),
+                (1, 2),
+                "{kind} at {view:?} and {width} px: {titles:?} round {cube:?}"
+            );
+        }
     }
 }
 

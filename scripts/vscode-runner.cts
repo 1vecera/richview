@@ -78,7 +78,7 @@ exports.run = async () => {
     return /type: interval/.test(document.getText());
   });
   assert.match(document.getText(),/type: interval/);
-  assert.match(document.getText(),/lower: lower, upper: upper, y: estimate/);
+  assert.match(document.getText(),/lower: low, upper: high, y: share/);
   // Problems follows validate (FEA-SF-24); geometry errors belong to check and the preview banner.
   const sourceRanges: { token: string; range: VSCode.Range; message: string }[]=[];
   const expectSourceRange=async(token: string,message: string)=>{

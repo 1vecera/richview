@@ -198,6 +198,47 @@ fn a_word_wider_than_the_plot_is_reported_not_clipped() {
     assert_eq!(unplaced(&g), 1);
     assert_eq!(placed(&g).len(), 1);
     assert!(check(&g, "clipping").is_none());
+    // One word is "1 word ... is", not "1 words".
+    let note = g.note.as_deref().unwrap_or_default();
+    assert!(note.contains("1 word found no room and is only in the table"), "{note}");
+}
+
+#[test]
+fn words_stand_a_gap_apart_that_grows_with_their_size() {
+    let (spec, rows) = fixture();
+    for width in WIDTHS {
+        let g = draw_at(&spec, &rows, width);
+        let ws = placed(&g);
+        for (i, a) in ws.iter().enumerate() {
+            for b in &ws[i + 1..] {
+                // At least three pixels around each box, so six between two words, however small.
+                assert!(
+                    !a.bounds.inflate(2.9).overlaps(&b.bounds.inflate(2.9), 0.0),
+                    "{width}: '{}' stands too close to '{}'",
+                    a.text,
+                    b.text
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_phone_shrinks_the_largest_word_rather_than_drop_words() {
+    // On a phone's width the largest size left words out, large ones among them, while smaller ones
+    // were drawn; every word has room at a smaller scale, so every word is drawn.
+    let (spec, rows) = fixture();
+    let wide = draw_at(&spec, &rows, 1440.0);
+    let biggest = |g: &Geometry| placed(g).iter().map(|t| t.size).fold(0.0, f64::max);
+    for width in [390.0, 320.0] {
+        let g = draw_at(&spec, &rows, width);
+        assert_eq!(unplaced(&g), 0, "{width}: every word has room");
+        assert!(
+            biggest(&g) < biggest(&wide),
+            "{width}: the scale is smaller than the wide chart's"
+        );
+        assert!(check(&g, "label-dropped").is_none(), "{width}");
+    }
 }
 
 fn crowd(n: usize) -> Vec<Value> {

@@ -14,7 +14,8 @@ lacks are added from its own glyphs and metrics. Each face is subset to the requ
 character set, plus the Greek and the super- and subscript digits its family has, with its
 kerning, ligature, figure and case features; Newsreader and Patrick Hand borrow the script
 digits they lack from a bundled face of the same style and weight, and every family but RichView
-Sans borrows its script plus and minus, centred on the family's script digits. The `fonts-*.css`
+Sans borrows its script plus and minus, centred on the family's script digits. Patrick Hand's
+chart figures come from RichView Sans as a family of their own (`Patrick Hand Figures`). The `fonts-*.css`
 catalogs and `font-manifest.json` (sources, licences, coverage, features, payload hashes)
 are written to `crates/richview-core/assets/`.
 """
@@ -46,7 +47,7 @@ from fontTools.ttLib.woff2 import WOFF2FlavorData
 from fontTools.varLib import instancer
 
 ROOT = Path(__file__).resolve().parents[2]
-ASSETS = ROOT / "crates/richview-core/assets"
+ASSETS = ROOT / "crates/richview-chart-spec/assets"
 CACHE = ROOT / "tmp/fonts-cache"
 TOOLS = {"fonttools": "4.65.0", "brotli": "1.2.0"}
 OFL_DESCRIPTION = (
@@ -215,6 +216,13 @@ DIGIT_SETS = [
 # script digits the family draws, and takes the cell of a monospaced family.
 SIGNS = {0x207A: 0, 0x207B: 0, 0x208A: 1, 0x208B: 1}
 SIGN_LENDER = "RichView Sans"
+# Chart lettering whose own figures misread at tick size: Patrick Hand's 7 has a short cap that
+# reads as a 1 and its 4 is open, so a tick of 70% looks like 10%. Charts set this family in front
+# of the lettering face (`Patrick Hand Figures, Patrick Hand, cursive`), and it draws only the ten
+# digits, from the lender's tabular figures centred in the host's own digit cell, so every advance
+# the engine measures stays the host's. Titles and stat values keep the host's figures.
+PLOT_FIGURES = {"Patrick Hand": ("Patrick Hand Figures", "RichView Sans")}
+FIGURES = list(range(0x30, 0x3A))
 CATALOGS = ["sleek", "scientific", "brutalist", "editorial", "hand-drawn"]
 WEIGHT_NAMES = {400: "Regular", 600: "SemiBold", 700: "Bold", 800: "ExtraBold"}
 
@@ -986,6 +994,64 @@ def build_lent_faces(host: tuple, host_data: bytes, blobs: dict) -> list[tuple[b
     return faces
 
 
+def build_plot_figures(host: tuple, host_data: bytes, blobs: dict) -> tuple[bytes, dict] | None:
+    """The face that draws `host`'s figures in charts, or None when the host keeps its own.
+
+    The lender's face of the host's style and weight gives its ten digits, tabular (`tnum` baked
+    in where it has one), each moved to the centre of the host's digit advance. The face has no
+    layout features and is named `<lender> Figures`; its CSS family is PLOT_FIGURES' name.
+    """
+    catalog, css_family, style, weight = host[:4]
+    if css_family not in PLOT_FIGURES:
+        return None
+    plot_family, lender_family = PLOT_FIGURES[css_family]
+    label = f"{plot_family} {style} {weight}"
+    own = TTFont(io.BytesIO(host_data))
+    verify_tabular(own, css_family)
+    lender = next(f for f in FACES if f[1] == lender_family and f[2:4] == (style, weight))
+    source_key, file_key, location, family = lender[4:8]
+    font, upstream, _ = open_face(lender, blobs)
+    tnum = single_substitution(font, "tnum")
+    cmap = font.getBestCmap()
+    for cp in FIGURES:
+        if cmap[cp] in tnum:
+            map_codepoint(font, cp, tnum[cmap[cp]])
+    cutter = subsetter([])
+    cutter.populate(unicodes=FIGURES)
+    cutter.subset(font)
+    units = font["head"].unitsPerEm
+    cell = round(advance(own, 0x30) / own["head"].unitsPerEm * units)
+    glyf, hmtx = font["glyf"], font["hmtx"]
+    for cp in FIGURES:
+        name = font.getBestCmap()[cp]
+        glyph = glyf[name]
+        if glyph.isComposite():
+            sys.exit(f"{label}: digit {name} is a composite")
+        glyph.recalcBounds(glyf)
+        glyph.coordinates.translate((round((cell - (glyph.xMax - glyph.xMin)) / 2) - glyph.xMin, 0))
+        glyph.recalcBounds(glyf)
+        hmtx[name] = (cell, glyph.xMin)
+    postscript, full_name = set_names(font, f"{family} Figures", style, weight, upstream)
+    set_style_bits(font, style, weight)
+    data = woff2(font)
+    final = TTFont(io.BytesIO(data))
+    if sorted(final.getBestCmap()) != FIGURES:
+        sys.exit(f"{label}: the figures face must map exactly the ten digits")
+    verify_tabular(final, label)
+    if advance(final, 0x30) / units != advance(own, 0x30) / own["head"].unitsPerEm:
+        sys.exit(f"{label}: the figures do not keep {css_family}'s digit advance")
+    return data, {
+        "family": plot_family, "style": style, "weight": weight, "catalog": f"fonts-{catalog}.css",
+        "monospace": False, "source": source_key, "file": SOURCES[source_key]["files"][file_key][0],
+        "location": location or {}, "name": full_name, "postscript": postscript,
+        "version": upstream.get(5, "").split(";")[0], "glyphs": final["maxp"].numGlyphs,
+        "woff2_bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(), "features": [],
+        "cmap": ranges(FIGURES), "script_digits": "", "borrowed_from": lender_family, "lends": "figures",
+        "figures_of": css_family, "figure_advance_em": cell / units,
+        "unicode_range": ", ".join(f"U+{part}" for part in ranges(FIGURES).split(",")),
+    }
+
+
 def ranges(codepoints: list[int]) -> str:
     parts, start = [], None
     for index, cp in enumerate(codepoints):
@@ -1052,6 +1118,22 @@ def build() -> dict[Path, bytes]:
                 f'font-display: block; unicode-range: {lent["unicode_range"]}; '
                 f'src: url(data:font/woff2;base64,{payload}) format("woff2"); }} /* {lent["lends"]} from {lent["borrowed_from"]} */'
             )
+        plot = build_plot_figures(face, data, blobs)
+        if plot:
+            # Its own family, named in charts' font stacks only, after the host's faces.
+            plot_data, record = plot
+            reserved = sources[record["source"]]["license"]["reserved_font_names"]
+            clash = [name for name in reserved if any(name.lower() in n.lower() for n in (record["family"], record["name"]))]
+            if clash:
+                sys.exit(f"{record['name']} uses Reserved Font Name {clash} of {record['source']}")
+            record["css_family_uses_reserved_name"] = False
+            faces.append(record)
+            payload = base64.b64encode(plot_data).decode("ascii")
+            catalogs[face[0]].append(
+                f'@font-face {{ font-family: "{record["family"]}"; font-style: {face[2]}; font-weight: {face[3]}; '
+                f'font-display: block; unicode-range: {record["unicode_range"]}; '
+                f'src: url(data:font/woff2;base64,{payload}) format("woff2"); }} /* figures from {record["borrowed_from"]} */'
+            )
     header = "/* Generated by scripts/fonts/build.py from pinned upstream releases; sources, licences and coverage: font-manifest.json. */"
     for name, lines in catalogs.items():
         outputs[ASSETS / f"fonts-{name}.css"] = ("\n".join([header, *lines]) + "\n").encode("utf-8")
@@ -1082,7 +1164,7 @@ def build() -> dict[Path, bytes]:
         f'font-display: block; src: url(data:font/woff2;base64,{base64.b64encode(math_payload).decode("ascii")}) '
         'format("woff2"); }\n'
     )
-    outputs[ROOT / "assets/fonts-math.css"] = math_css.encode("utf-8")
+    outputs[ASSETS / "fonts-math.css"] = math_css.encode("utf-8")
     outputs[ASSETS / "font-licenses/stix-two-math.txt"] = fetch(math_source, *math_source["license"])
     manifest = {
         "generator": "scripts/fonts/build.py", "tools": TOOLS,

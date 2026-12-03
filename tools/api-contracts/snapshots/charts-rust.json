@@ -1,0 +1,915 @@
+{
+  "schema": "interface-v1",
+  "id": "charts.rust",
+  "producer": "richview-charts",
+  "kind": "rust",
+  "surface": {
+    "module": "richview_charts::chart",
+    "registration": "pub mod chart ;",
+    "exports": [
+      {
+        "name": "Axis",
+        "kind": "struct",
+        "declaration": "pub struct Axis",
+        "tupleFields": [],
+        "privateFields": true
+      },
+      {
+        "name": "Chart",
+        "kind": "struct",
+        "declaration": "pub struct Chart < ' a >",
+        "publicFields": [],
+        "privateFields": true
+      },
+      {
+        "name": "Column",
+        "kind": "use",
+        "declaration": "pub use richview_chart_spec : : Column ;"
+      },
+      {
+        "name": "ColumnValues",
+        "kind": "use",
+        "declaration": "pub use richview_chart_spec : : ColumnValues ;"
+      },
+      {
+        "name": "Diagnostic",
+        "kind": "use",
+        "declaration": "pub use richview_chart_spec : : Diagnostic ;"
+      },
+      {
+        "name": "Format",
+        "kind": "enum",
+        "declaration": "# [ derive ( Clone , Copy , Debug ) ] pub enum Format",
+        "variants": [
+          "Number",
+          "NumberCompact",
+          "Percent",
+          "Year"
+        ]
+      },
+      {
+        "name": "Prepared",
+        "kind": "use",
+        "declaration": "pub use richview_chart_spec : : Prepared ;"
+      },
+      {
+        "name": "Step",
+        "kind": "enum",
+        "declaration": "# [ derive ( Clone , Copy , Debug ) ] pub enum Step",
+        "variants": [
+          "XSmall",
+          "Small",
+          "Medium",
+          "Large",
+          "XLarge"
+        ]
+      },
+      {
+        "name": "Table",
+        "kind": "use",
+        "declaration": "pub use richview_chart_spec : : Table ;"
+      },
+      {
+        "name": "Theme",
+        "kind": "struct",
+        "declaration": "# [ derive ( Clone , Debug ) ] pub struct Theme",
+        "tupleFields": [],
+        "privateFields": true
+      },
+      {
+        "name": "alluvial",
+        "kind": "fn",
+        "declaration": "pub fn alluvial ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "area",
+        "kind": "fn",
+        "declaration": "pub fn area ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "band",
+        "kind": "fn",
+        "declaration": "pub fn band ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "bar",
+        "kind": "fn",
+        "declaration": "pub fn bar ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "bar3d",
+        "kind": "fn",
+        "declaration": "pub fn bar3d ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "bin2d",
+        "kind": "fn",
+        "declaration": "pub fn bin2d ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "boxplot",
+        "kind": "fn",
+        "declaration": "pub fn boxplot ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "bullet",
+        "kind": "fn",
+        "declaration": "pub fn bullet ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "calendar",
+        "kind": "fn",
+        "declaration": "pub fn calendar ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "candlestick",
+        "kind": "fn",
+        "declaration": "pub fn candlestick ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "chord",
+        "kind": "fn",
+        "declaration": "pub fn chord ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "combo",
+        "kind": "fn",
+        "declaration": "pub fn combo ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "contour",
+        "kind": "fn",
+        "declaration": "pub fn contour ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "density",
+        "kind": "fn",
+        "declaration": "pub fn density ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "dotplot",
+        "kind": "fn",
+        "declaration": "pub fn dotplot ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "dumbbell",
+        "kind": "fn",
+        "declaration": "pub fn dumbbell ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "ecdf",
+        "kind": "fn",
+        "declaration": "pub fn ecdf ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "flow",
+        "kind": "fn",
+        "declaration": "pub fn flow ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "funnel",
+        "kind": "fn",
+        "declaration": "pub fn funnel ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "gantt",
+        "kind": "fn",
+        "declaration": "pub fn gantt ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "gauge",
+        "kind": "fn",
+        "declaration": "pub fn gauge ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "heatmap",
+        "kind": "fn",
+        "declaration": "pub fn heatmap ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "hexbin",
+        "kind": "fn",
+        "declaration": "pub fn hexbin ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "histogram",
+        "kind": "fn",
+        "declaration": "pub fn histogram ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "icicle",
+        "kind": "fn",
+        "declaration": "pub fn icicle ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "impl < ' a > Chart < ' a >",
+        "kind": "impl",
+        "types": [
+          "Chart"
+        ],
+        "declaration": "impl < ' a > Chart < ' a >",
+        "members": [
+          {
+            "name": "band_x",
+            "kind": "fn",
+            "declaration": "pub fn band_x ( self , from : impl Into < Value > , to : impl Into < Value > , text : & str ) - > Self"
+          },
+          {
+            "name": "band_y",
+            "kind": "fn",
+            "declaration": "pub fn band_y ( self , from : impl Into < Value > , to : impl Into < Value > , text : & str ) - > Self"
+          },
+          {
+            "name": "color",
+            "kind": "fn",
+            "declaration": "pub fn color ( mut self , column : & str ) - > Self"
+          },
+          {
+            "name": "digits",
+            "kind": "fn",
+            "declaration": "pub fn digits ( mut self , digits : u8 ) - > Self"
+          },
+          {
+            "name": "embed_fonts",
+            "kind": "fn",
+            "declaration": "pub fn embed_fonts ( mut self , embed : bool ) - > Self"
+          },
+          {
+            "name": "encoding",
+            "kind": "fn",
+            "declaration": "pub fn encoding ( mut self , channel : & str , column : impl Into < Value > ) - > Self"
+          },
+          {
+            "name": "highlight",
+            "kind": "fn",
+            "declaration": "pub fn highlight < T : Into < Value > > ( mut self , values : impl IntoIterator < Item = T > ) - > Self"
+          },
+          {
+            "name": "label",
+            "kind": "fn",
+            "declaration": "pub fn label < K , V > ( self , text : & str , at : impl IntoIterator < Item = ( K , V ) > ) - > Self where K : Into < String > , V : Into < Value > ,"
+          },
+          {
+            "name": "locale",
+            "kind": "fn",
+            "declaration": "pub fn locale ( mut self , locale : & str ) - > Self"
+          },
+          {
+            "name": "new",
+            "kind": "fn",
+            "declaration": "pub fn new ( kind : & str , table : & ' a Table ) - > Self"
+          },
+          {
+            "name": "note",
+            "kind": "fn",
+            "declaration": "pub fn note < K , V > ( self , text : & str , at : impl IntoIterator < Item = ( K , V ) > ) - > Self where K : Into < String > , V : Into < Value > ,"
+          },
+          {
+            "name": "prepared",
+            "kind": "fn",
+            "declaration": "pub fn prepared ( & self ) - > Result < Prepared , Vec < Diagnostic > >"
+          },
+          {
+            "name": "range",
+            "kind": "fn",
+            "declaration": "pub fn range ( self , from : Value , to : Value , text : & str ) - > Self"
+          },
+          {
+            "name": "rule_x",
+            "kind": "fn",
+            "declaration": "pub fn rule_x ( self , x : impl Into < Value > , text : & str ) - > Self"
+          },
+          {
+            "name": "rule_y",
+            "kind": "fn",
+            "declaration": "pub fn rule_y ( self , y : impl Into < Value > , text : & str ) - > Self"
+          },
+          {
+            "name": "spec",
+            "kind": "fn",
+            "declaration": "pub fn spec ( & self ) - > Value"
+          },
+          {
+            "name": "subtitle",
+            "kind": "fn",
+            "declaration": "pub fn subtitle ( mut self , subtitle : & str ) - > Self"
+          },
+          {
+            "name": "theme",
+            "kind": "fn",
+            "declaration": "pub fn theme ( mut self , theme : Theme ) - > Self"
+          },
+          {
+            "name": "title",
+            "kind": "fn",
+            "declaration": "pub fn title ( mut self , title : & str ) - > Self"
+          },
+          {
+            "name": "to_html",
+            "kind": "fn",
+            "declaration": "pub fn to_html ( & self ) - > Result < String , Vec < Diagnostic > >"
+          },
+          {
+            "name": "to_png",
+            "kind": "fn",
+            "declaration": "pub fn to_png ( & self , width : f64 ) - > Result < Vec < u8 > , Vec < Diagnostic > >"
+          },
+          {
+            "name": "to_png_scaled",
+            "kind": "fn",
+            "declaration": "pub fn to_png_scaled ( & self , width : f64 , scale : f64 ) - > Result < Vec < u8 > , Vec < Diagnostic > >"
+          },
+          {
+            "name": "to_svg",
+            "kind": "fn",
+            "declaration": "pub fn to_svg ( & self , width : f64 ) - > Result < String , Vec < Diagnostic > >"
+          },
+          {
+            "name": "validate",
+            "kind": "fn",
+            "declaration": "pub fn validate ( & self ) - > Result < Vec < Diagnostic > , Vec < Diagnostic > >"
+          },
+          {
+            "name": "x_axis",
+            "kind": "fn",
+            "declaration": "pub fn x_axis ( self , options : impl FnOnce ( Axis ) - > Axis ) - > Self"
+          },
+          {
+            "name": "y_axis",
+            "kind": "fn",
+            "declaration": "pub fn y_axis ( self , options : impl FnOnce ( Axis ) - > Axis ) - > Self"
+          }
+        ]
+      },
+      {
+        "name": "impl Axis",
+        "kind": "impl",
+        "types": [
+          "Axis"
+        ],
+        "declaration": "impl Axis",
+        "members": [
+          {
+            "name": "digits",
+            "kind": "fn",
+            "declaration": "pub fn digits ( mut self , digits : u8 ) - > Self"
+          },
+          {
+            "name": "format",
+            "kind": "fn",
+            "declaration": "pub fn format ( mut self , format : Format ) - > Self"
+          },
+          {
+            "name": "label",
+            "kind": "fn",
+            "declaration": "pub fn label ( mut self , text : & str ) - > Self"
+          },
+          {
+            "name": "locale",
+            "kind": "fn",
+            "declaration": "pub fn locale ( mut self , locale : & str ) - > Self"
+          },
+          {
+            "name": "max",
+            "kind": "fn",
+            "declaration": "pub fn max ( mut self , max : f64 ) - > Self"
+          },
+          {
+            "name": "min",
+            "kind": "fn",
+            "declaration": "pub fn min ( mut self , min : f64 ) - > Self"
+          },
+          {
+            "name": "unit",
+            "kind": "fn",
+            "declaration": "pub fn unit ( mut self , unit : & str ) - > Self"
+          }
+        ]
+      },
+      {
+        "name": "impl Chart < ' _ >",
+        "kind": "impl",
+        "types": [
+          "Chart"
+        ],
+        "declaration": "impl Chart < ' _ >",
+        "members": [
+          {
+            "name": "angle",
+            "kind": "fn",
+            "declaration": "# [ rustfmt : : skip ] pub fn angle ( self , column : & str ) - > Self"
+          },
+          {
+            "name": "annotations",
+            "kind": "fn",
+            "declaration": "pub fn annotations ( mut self , value : Vec < Value > ) - > Self"
+          },
+          {
+            "name": "auto_annotations",
+            "kind": "fn",
+            "declaration": "pub fn auto_annotations ( mut self , value : bool ) - > Self"
+          },
+          {
+            "name": "axes",
+            "kind": "fn",
+            "declaration": "pub fn axes ( mut self , value : Map < String , Value > ) - > Self"
+          },
+          {
+            "name": "binning",
+            "kind": "fn",
+            "declaration": "pub fn binning ( mut self , value : Map < String , Value > ) - > Self"
+          },
+          {
+            "name": "close",
+            "kind": "fn",
+            "declaration": "# [ rustfmt : : skip ] pub fn close ( self , column : & str ) - > Self"
+          },
+          {
+            "name": "columns",
+            "kind": "fn",
+            "declaration": "# [ rustfmt : : skip ] pub fn columns ( self , column : & str ) - > Self"
+          },
+          {
+            "name": "detail",
+            "kind": "fn",
+            "declaration": "# [ rustfmt : : skip ] pub fn detail ( self , columns : impl IntoIterator < Item = impl AsRef < str > > ) - > Self"
+          },
+          {
+            "name": "dimensions",
+            "kind": "fn",
+            "declaration": "# [ rustfmt : : skip ] pub fn dimensions ( self , columns : impl IntoIterator < Item = impl AsRef < str > > ) - > Self"
+          },
+          {
+            "name": "edges",
+            "kind": "fn",
+            "declaration": "pub fn edges ( mut self , value : Vec < Value > ) - > Self"
+          },
+          {
+            "name": "end",
+            "kind": "fn",
+            "declaration": "# [ rustfmt : : skip ] pub fn end ( self , column : & str ) - > Self"
+          },
+          {
+            "name": "facet",
+            "kind": "fn",
+            "declaration": "# [ rustfmt : : skip ] pub fn facet ( self , column : & str ) - > Self"
+          },
+          {
+            "name": "groups",
+            "kind": "fn",
+            "declaration": "pub fn groups ( mut self , value : Vec < Value > ) - > Self"
+          },
+          {
+            "name": "high",
+            "kind": "fn",
+            "declaration": "# [ rustfmt : : skip ] pub fn high ( self , column : & str ) - > Self"
+          },
+          {
+            "name": "highlight_options",
+            "kind": "fn",
+            "declaration": "pub fn highlight_options ( mut self , value : Map < String , Value > ) - > Self"
+          },
+          {
+            "name": "label_column",
+            "kind": "fn",
+            "declaration": "# [ rustfmt : : skip ] pub fn label_column ( self , column : & str ) - > Self"
+          },
+          {
+            "name": "lane",
+            "kind": "fn",
+            "declaration": "# [ rustfmt : : skip ] pub fn lane ( self , column : & str ) - > Self"
+          },
+          {
+            "name": "line",
+            "kind": "fn",
+            "declaration": "# [ rustfmt : : skip ] pub fn line ( self , column : & str ) - > Self"
+          },
+          {
+            "name": "low",
+            "kind": "fn",
+            "declaration": "# [ rustfmt : : skip ] pub fn low ( self , column : & str ) - > Self"
+          },
+          {
+            "name": "lower",
+            "kind": "fn",
+            "declaration": "# [ rustfmt : : skip ] pub fn lower ( self , column : & str ) - > Self"
+          },
+          {
+            "name": "measure",
+            "kind": "fn",
+            "declaration": "# [ rustfmt : : skip ] pub fn measure ( self , column : & str ) - > Self"
+          },
+          {
+            "name": "nodes",
+            "kind": "fn",
+            "declaration": "pub fn nodes ( mut self , value : Vec < Value > ) - > Self"
+          },
+          {
+            "name": "open",
+            "kind": "fn",
+            "declaration": "# [ rustfmt : : skip ] pub fn open ( self , column : & str ) - > Self"
+          },
+          {
+            "name": "parent",
+            "kind": "fn",
+            "declaration": "# [ rustfmt : : skip ] pub fn parent ( self , column : & str ) - > Self"
+          },
+          {
+            "name": "region",
+            "kind": "fn",
+            "declaration": "# [ rustfmt : : skip ] pub fn region ( self , column : & str ) - > Self"
+          },
+          {
+            "name": "rows",
+            "kind": "fn",
+            "declaration": "# [ rustfmt : : skip ] pub fn rows ( self , column : & str ) - > Self"
+          },
+          {
+            "name": "sets",
+            "kind": "fn",
+            "declaration": "# [ rustfmt : : skip ] pub fn sets ( self , column : & str ) - > Self"
+          },
+          {
+            "name": "size",
+            "kind": "fn",
+            "declaration": "# [ rustfmt : : skip ] pub fn size ( self , column : & str ) - > Self"
+          },
+          {
+            "name": "source",
+            "kind": "fn",
+            "declaration": "# [ rustfmt : : skip ] pub fn source ( self , column : & str ) - > Self"
+          },
+          {
+            "name": "stack",
+            "kind": "fn",
+            "declaration": "pub fn stack ( mut self , value : bool ) - > Self"
+          },
+          {
+            "name": "start",
+            "kind": "fn",
+            "declaration": "# [ rustfmt : : skip ] pub fn start ( self , column : & str ) - > Self"
+          },
+          {
+            "name": "style",
+            "kind": "fn",
+            "declaration": "pub fn style ( mut self , value : Map < String , Value > ) - > Self"
+          },
+          {
+            "name": "target",
+            "kind": "fn",
+            "declaration": "# [ rustfmt : : skip ] pub fn target ( self , column : & str ) - > Self"
+          },
+          {
+            "name": "upper",
+            "kind": "fn",
+            "declaration": "# [ rustfmt : : skip ] pub fn upper ( self , column : & str ) - > Self"
+          },
+          {
+            "name": "values",
+            "kind": "fn",
+            "declaration": "# [ rustfmt : : skip ] pub fn values ( self , column : & str ) - > Self"
+          },
+          {
+            "name": "x",
+            "kind": "fn",
+            "declaration": "# [ rustfmt : : skip ] pub fn x ( self , column : & str ) - > Self"
+          },
+          {
+            "name": "y",
+            "kind": "fn",
+            "declaration": "# [ rustfmt : : skip ] pub fn y ( self , column : & str ) - > Self"
+          },
+          {
+            "name": "z",
+            "kind": "fn",
+            "declaration": "# [ rustfmt : : skip ] pub fn z ( self , column : & str ) - > Self"
+          }
+        ]
+      },
+      {
+        "name": "impl Chart < ' static >",
+        "kind": "impl",
+        "types": [
+          "Chart"
+        ],
+        "declaration": "impl Chart < ' static >",
+        "members": [
+          {
+            "name": "from_spec",
+            "kind": "fn",
+            "declaration": "pub fn from_spec ( spec : Value , table : Table ) - > Self"
+          }
+        ]
+      },
+      {
+        "name": "impl Theme",
+        "kind": "impl",
+        "types": [
+          "Theme"
+        ],
+        "declaration": "impl Theme",
+        "members": [
+          {
+            "name": "background",
+            "kind": "fn",
+            "declaration": "pub fn background ( mut self , colour : & str ) - > Self"
+          },
+          {
+            "name": "brand",
+            "kind": "fn",
+            "declaration": "pub fn brand ( mut self , colour : & str ) - > Self"
+          },
+          {
+            "name": "corners",
+            "kind": "fn",
+            "declaration": "pub fn corners ( self , step : Step ) - > Self"
+          },
+          {
+            "name": "gridlines",
+            "kind": "fn",
+            "declaration": "pub fn gridlines ( self , step : Step ) - > Self"
+          },
+          {
+            "name": "lines",
+            "kind": "fn",
+            "declaration": "pub fn lines ( self , step : Step ) - > Self"
+          },
+          {
+            "name": "motion",
+            "kind": "fn",
+            "declaration": "pub fn motion ( self , step : Step ) - > Self"
+          },
+          {
+            "name": "preset",
+            "kind": "fn",
+            "declaration": "pub fn preset ( name : & str ) - > Self"
+          },
+          {
+            "name": "secondary",
+            "kind": "fn",
+            "declaration": "pub fn secondary ( mut self , colour : & str ) - > Self"
+          },
+          {
+            "name": "text_size",
+            "kind": "fn",
+            "declaration": "pub fn text_size ( self , step : Step ) - > Self"
+          },
+          {
+            "name": "tint",
+            "kind": "fn",
+            "declaration": "pub fn tint ( self , step : Step ) - > Self"
+          }
+        ]
+      },
+      {
+        "name": "interval",
+        "kind": "fn",
+        "declaration": "pub fn interval ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "line",
+        "kind": "fn",
+        "declaration": "pub fn line ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "lollipop",
+        "kind": "fn",
+        "declaration": "pub fn lollipop ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "map",
+        "kind": "fn",
+        "declaration": "pub fn map ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "network",
+        "kind": "fn",
+        "declaration": "pub fn network ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "ohlc",
+        "kind": "fn",
+        "declaration": "pub fn ohlc ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "packed_bubble",
+        "kind": "fn",
+        "declaration": "pub fn packed_bubble ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "parallel",
+        "kind": "fn",
+        "declaration": "pub fn parallel ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "pareto",
+        "kind": "fn",
+        "declaration": "pub fn pareto ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "pie",
+        "kind": "fn",
+        "declaration": "pub fn pie ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "pivot",
+        "kind": "fn",
+        "declaration": "pub fn pivot ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "qq",
+        "kind": "fn",
+        "declaration": "pub fn qq ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "radar",
+        "kind": "fn",
+        "declaration": "pub fn radar ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "ribbon",
+        "kind": "fn",
+        "declaration": "pub fn ribbon ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "rose",
+        "kind": "fn",
+        "declaration": "pub fn rose ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "sankey",
+        "kind": "fn",
+        "declaration": "pub fn sankey ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "scatter",
+        "kind": "fn",
+        "declaration": "pub fn scatter ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "scatter3d",
+        "kind": "fn",
+        "declaration": "pub fn scatter3d ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "splom",
+        "kind": "fn",
+        "declaration": "pub fn splom ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "streamgraph",
+        "kind": "fn",
+        "declaration": "pub fn streamgraph ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "strip",
+        "kind": "fn",
+        "declaration": "pub fn strip ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "sunburst",
+        "kind": "fn",
+        "declaration": "pub fn sunburst ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "surface",
+        "kind": "fn",
+        "declaration": "pub fn surface ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "tree",
+        "kind": "fn",
+        "declaration": "pub fn tree ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "treemap",
+        "kind": "fn",
+        "declaration": "pub fn treemap ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "vector",
+        "kind": "fn",
+        "declaration": "pub fn vector ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "venn",
+        "kind": "fn",
+        "declaration": "pub fn venn ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "violin",
+        "kind": "fn",
+        "declaration": "pub fn violin ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "waffle",
+        "kind": "fn",
+        "declaration": "pub fn waffle ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "waterfall",
+        "kind": "fn",
+        "declaration": "pub fn waterfall ( table : & Table ) - > Chart < ' _ >"
+      },
+      {
+        "name": "wordcloud",
+        "kind": "fn",
+        "declaration": "pub fn wordcloud ( table : & Table ) - > Chart < ' _ >"
+      }
+    ],
+    "declarations": [
+      {
+        "name": "Column",
+        "kind": "struct",
+        "declaration": "# [ derive ( Clone , Debug ) ] pub struct Column",
+        "publicFields": [
+          "pub name : String",
+          "pub values : ColumnValues"
+        ],
+        "privateFields": false
+      },
+      {
+        "name": "ColumnValues",
+        "kind": "enum",
+        "declaration": "# [ derive ( Clone , Debug ) ] # [ non_exhaustive ] pub enum ColumnValues",
+        "variants": [
+          "Number ( Vec < Option < f64 > > )",
+          "Integer ( Vec < Option < i64 > > )",
+          "Text ( Vec < Option < String > > )",
+          "Boolean ( Vec < Option < bool > > )",
+          "Date ( Vec < Option < String > > )",
+          "TimestampMillis ( Vec < Option < i64 > > )"
+        ]
+      },
+      {
+        "name": "Prepared",
+        "kind": "struct",
+        "declaration": "# [ derive ( Clone , Debug , Serialize , Deserialize ) ] pub struct Prepared",
+        "publicFields": [],
+        "privateFields": true
+      },
+      {
+        "name": "Table",
+        "kind": "struct",
+        "declaration": "# [ derive ( Clone , Debug ) ] pub struct Table",
+        "publicFields": [],
+        "privateFields": true
+      },
+      {
+        "name": "impl Prepared",
+        "kind": "impl",
+        "types": [
+          "Prepared"
+        ],
+        "declaration": "impl Prepared",
+        "members": [
+          {
+            "name": "diagnostics",
+            "kind": "fn",
+            "declaration": "pub fn diagnostics ( & self ) - > & [ Diagnostic ]"
+          },
+          {
+            "name": "embedded_fonts",
+            "kind": "fn",
+            "declaration": "# [ cfg ( any ( not ( target_arch = \"wasm32\" ) , feature = \"svg-fonts\" ) ) ] pub fn embedded_fonts ( & self ) - > ( String , String )"
+          },
+          {
+            "name": "into_parts",
+            "kind": "fn",
+            "declaration": "pub fn into_parts ( self ) - > Result < ( Payload , Vec < Diagnostic > ) , Vec < Diagnostic > >"
+          },
+          {
+            "name": "payload",
+            "kind": "fn",
+            "declaration": "pub fn payload ( & self ) - > & Payload"
+          }
+        ]
+      },
+      {
+        "name": "impl Table",
+        "kind": "impl",
+        "types": [
+          "Table"
+        ],
+        "declaration": "impl Table",
+        "members": [
+          {
+            "name": "from_columns",
+            "kind": "fn",
+            "declaration": "pub fn from_columns ( columns : Vec < Column > ) - > Result < Self , Vec < Diagnostic > >"
+          },
+          {
+            "name": "from_json_rows",
+            "kind": "fn",
+            "declaration": "pub fn from_json_rows ( source : & str ) - > Result < Self , Vec < Diagnostic > >"
+          },
+          {
+            "name": "from_rows",
+            "kind": "fn",
+            "declaration": "pub fn from_rows ( rows : Vec < Value > ) - > Result < Self , Vec < Diagnostic > >"
+          }
+        ]
+      }
+    ]
+  }
+}

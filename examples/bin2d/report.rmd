@@ -7,7 +7,7 @@ styles: [scientific]
 
 ## Two clusters of listings
 
-These illustrative listings are too many to read as separate points. Each cell counts the flats whose floor area and price fall inside it; darker cells hold more.
+These illustrative listings are too many to read as separate points. Each cell counts the flats whose floor area and price fall inside it; cells in a stronger colour hold more.
 
 ```chart
 type: bin2d

@@ -20,7 +20,7 @@ import { FRESHNESS_TEST, snippetCheck } from "./snippets.mts";
 import { recordFastPass } from "./fastpass.mts";
 import { npmCi, npmStale } from "./npm.mts";
 import { freeGib, gateEnv, requireDiskFloor, sh } from "./proc.mts";
-import { WASM_CRATES } from "./steps.mts";
+import { PACKAGE_WASM_LINTS, WASM_CRATES } from "./steps.mts";
 import { KEEP_TEST_BINARIES_GIB, acquireFastCargo, dropTestBinaries } from "./target.mts";
 
 const lines = (text: string, sep = "\n") => text.split(sep).filter(Boolean);
@@ -252,8 +252,9 @@ export async function fastGate({ cwd, target, base = "origin/dev", all = false, 
 	const impact = affected(changed, graph, includeInputs(includes(cwd), graph));
 	const testFiles = new Set(lines(sh("git", ["grep", "-l", "--untracked", "#\\[test\\]", "--", "*.rs"], { cwd, allowFail: true }).stdout));
 	const units = unitTargets(dependentTests ? impact.crates : impact.direct, graph, testFiles);
-	// Integration tests that name an untraced file by path read it at run time: they run too.
-	const literals = readerLiterals(impact.untraced);
+	// Integration tests that name a changed file or its folder by path read it at run time: they run
+	// too, whether or not a crate also compiles the file in.
+	const literals = readerLiterals(changed);
 	const readerFiles = literals.length
 		? lines(grepFiles(["-l", "-F", ...literals.flatMap((literal) => ["-e", literal]), "--", "*/tests/*.rs"], cwd))
 		: [];
@@ -317,6 +318,8 @@ export async function fastGate({ cwd, target, base = "origin/dev", all = false, 
 	if (checked.length) console.log(`  lint only (no unit tests here; dependents' tests run at release): ${checked.join(", ")}`);
 	const wasm = wasmLinted([...tested, ...checked]);
 	if (wasm.length) console.log(`  wasm32 lint: ${wasm.join(", ")}`);
+	const packageWasmLints = wasm.includes("richview-runtime") ? PACKAGE_WASM_LINTS : [];
+	if (packageWasmLints.length) console.log(`  wasm32 package lint: ${packageWasmLints.map(({ id }) => id).join(", ")}`);
 	if (impact.suites.size) console.log(`  tools: ${[...impact.suites].join(", ")}`);
 	if (typecheck) console.log("  TypeScript: check the root project and its dependencies");
 	if (snippets.status === "test") console.log(`  snippets: ${snippets.reason}`);
@@ -424,6 +427,9 @@ export async function fastGate({ cwd, target, base = "origin/dev", all = false, 
 					results.push(await cargoRun("clippy", ["clippy", "--locked", ...linted.flatMap((name) => ["-p", name]), "--all-targets", "--", "-D", "warnings"]));
 				if (wasm.length && !results.some((result) => result.status === "fail"))
 					results.push(await cargoRun("clippy:wasm32", ["clippy", "--locked", ...wasm.flatMap((name) => ["-p", name]), "--target", "wasm32-unknown-unknown", "--", "-D", "warnings"]));
+				if (!results.some((result) => result.status === "fail")) {
+					for (const { id, args } of packageWasmLints) results.push(await cargoRun(id, args));
+				}
 				return results;
 			} catch (error) {
 				if (!controller.signal.aborted) throw error;

@@ -16,8 +16,10 @@ pub use crate::hosted_links::LinkPurpose;
 mod cli_oauth;
 #[path = "access/cli_sign_in.rs"]
 mod cli_sign_in;
+mod enrollment;
 #[path = "access/identities.rs"]
 mod identities;
+use enrollment::{Enrollment, LocalInvitation};
 #[path = "access/teams.rs"]
 mod teams;
 use argon2::{Algorithm, Argon2, Params, Version};
@@ -250,6 +252,7 @@ fn new_account(
         identities: identity.into_iter().collect(),
         removed_identities: vec![],
         unsent_notices: vec![],
+        editing: false,
     });
     Ok(user)
 }
@@ -500,6 +503,16 @@ struct UserRecord {
     /// Joins whose notice mail could not go yet.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     unsent_notices: Vec<UnsentNotice>,
+    /// Whether the person turned on editing reports in the browser, an experiment that is off
+    /// until they turn it on; their agent stays the way a report changes.
+    #[serde(default, skip_serializing_if = "is_off")]
+    editing: bool,
+}
+
+/// Leaves a switch that is off out of the stored record, so older records read the same.
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_off(on: &bool) -> bool {
+    !*on
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -508,6 +521,9 @@ struct Session {
     csrf: String,
     user: String,
     expires: u64,
+    /// Time the person most recently proved their identity while creating this session.
+    #[serde(default)]
+    verified_at: u64,
     /// Empty for a sign-in on the app origin; `report:<slug>` for a read session on the report
     /// origin, which opens that one report and nothing else (ARC-15).
     #[serde(default)]
@@ -515,6 +531,39 @@ struct Session {
     /// The organization the person last chose in this browser; their first one when unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     org: Option<String>,
+}
+
+/// An account erasure that the server must finish even if its requester disconnects.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct DeletionJob {
+    /// Digest of the status-only credential, never the credential itself.
+    pub id: String,
+    pub person: String,
+    pub successors: BTreeMap<String, String>,
+    pub status_expires: u64,
+    #[serde(default)]
+    issuance_audit_pending: bool,
+    #[serde(default)]
+    storage_done: bool,
+    #[serde(default)]
+    links_done: bool,
+    #[serde(default)]
+    mail_done: bool,
+}
+
+/// The confirmed report scope and work still to finish after a restart.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct DataDeletionJob {
+    pub person: String,
+    pub scope: String,
+    pub reports: Vec<String>,
+    pub pending: Vec<String>,
+}
+
+pub(crate) enum DeletionStore {
+    Storage,
+    Links,
+    Mail,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -567,11 +616,17 @@ struct State {
     /// Pending invitations to an organization or to one report (hosted only).
     #[serde(default)]
     invitations: Vec<Invitation>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    local_invitations: Vec<LocalInvitation>,
     /// How many times each person's credentials were reset or ended (a password reset or change, a
     /// disabled account). A command-line sign-in a person approved before that is not issued
     /// after it: the approval records the number it was made under and the issue checks it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     credential_epochs: BTreeMap<String, u64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    deletion_jobs: Vec<DeletionJob>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    data_deletion_jobs: Vec<DataDeletionJob>,
 }
 
 impl State {
@@ -585,6 +640,100 @@ impl State {
         let epoch = self.credential_epochs.entry(person.to_owned()).or_default();
         *epoch = epoch.saturating_add(1);
     }
+}
+
+/// A pending deletion fixes who may inherit and keeps revoked credentials revoked across retries.
+fn preserve_deletion_jobs(before: &State, next: &State) -> Result<(), AccessError> {
+    for job in &before.data_deletion_jobs {
+        if !next
+            .data_deletion_jobs
+            .iter()
+            .any(|candidate| candidate.person == job.person)
+        {
+            continue;
+        }
+        if !next
+            .users
+            .iter()
+            .any(|user| user.user.id == job.person && !user.user.disabled)
+        {
+            return Err(AccessError::Invalid("Data deletion is pending".into()));
+        }
+        for key in &job.reports {
+            let org = key.split_once('/').map(|(org, _)| org).unwrap_or("");
+            let before_members: Vec<_> =
+                before.memberships.iter().filter(|m| m.org == org).collect();
+            let next_members: Vec<_> = next.memberships.iter().filter(|m| m.org == org).collect();
+            if before_members != next_members
+                || before.acls.get(key) != next.acls.get(key)
+                || next.invitations.iter().any(|invitation| {
+                    invitation.org == org && !before.invitations.iter().any(|old| old == invitation)
+                })
+            {
+                return Err(AccessError::Invalid("Data deletion is pending".into()));
+            }
+        }
+    }
+    for job in &before.deletion_jobs {
+        if !next
+            .deletion_jobs
+            .iter()
+            .any(|candidate| candidate.id == job.id)
+        {
+            continue;
+        }
+        if !next
+            .users
+            .iter()
+            .any(|u| u.user.id == job.person && u.user.disabled && u.tokens.is_empty())
+        {
+            return Err(AccessError::Invalid("Account deletion is pending".into()));
+        }
+        for membership in before.memberships.iter().filter(|m| m.person == job.person) {
+            if !next
+                .memberships
+                .iter()
+                .any(|m| m.person == job.person && m.org == membership.org)
+            {
+                return Err(AccessError::Invalid("Account deletion is pending".into()));
+            }
+            let had_others = before
+                .memberships
+                .iter()
+                .any(|m| m.org == membership.org && m.person != job.person);
+            let others: Vec<&Membership> = next
+                .memberships
+                .iter()
+                .filter(|m| m.org == membership.org && m.person != job.person)
+                .collect();
+            if (!had_others && !others.is_empty())
+                || (had_others
+                    && !others.iter().any(|m| {
+                        m.role == OrgRole::Owner
+                            && next
+                                .users
+                                .iter()
+                                .any(|u| u.user.id == m.person && !u.user.disabled)
+                    }))
+            {
+                return Err(AccessError::Invalid("Account deletion is pending".into()));
+            }
+        }
+        for (org, person) in &job.successors {
+            if !next
+                .memberships
+                .iter()
+                .any(|m| m.org == *org && m.person == *person && m.role == OrgRole::Owner)
+                || !next
+                    .users
+                    .iter()
+                    .any(|u| u.user.id == *person && !u.user.disabled)
+            {
+                return Err(AccessError::Invalid("Account deletion is pending".into()));
+            }
+        }
+    }
+    Ok(())
 }
 
 impl Default for State {
@@ -602,7 +751,10 @@ impl Default for State {
             registration_requests: vec![],
             signups_paused: false,
             invitations: vec![],
+            local_invitations: vec![],
             credential_epochs: BTreeMap::new(),
+            deletion_jobs: vec![],
+            data_deletion_jobs: vec![],
         }
     }
 }
@@ -773,6 +925,8 @@ fn check_hosted_share(
 #[derive(Debug, Clone)]
 pub enum Principal {
     Anonymous,
+    /// A deletion status credential has no report or account authority.
+    DeletionStatus,
     /// The server's service token: the account-free publishing clients.
     Service,
     User(User),
@@ -783,6 +937,7 @@ impl Principal {
     pub fn label(&self) -> String {
         match self {
             Self::Anonymous => "anonymous".into(),
+            Self::DeletionStatus => "deletion-status".into(),
             Self::Service => "service".into(),
             Self::User(user) => format!("user:{}", user.id),
         }
@@ -905,10 +1060,13 @@ pub(crate) struct AccountDeletion {
 }
 
 /// Promote only a remaining member of an organization the deleted person owns.
+// Durable self-service jobs need active successors throughout retries. Preserve the operator's
+// existing ability to nominate a disabled member when it handles an account manually.
 fn deletion_successors(
     state: &mut State,
     person: &str,
     successors: &BTreeMap<String, String>,
+    active_only: bool,
 ) -> Result<(), AccessError> {
     for (org, successor) in successors {
         if successor == person
@@ -916,7 +1074,10 @@ fn deletion_successors(
                 .memberships
                 .iter()
                 .any(|m| m.org == *org && m.person == person && m.role == OrgRole::Owner)
-            || !state.users.iter().any(|u| u.user.id == *successor)
+            || !state
+                .users
+                .iter()
+                .any(|u| u.user.id == *successor && (!active_only || !u.user.disabled))
         {
             return Err(AccessError::Invalid(
                 "Invalid successor for organization".into(),
@@ -935,7 +1096,11 @@ fn deletion_successors(
 /// What deleting `person` removes. An organization they alone belong to goes with them. In an
 /// organization with other members their membership ends and their reports there pass to its
 /// longest-standing other owner; a named successor is promoted first when needed.
-fn account_deletion(state: &State, person: &str) -> Result<AccountDeletion, AccessError> {
+fn account_deletion(
+    state: &State,
+    person: &str,
+    active_only: bool,
+) -> Result<AccountDeletion, AccessError> {
     if state.tenancy != Tenancy::Hosted || !valid_hosted_person_id(person) {
         return Err(AccessError::NotFound);
     }
@@ -962,7 +1127,13 @@ fn account_deletion(state: &State, person: &str) -> Result<AccountDeletion, Acce
         };
         if others().next().is_none() {
             orgs.push(membership.org.clone());
-        } else if !others().any(|m| m.role == OrgRole::Owner) {
+        } else if !others().any(|m| {
+            m.role == OrgRole::Owner
+                && state
+                    .users
+                    .iter()
+                    .any(|u| u.user.id == m.person && (!active_only || !u.user.disabled))
+        }) {
             return Err(AccessError::Invalid(
                 "Account is the last owner of an organization with other members".into(),
             ));
@@ -970,7 +1141,9 @@ fn account_deletion(state: &State, person: &str) -> Result<AccountDeletion, Acce
     }
     // A report left in an organization that stays needs another owner there to pass to.
     if state.acls.values().any(|acl| {
-        acl.owner == person && !orgs.contains(&acl.org) && heir(state, &acl.org, person).is_none()
+        acl.owner == person
+            && !orgs.contains(&acl.org)
+            && heir(state, &acl.org, person, active_only).is_none()
     }) {
         return Err(AccessError::Storage(
             "Account owns reports in an organization without another owner".into(),
@@ -990,12 +1163,109 @@ fn account_deletion(state: &State, person: &str) -> Result<AccountDeletion, Acce
     })
 }
 
+fn deletion_plan(state: &State, person: &str) -> Result<Value, AccessError> {
+    if state.tenancy != Tenancy::Hosted
+        || !state
+            .users
+            .iter()
+            .any(|u| u.user.id == person && !u.user.disabled)
+    {
+        return Err(AccessError::NotFound);
+    }
+    let organizations: Vec<Value> = state.memberships.iter().filter(|m| m.person == person).map(|membership| {
+        let org = state.organizations.iter().find(|org| org.id == membership.org).ok_or(AccessError::NotFound)?;
+        let others: Vec<&Membership> = state.memberships.iter().filter(|m| m.org == org.id && m.person != person).collect();
+        let needs_successor = !others.is_empty() && !others.iter().any(|m| m.role == OrgRole::Owner && state.users.iter().any(|u| u.user.id == m.person && !u.user.disabled));
+        let candidates: Vec<Value> = if !others.is_empty() && membership.role == OrgRole::Owner {
+            others.iter().filter_map(|member| state.users.iter().find(|u| u.user.id == member.person && !u.user.disabled)
+                .map(|u| json!({"id":u.user.id,"name":u.user.name}))).collect()
+        } else { vec![] };
+        let reports: Vec<&str> = state.acls.iter().filter(|(_, acl)| acl.org == org.id && (acl.owner == person || (others.is_empty()
+            && (matches!(membership.role, OrgRole::Owner | OrgRole::Admin) || acl.visibility != Visibility::Private
+                || acl.grants.iter().any(|grant| grant.user == person)))))
+            .map(|(key, _)| key.as_str()).collect();
+        Ok(json!({"id":org.id,"name":org.name,"action":if others.is_empty() {"delete"} else {"retain"},
+            "reports":reports,"successorRequired":needs_successor,"defaultSuccessor":heir(state, &org.id, person, true),"eligibleSuccessors":candidates}))
+    }).collect::<Result<_, AccessError>>()?;
+    Ok(json!({"organizations":organizations,
+        "removes":["account, credentials, sessions and memberships", "sole-member organizations and their reports, versions and stored attachments", "applicable invitations, links and currently configured queued mail"],
+        "keeps":["shared organization reports under another owner", "downloads and browser caches", "drafts on other devices", "backups and snapshots", "the separate update list and Publish stores", "external assets and delivered mail", "security records and operational logs"],
+        "sharedContentRequest":"Email daniel@richview.ai to request erasure or restriction of personal content in shared reports."}))
+}
+
+fn personal_data_plan(state: &State, person: &str) -> Result<Value, AccessError> {
+    if state.tenancy != Tenancy::Hosted
+        || !state
+            .users
+            .iter()
+            .any(|u| u.user.id == person && !u.user.disabled)
+    {
+        return Err(AccessError::NotFound);
+    }
+    let reports: Vec<&str> = state
+        .acls
+        .iter()
+        .filter(|(_, acl)| {
+            acl.owner == person
+                && state
+                    .memberships
+                    .iter()
+                    .any(|m| m.person == person && m.org == acl.org)
+                && state
+                    .memberships
+                    .iter()
+                    .filter(|m| m.org == acl.org)
+                    .count()
+                    == 1
+        })
+        .map(|(key, _)| key.as_str())
+        .collect();
+    Ok(json!({"reports":reports,
+        "removes":["listed reports and all their versions and stored attachments", "pending invitations to those reports"],
+        "keeps":["your account", "shared organization reports", "downloads and browser caches", "drafts on your devices", "backups and snapshots", "separate update list and Publish stores", "external assets, mail and security records"],
+        "sharedContentRequest":"Email daniel@richview.ai to request erasure or restriction of personal content in shared reports."}))
+}
+
+fn recently_verified_person(state: &State, session: &str) -> Result<String, AccessError> {
+    let at = now();
+    let session_digest = digest(session);
+    let person = state
+        .sessions
+        .iter()
+        .find(|s| {
+            s.sha256 == session_digest
+                && s.scope.is_empty()
+                && s.expires > at
+                && s.verified_at > 0
+                && s.verified_at <= at
+                && at - s.verified_at <= 600
+        })
+        .map(|s| s.user.clone())
+        .ok_or(AccessError::Credentials)?;
+    if !state
+        .users
+        .iter()
+        .any(|u| u.user.id == person && !u.user.disabled)
+    {
+        return Err(AccessError::Credentials);
+    }
+    Ok(person)
+}
+
 /// The longest-standing owner of `org` other than `person`.
-fn heir(state: &State, org: &str, person: &str) -> Option<String> {
+fn heir(state: &State, org: &str, person: &str, active_only: bool) -> Option<String> {
     state
         .memberships
         .iter()
-        .filter(|m| m.org == org && m.person != person && m.role == OrgRole::Owner)
+        .filter(|m| {
+            m.org == org
+                && m.person != person
+                && m.role == OrgRole::Owner
+                && state
+                    .users
+                    .iter()
+                    .any(|u| u.user.id == m.person && (!active_only || !u.user.disabled))
+        })
         .min_by(|a, b| a.created.cmp(&b.created))
         .map(|m| m.person.clone())
 }
@@ -1147,6 +1417,8 @@ pub struct Access {
     social: Arc<std::sync::OnceLock<Arc<crate::social::Social>>>,
     default_visibility: Visibility,
     service_token: Option<Arc<str>>,
+    pub(crate) oidc: Option<Arc<crate::server::oidc::Provider>>,
+    setup_digest: Arc<Mutex<Option<String>>>,
     /// How long a sign-in waits for the hashing lane before it is refused as throttled.
     lane_patience: std::time::Duration,
 }
@@ -1164,7 +1436,7 @@ fn stamp() -> String {
     crate::time::Instant::now().millis()
 }
 
-fn digest(text: &str) -> String {
+pub(crate) fn digest(text: &str) -> String {
     format!("{:x}", Sha256::digest(text.as_bytes()))
 }
 
@@ -1355,12 +1627,27 @@ impl Access {
         default_visibility: Visibility,
         service_token: Option<Arc<str>>,
     ) -> Result<Self, String> {
-        Self::open_for(data_dir, default_visibility, service_token, Tenancy::Single)
+        Self::open_for(
+            data_dir,
+            default_visibility,
+            service_token,
+            Tenancy::Single,
+            false,
+        )
+    }
+
+    /// Open a single-organization database for the serving process, with exclusive volume ownership.
+    pub(crate) fn open_server(
+        data_dir: &Path,
+        default_visibility: Visibility,
+        token: Option<Arc<str>>,
+    ) -> Result<Self, String> {
+        Self::open_for(data_dir, default_visibility, token, Tenancy::Single, true)
     }
 
     /// Opens a fresh or already hosted data directory; single-server data cannot be reinterpreted.
     pub fn open_hosted(data_dir: &Path) -> Result<Self, String> {
-        Self::open_for(data_dir, Visibility::Private, None, Tenancy::Hosted)
+        Self::open_for(data_dir, Visibility::Private, None, Tenancy::Hosted, true)
     }
 
     /// Opens a hosted directory again, as a restart would, once the `Access` a test dropped has
@@ -1389,6 +1676,7 @@ impl Access {
         default_visibility: Visibility,
         service_token: Option<Arc<str>>,
         tenancy: Tenancy,
+        exclusive: bool,
     ) -> Result<Self, String> {
         if tenancy == Tenancy::Hosted {
             create_durable_directory(data_dir)?;
@@ -1419,18 +1707,24 @@ impl Access {
                 protected.map_err(|e| e.to_string())?;
             }
         }
-        let host_lock = if tenancy == Tenancy::Hosted {
+        let host_lock = if exclusive {
             let path = dir.join(".hosted.lock");
             if fs::symlink_metadata(&path).is_ok_and(|meta| meta.file_type().is_symlink()) {
-                return Err("Hosted state lock cannot be a symlink".into());
+                return Err("Access state lock cannot be a symlink".into());
             }
             let mut options = fs::OpenOptions::new();
             options.read(true).write(true).create(true).truncate(false);
             #[cfg(unix)]
             std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
             let lock = options.open(path).map_err(|e| e.to_string())?;
-            fs2::FileExt::try_lock_exclusive(&lock)
-                .map_err(|_| "Hosted data directory is already in use".to_owned())?;
+            fs2::FileExt::try_lock_exclusive(&lock).map_err(|_| {
+                if tenancy == Tenancy::Hosted {
+                    "Hosted data directory is already in use"
+                } else {
+                    "Cowork data directory is already in use"
+                }
+                .to_owned()
+            })?;
             Some(Arc::new(lock))
         } else {
             None
@@ -1631,6 +1925,8 @@ impl Access {
             links,
             mail: Arc::default(),
             _host_lock: host_lock,
+            setup_digest: Default::default(),
+            oidc: None,
             state: Arc::new(Mutex::new(state)),
             publication: Arc::default(),
             mutations: Arc::default(),
@@ -1701,21 +1997,66 @@ impl Access {
         daily_limit: u64,
         manual_outbox: bool,
     ) -> Result<(), String> {
-        if !self.is_hosted() {
-            return Err("Mail requires hosted mode".into());
-        }
         if self.mail.get().is_some() {
             return Err("Mail is already configured".into());
         }
-        let links = self.links.clone().ok_or("Links require hosted mode")?;
-        let check = Arc::new(move |token: &str| links.peek(token).map(|link| link.expires));
-        let queue = crate::mail::MailQueue::start_with_links(
-            transport,
-            &self.dir,
-            daily_limit,
-            Some(check),
-            Some(self.mail_maintenance()),
-        )?;
+        let queue = if let Some(links) = self.links.clone() {
+            let state = self.state.clone();
+            let check = Arc::new(move |token: &str| {
+                let link = links.peek(token)?;
+                let state = state.lock().ok()?;
+                if state.deletion_jobs.iter().any(|job| {
+                    state.users.iter().any(|user| {
+                        user.user.id == job.person
+                            && user.user.email.eq_ignore_ascii_case(&link.email)
+                    })
+                }) {
+                    return None;
+                }
+                if let Some(id) = &link.invitation {
+                    match state.invitations.iter().find(|invite| invite.id == *id) {
+                        Some(invite) => {
+                            if invite.expires <= now()
+                                || !invite.email.eq_ignore_ascii_case(&link.email)
+                                || !state.users.iter().any(|user| {
+                                    user.user.id == invite.inviter && !user.user.disabled
+                                })
+                            {
+                                return None;
+                            }
+                        }
+                        None if !link.untracked_invitation => return None,
+                        None => {}
+                    }
+                }
+                Some(link.expires)
+            });
+            crate::mail::MailQueue::start_with_links(
+                transport,
+                &self.dir,
+                daily_limit,
+                Some(check),
+                Some(self.mail_maintenance()),
+            )?
+        } else {
+            let state = self.state.clone();
+            let check = Arc::new(move |token: &str| {
+                let state = state.lock().ok()?;
+                let key = digest(token);
+                state
+                    .local_invitations
+                    .iter()
+                    .find(|invite| invite.current(&state, &key))
+                    .map(|invite| invite.expires)
+            });
+            crate::mail::MailQueue::start_with_links(
+                transport,
+                &self.dir,
+                daily_limit,
+                Some(check),
+                None,
+            )?
+        };
         self.mail
             .set((queue, manual_outbox))
             .map_err(|_| "Mail is already configured".to_owned())
@@ -2048,7 +2389,7 @@ impl Access {
         if purpose == LinkPurpose::Signup && !self.signup_account_capacity() {
             return Err(AccessError::Throttled);
         }
-        if purpose == LinkPurpose::Invite
+        if matches!(purpose, LinkPurpose::Invite | LinkPurpose::VerifyDeletion)
             || (purpose == LinkPurpose::Signup
                 && (name.trim().is_empty() || name.trim().chars().count() > 120))
             || password.len() > MAX_PASSWORD_BYTES
@@ -2148,7 +2489,9 @@ impl Access {
                         state.end_pending_approvals(&result.id);
                         result
                     }
-                    LinkPurpose::Invite => return Err(AccessError::Credentials),
+                    LinkPurpose::Invite | LinkPurpose::VerifyDeletion => {
+                        return Err(AccessError::Credentials);
+                    }
                 };
                 if let Some((cookie, csrf)) = &session {
                     let at = now();
@@ -2167,6 +2510,7 @@ impl Access {
                         csrf: csrf.clone(),
                         user: user.id.clone(),
                         expires: at + SESSION_SECONDS,
+                        verified_at: 0,
                         scope: String::new(),
                         org: None,
                     });
@@ -2343,8 +2687,481 @@ impl Access {
     ) -> Result<AccountDeletion, AccessError> {
         self.read(|state| {
             let mut next = state.clone();
-            deletion_successors(&mut next, person, successors)?;
-            account_deletion(&next, person)
+            let active_only = state.deletion_jobs.iter().any(|job| job.person == person);
+            deletion_successors(&mut next, person, successors, active_only)?;
+            account_deletion(&next, person, active_only)
+        })
+    }
+
+    /// Persist the job and revoke access in the same access-state transaction.
+    pub(crate) fn begin_deletion_job(
+        &self,
+        session: &str,
+        scope: &str,
+        successors: &BTreeMap<String, String>,
+    ) -> Result<String, AccessError> {
+        let token = format!("rvd_{}", random_text(32).map_err(AccessError::Storage)?);
+        let id = digest(&token);
+        self.with(|state| {
+            let person = recently_verified_person(state, session)?;
+            let person = person.as_str();
+            if digest(&deletion_plan(state, person)?.to_string()) != scope {
+                return Err(AccessError::Invalid(
+                    "Deletion scope changed; review it again".into(),
+                ));
+            }
+            if state.deletion_jobs.iter().any(|job| job.person == person) {
+                return Err(AccessError::Invalid("Deletion already pending".into()));
+            }
+            deletion_successors(state, person, successors, true)?;
+            let target = account_deletion(state, person, true)?;
+            let user = state
+                .users
+                .iter_mut()
+                .find(|u| u.user.id == person)
+                .ok_or(AccessError::NotFound)?;
+            user.user.disabled = true;
+            user.tokens.clear();
+            state.end_pending_approvals(person);
+            state.sessions.retain(|session| session.user != person);
+            for org in state
+                .organizations
+                .iter_mut()
+                .filter(|org| target.orgs.contains(&org.id))
+            {
+                org.suspended = true;
+            }
+            state.deletion_jobs.push(DeletionJob {
+                id: id.clone(),
+                person: person.to_owned(),
+                successors: successors.clone(),
+                status_expires: now() + 24 * 3600,
+                issuance_audit_pending: true,
+                storage_done: false,
+                links_done: false,
+                mail_done: false,
+            });
+            Ok(token)
+        })
+    }
+
+    pub(crate) fn pending_deletion_jobs(&self) -> Vec<DeletionJob> {
+        self.read(|state| state.deletion_jobs.clone())
+    }
+
+    /// Keep the issuance event in the durable job until its audit record is on disk.
+    pub(crate) fn record_deletion_issuance(&self, id: &str) -> Result<(), String> {
+        let job = self
+            .read(|state| state.deletion_jobs.iter().find(|job| job.id == id).cloned())
+            .ok_or("Deletion job unavailable")?;
+        if !job.issuance_audit_pending {
+            return Ok(());
+        }
+        self.audit_as(
+            &format!("user:{}", job.person),
+            "account.deletion-status-issued",
+            &job.id,
+            true,
+        )?;
+        self.with(|state| {
+            let job = state
+                .deletion_jobs
+                .iter_mut()
+                .find(|job| job.id == id)
+                .ok_or(AccessError::NotFound)?;
+            job.issuance_audit_pending = false;
+            Ok(())
+        })
+        .map_err(|_| "Cannot record issuance audit".to_owned())
+    }
+
+    pub(crate) fn deletion_pending_for_email(&self, email: &str) -> bool {
+        self.read(|state| {
+            state.deletion_jobs.iter().any(|job| {
+                state.users.iter().any(|user| {
+                    user.user.id == job.person && user.user.email.eq_ignore_ascii_case(email)
+                })
+            })
+        })
+    }
+
+    pub(crate) fn deletion_job_status(&self, token: &str) -> Option<Vec<&'static str>> {
+        if !token.starts_with("rvd_") || token.len() != 47 {
+            return None;
+        }
+        let wanted = digest(token);
+        self.read(|state| {
+            let job = state.deletion_jobs.iter().find(|job| {
+                job.status_expires > now() && constant_time_eq(job.id.as_bytes(), wanted.as_bytes())
+            })?;
+            let mut pending = Vec::new();
+            if job.issuance_audit_pending {
+                pending.push("issuance audit");
+            }
+            if !job.storage_done {
+                pending.push("organization storage");
+            }
+            if !job.links_done {
+                pending.push("links");
+            }
+            if !job.mail_done {
+                pending.push("queued mail");
+            }
+            pending.push("account state");
+            Some(pending)
+        })
+    }
+
+    pub(crate) fn record_deletion_store(
+        &self,
+        person: &str,
+        store: DeletionStore,
+    ) -> Result<(), AccessError> {
+        if !self.read(|state| state.deletion_jobs.iter().any(|job| job.person == person)) {
+            return Ok(());
+        }
+        self.with(|state| {
+            let job = state
+                .deletion_jobs
+                .iter_mut()
+                .find(|job| job.person == person)
+                .ok_or(AccessError::NotFound)?;
+            match store {
+                DeletionStore::Storage => job.storage_done = true,
+                DeletionStore::Links => job.links_done = true,
+                DeletionStore::Mail => job.mail_done = true,
+            }
+            Ok(())
+        })
+    }
+
+    pub(crate) fn deletion_preflight(&self, person: &str) -> Result<Value, AccessError> {
+        self.read(|state| {
+            let plan = deletion_plan(state, person)?;
+            Ok(json!({"scope":digest(&plan.to_string()), "plan":plan}))
+        })
+    }
+
+    pub(crate) fn data_deletion_preflight(&self, person: &str) -> Result<Value, AccessError> {
+        self.read(|state| {
+            let plan = personal_data_plan(state, person)?;
+            let pending = state
+                .data_deletion_jobs
+                .iter()
+                .find(|job| job.person == person)
+                .map(|job| job.pending.clone());
+            Ok(json!({"scope":digest(&plan.to_string()), "plan":plan, "pending":pending}))
+        })
+    }
+
+    /// Persist the confirmed report list before retiring invitations or deleting files.
+    fn begin_data_deletion(
+        &self,
+        session: &str,
+        scope: &str,
+    ) -> Result<DataDeletionJob, AccessError> {
+        self.with(|state| {
+            let person = recently_verified_person(state, session)?;
+            if let Some(job) = state
+                .data_deletion_jobs
+                .iter()
+                .find(|job| job.person == person)
+            {
+                return if job.scope == scope {
+                    Ok(job.clone())
+                } else {
+                    Err(AccessError::Invalid(
+                        "Data deletion is already pending".into(),
+                    ))
+                };
+            }
+            let plan = personal_data_plan(state, &person)?;
+            if digest(&plan.to_string()) != scope {
+                return Err(AccessError::Invalid(
+                    "Deletion scope changed; review it again".into(),
+                ));
+            }
+            let reports = plan["reports"]
+                .as_array()
+                .ok_or(AccessError::NotFound)?
+                .iter()
+                .map(|report| {
+                    report
+                        .as_str()
+                        .map(str::to_owned)
+                        .ok_or(AccessError::NotFound)
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            let job = DataDeletionJob {
+                person,
+                scope: scope.to_owned(),
+                pending: reports.clone(),
+                reports,
+            };
+            state.data_deletion_jobs.push(job.clone());
+            Ok(job)
+        })
+    }
+
+    pub(crate) fn pending_data_deletion_jobs(&self) -> Vec<DataDeletionJob> {
+        self.read(|state| state.data_deletion_jobs.clone())
+    }
+
+    /// Resume the saved scope without relying on the original browser session.
+    pub(crate) fn resume_data_deletion(
+        &self,
+        person: &str,
+        storage: &crate::storage::FsStorage,
+    ) -> Result<(), AccessError> {
+        let _gate = self.gate()?;
+        let job = self
+            .read(|state| {
+                state
+                    .data_deletion_jobs
+                    .iter()
+                    .find(|job| job.person == person)
+                    .cloned()
+            })
+            .ok_or(AccessError::NotFound)?;
+        self.with_gated(|state| {
+            state.invitations.retain(|invitation| {
+                invitation
+                    .report
+                    .as_ref()
+                    .is_none_or(|key| !job.reports.contains(key))
+            });
+            Ok(())
+        })?;
+        for key in &job.pending {
+            storage
+                .delete_report(key)
+                .map_err(|_| AccessError::Storage("Data deletion remains pending".into()))?;
+            self.with_gated(|state| {
+                let current = state
+                    .data_deletion_jobs
+                    .iter_mut()
+                    .find(|item| item.person == person)
+                    .ok_or(AccessError::NotFound)?;
+                current.pending.retain(|pending| pending != key);
+                Ok(())
+            })?;
+        }
+        self.with_gated(|state| {
+            state.data_deletion_jobs.retain(|job| job.person != person);
+            Ok(())
+        })
+    }
+
+    /// Accept the job and try it now; startup and maintenance finish any remaining work.
+    pub(crate) fn delete_personal_data(
+        &self,
+        session: &str,
+        scope: &str,
+        storage: &crate::storage::FsStorage,
+    ) -> Result<usize, AccessError> {
+        let job = self.begin_data_deletion(session, scope)?;
+        self.resume_data_deletion(&job.person, storage)?;
+        Ok(job.reports.len())
+    }
+
+    /// How many seconds this browser session's deletion verification still counts, or `None` when
+    /// it was never verified or the ten minutes are over. The Account pages read it to decide
+    /// whether to ask for verification or for the confirmation; it grants nothing.
+    pub(crate) fn deletion_verified_for(&self, session: &str) -> Option<u64> {
+        let session = digest(session);
+        self.read(|state| {
+            let at = now();
+            state
+                .sessions
+                .iter()
+                .find(|s| {
+                    s.sha256 == session
+                        && s.scope.is_empty()
+                        && s.expires > at
+                        && s.verified_at > 0
+                        && s.verified_at <= at
+                        && at - s.verified_at <= 600
+                })
+                .map(|s| 600 - (at - s.verified_at))
+        })
+    }
+
+    /// Bind a just-proved password session to the existing browser session. The route obtains
+    /// `proof` by checking the password, never from a request body supplied by the caller.
+    pub(crate) fn confirm_deletion_password(
+        &self,
+        session: &str,
+        proof: &str,
+        person: &str,
+    ) -> Result<(), AccessError> {
+        let session = digest(session);
+        let proof = digest(proof);
+        self.with(|state| {
+            let at = now();
+            if !state
+                .sessions
+                .iter()
+                .any(|s| s.sha256 == proof && s.user == person && s.expires > at)
+                || !state
+                    .users
+                    .iter()
+                    .any(|u| u.user.id == person && !u.user.disabled)
+            {
+                return Err(AccessError::Credentials);
+            }
+            let target = state
+                .sessions
+                .iter_mut()
+                .find(|s| {
+                    s.sha256 == session && s.user == person && s.scope.is_empty() && s.expires > at
+                })
+                .ok_or(AccessError::Credentials)?;
+            target.verified_at = at;
+            state.sessions.retain(|s| s.sha256 != proof);
+            Ok(())
+        })
+    }
+
+    pub(crate) fn confirm_deletion_social(
+        &self,
+        session: &str,
+        expected: &str,
+        person: &str,
+        provider: &str,
+        subject: &str,
+        auth_time: u64,
+    ) -> Result<(), AccessError> {
+        let wanted = digest(session);
+        self.with(|state| {
+            let at = now();
+            if wanted != expected
+                || auth_time > at
+                || at - auth_time > 600
+                || !state.users.iter().any(|u| {
+                    u.user.id == person
+                        && !u.user.disabled
+                        && u.identities
+                            .iter()
+                            .any(|i| i.provider == provider && i.subject == subject)
+                })
+            {
+                return Err(AccessError::Credentials);
+            }
+            let session = state
+                .sessions
+                .iter_mut()
+                .find(|s| {
+                    s.sha256 == wanted && s.user == person && s.scope.is_empty() && s.expires > at
+                })
+                .ok_or(AccessError::Credentials)?;
+            session.verified_at = auth_time;
+            Ok(())
+        })
+    }
+
+    pub(crate) fn deletion_verification_email(
+        &self,
+        session: &str,
+        expected: &str,
+        person: &str,
+        provider: &str,
+        subject: &str,
+    ) -> Result<(String, String), AccessError> {
+        let wanted = digest(session);
+        let email = self.read(|state| {
+            let user = state
+                .users
+                .iter()
+                .find(|u| {
+                    u.user.id == person
+                        && !u.user.disabled
+                        && u.user.verified.is_some()
+                        && u.identities
+                            .iter()
+                            .any(|i| i.provider == provider && i.subject == subject)
+                })
+                .ok_or(AccessError::Credentials)?;
+            if wanted != expected
+                || !state.sessions.iter().any(|s| {
+                    s.sha256 == wanted
+                        && s.user == person
+                        && s.scope.is_empty()
+                        && s.expires > now()
+                })
+            {
+                return Err(AccessError::Credentials);
+            }
+            Ok(user.user.email.clone())
+        })?;
+        Ok((email, wanted))
+    }
+
+    pub(crate) fn issue_deletion_verification_link(
+        &self,
+        email: &str,
+        session: &str,
+    ) -> Result<Option<String>, String> {
+        let valid = self.read(|state| {
+            state.sessions.iter().any(|s| {
+                s.sha256 == session
+                    && s.scope.is_empty()
+                    && s.expires > now()
+                    && state.users.iter().any(|u| {
+                        u.user.id == s.user
+                            && !u.user.disabled
+                            && u.user.verified.is_some()
+                            && u.user.email.eq_ignore_ascii_case(email)
+                    })
+            })
+        });
+        if !valid {
+            return Err("Verification session is no longer available".into());
+        }
+        self.links
+            .as_ref()
+            .ok_or("Links require hosted mode")?
+            .issue_deletion_verification(email, session)
+    }
+
+    pub(crate) fn confirm_deletion_email(
+        &self,
+        session: &str,
+        token: &str,
+    ) -> Result<(), AccessError> {
+        let wanted = digest(session);
+        let links = self.links.as_ref().ok_or(AccessError::Credentials)?;
+        self.with(|state| {
+            let at = now();
+            let user_id = state
+                .sessions
+                .iter()
+                .find(|s| s.sha256 == wanted && s.scope.is_empty() && s.expires > at)
+                .map(|s| s.user.clone())
+                .ok_or(AccessError::Credentials)?;
+            let email = state
+                .users
+                .iter()
+                .find(|u| u.user.id == user_id && !u.user.disabled && u.user.verified.is_some())
+                .map(|u| u.user.email.as_str())
+                .ok_or(AccessError::Credentials)?;
+            let link = links.peek(token).ok_or(AccessError::Credentials)?;
+            if link.purpose != LinkPurpose::VerifyDeletion
+                || link.verification_session.as_deref() != Some(wanted.as_str())
+                || !link.email.eq_ignore_ascii_case(email)
+            {
+                return Err(AccessError::Credentials);
+            }
+            links
+                .take(token)
+                .map_err(AccessError::Storage)?
+                .ok_or(AccessError::Credentials)?;
+            state
+                .sessions
+                .iter_mut()
+                .find(|s| s.sha256 == wanted)
+                .ok_or(AccessError::Credentials)?
+                .verified_at = at;
+            Ok(())
         })
     }
 
@@ -2355,8 +3172,9 @@ impl Access {
         successors: &BTreeMap<String, String>,
     ) -> Result<AccountDeletion, AccessError> {
         self.with(|state| {
-            deletion_successors(state, person, successors)?;
-            let target = account_deletion(state, person)?;
+            let active_only = state.deletion_jobs.iter().any(|job| job.person == person);
+            deletion_successors(state, person, successors, active_only)?;
+            let target = account_deletion(state, person, active_only)?;
             let user = state
                 .users
                 .iter_mut()
@@ -2382,6 +3200,16 @@ impl Access {
             .as_ref()
             .ok_or("Links unavailable")?
             .purge_address(email)
+    }
+
+    pub(crate) fn operator_purge_invitation_links(
+        &self,
+        invitations: &[String],
+    ) -> Result<(), String> {
+        self.links
+            .as_ref()
+            .ok_or("Links unavailable")?
+            .purge_invitations(invitations)
     }
 
     pub(crate) fn operator_finish_account_deletion(
@@ -2429,14 +3257,18 @@ impl Access {
             }
         }
         self.with(|state| {
-            let current = account_deletion(state, person)?;
+            let active_only = state.deletion_jobs.iter().any(|job| job.person == person);
+            let current = account_deletion(state, person, active_only)?;
             if current.orgs != target.orgs || !current.email.eq_ignore_ascii_case(&target.email) {
                 return Err(AccessError::Invalid(
                     "Account changed during deletion".into(),
                 ));
             }
             for (org, successor) in successors {
-                if !state.users.iter().any(|user| user.user.id == *successor)
+                if !state
+                    .users
+                    .iter()
+                    .any(|user| user.user.id == *successor && (!active_only || !user.user.disabled))
                     || !state.memberships.iter().any(|member| {
                         member.org == *org
                             && member.person == *successor
@@ -2489,7 +3321,7 @@ impl Access {
                         successors
                             .get(&acl.org)
                             .cloned()
-                            .or_else(|| heir(state, &acl.org, person))?,
+                            .or_else(|| heir(state, &acl.org, person, active_only))?,
                     ))
                 })
                 .collect();
@@ -2520,6 +3352,7 @@ impl Access {
                     acl.grants.retain(|grant| grant.user != owner);
                 }
             }
+            state.deletion_jobs.retain(|job| job.person != person);
             Ok(())
         })
         .map_err(|_| "Could not finish account deletion".to_owned())
@@ -2581,7 +3414,11 @@ impl Access {
         file.write_all(&serde_json::to_vec_pretty(&value).map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?;
         file.sync_all().map_err(|e| e.to_string())?;
-        fs::rename(&staging, &path).map_err(|e| e.to_string())
+        fs::rename(&staging, &path).map_err(|e| e.to_string())?;
+        if state.tenancy == Tenancy::Hosted {
+            sync_directory(&self.dir)?;
+        }
+        Ok(())
     }
 
     fn with<T>(
@@ -2660,6 +3497,7 @@ impl Access {
         // first write after it expires.
         let at = now();
         next.invitations.retain(|i| i.expires > at);
+        next.local_invitations.retain(|i| i.expires > at);
         // A command-line sign-in nobody refreshed for 90 days is over.
         for record in &mut next.users {
             record
@@ -2667,7 +3505,30 @@ impl Access {
                 .retain(|t| t.refresh.as_ref().is_none_or(|r| r.expires > at));
         }
         let result = f(&mut next)?;
-        self.save(&next)?;
+        preserve_deletion_jobs(&state, &next)?;
+        if let Err(error) = self.save(&next) {
+            // A directory sync can fail after rename. Keep memory in step with the new file
+            // when it did land, even though the caller must be told durability is uncertain.
+            let mut expected = serde_json::to_value(&next).ok();
+            if let Some(users) = expected
+                .as_mut()
+                .and_then(|v| v.get_mut("users"))
+                .and_then(Value::as_array_mut)
+            {
+                for user in users {
+                    if let Some(object) = user.as_object_mut() {
+                        object.remove("role");
+                    }
+                }
+            }
+            let disk = fs::read(self.dir.join("state.json"))
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+            if disk.is_some() && disk == expected {
+                *state = next;
+            }
+            return Err(AccessError::Storage(error));
+        }
         *state = next;
         Ok(result)
     }
@@ -2681,10 +3542,13 @@ impl Access {
 
     // ---------------------------------------------------------------- who is calling
 
-    /// The caller behind a bearer token or a session cookie value. A disabled person, an expired
-    /// session or an unknown credential is anonymous.
+    /// Identify a bearer or session; status-only credentials remain distinct from anonymous callers.
+    /// A disabled person, an expired session or an unknown ordinary credential is anonymous.
     pub fn authenticate(&self, bearer: Option<&str>, session_cookie: Option<&str>) -> Principal {
         if let Some(token) = bearer.filter(|t| !t.is_empty()) {
+            if token.starts_with("rvd_") {
+                return Principal::DeletionStatus;
+            }
             if let Some(service) = &self.service_token
                 && constant_time_eq(service.as_bytes(), token.as_bytes())
             {
@@ -2976,6 +3840,7 @@ impl Access {
             csrf: csrf.clone(),
             user,
             expires: at + SESSION_SECONDS,
+            verified_at: 0,
             scope: String::new(),
             org: None,
         };
@@ -3198,6 +4063,7 @@ impl Access {
                     identities: vec![],
                     removed_identities: vec![],
                     unsent_notices: vec![],
+                    editing: false,
                 });
                 Ok(user)
             })
@@ -3263,6 +4129,14 @@ impl Access {
 
     /// What `who` may do with the report `slug`.
     pub fn rights(&self, who: &Principal, slug: &str) -> BTreeSet<Right> {
+        if self.read(|state| {
+            state
+                .data_deletion_jobs
+                .iter()
+                .any(|job| job.reports.iter().any(|key| key == slug))
+        }) {
+            return BTreeSet::new();
+        }
         let all = || {
             [
                 Right::View,
@@ -3285,6 +4159,7 @@ impl Access {
         }
         let user = match who {
             Principal::Service => return all(),
+            Principal::DeletionStatus => return BTreeSet::new(),
             Principal::User(user) if user.token_org.as_ref().is_none_or(|org| org == &acl.org) => {
                 Some(user)
             }
@@ -3332,7 +4207,7 @@ impl Access {
     pub fn named_on(&self, who: &Principal, slug: &str) -> bool {
         match who {
             Principal::Service => true,
-            Principal::Anonymous => false,
+            Principal::Anonymous | Principal::DeletionStatus => false,
             Principal::User(user) => {
                 let acl = self.acl(slug);
                 if user.token_org.as_ref().is_some_and(|org| org != &acl.org) {
@@ -3379,7 +4254,7 @@ impl Access {
                             .any(|o| o.id == m.org && !o.suspended)
                 })
             }),
-            Principal::Anonymous => false,
+            Principal::Anonymous | Principal::DeletionStatus => false,
         }
     }
 
@@ -3394,7 +4269,7 @@ impl Access {
                 self.role_in(&user.id, user.token_org.as_deref().unwrap_or("default")),
                 Some(OrgRole::Owner | OrgRole::Admin)
             ),
-            Principal::Anonymous => false,
+            Principal::Anonymous | Principal::DeletionStatus => false,
         }
     }
 
@@ -3463,7 +4338,16 @@ impl Access {
         #[cfg(test)]
         crate::test_points::reach("visibility.gating", slug);
         if !self.is_hosted() {
-            return self.set_acl_authorized(caller, slug, visibility, self.acl(slug).grants);
+            let _gate = self.gate()?;
+            if !self.can(&caller(), slug, Right::Share) {
+                return Err(AccessError::NotFound);
+            }
+            let previous = self.acl(slug);
+            return self.with_gated(|state| {
+                let acl = state.acls.entry(slug.to_owned()).or_insert(previous);
+                acl.visibility = visibility;
+                Ok(acl.clone())
+            });
         }
         self.with_caller(caller, |state, who| {
             check_hosted_share(state, slug, Some(who))?;
@@ -3496,6 +4380,14 @@ impl Access {
     ) -> Result<Result<T, E>, AccessError> {
         let _gate = self.gate()?;
         let _window = CommitWindow::open(&self.commits);
+        if self.read(|state| {
+            state
+                .data_deletion_jobs
+                .iter()
+                .any(|job| job.reports.iter().any(|key| key == slug))
+        }) {
+            return Err(AccessError::Invalid("Data deletion is pending".into()));
+        }
         // Who is publishing is read here, from the request itself: a token revoked or an
         // account disabled while the report rendered is no longer the publisher, and neither
         // can change again until the commit is over.
@@ -3820,12 +4712,75 @@ impl Access {
         })
     }
 
+    /// Mint a setup secret in memory for this run only.
+    pub(crate) fn start_setup(&self) -> Result<Option<String>, String> {
+        if self.is_hosted() || self.has_users() {
+            return Ok(None);
+        }
+        let token = random_text(32)?;
+        *self.setup_digest.lock().map_err(|_| "Setup unavailable")? = Some(digest(&token));
+        Ok(Some(token))
+    }
+
+    pub(crate) fn valid_setup_link(&self, token: &str) -> bool {
+        self.setup_digest
+            .lock()
+            .is_ok_and(|slot| slot.as_deref() == Some(&digest(token)))
+            && !self.has_users()
+    }
+
+    pub(crate) fn finish_setup(
+        &self,
+        token: &str,
+        organization: &str,
+        name: &str,
+        email: &str,
+        password: &str,
+    ) -> Result<User, AccessError> {
+        let mut slot = self
+            .setup_digest
+            .lock()
+            .map_err(|_| AccessError::NotFound)?;
+        if slot.as_deref() != Some(&digest(token)) {
+            return Err(AccessError::NotFound);
+        }
+        let organization = organization.trim();
+        if organization.is_empty()
+            || organization.chars().count() > 80
+            || organization.chars().any(char::is_control)
+        {
+            return Err(AccessError::Invalid(
+                "An organization name has 1 to 80 characters.".into(),
+            ));
+        }
+        let administrator = self.create_local_user(
+            name,
+            email,
+            OrgRole::Admin,
+            Some(password),
+            Enrollment::Setup(organization),
+        )?;
+        *slot = None;
+        Ok(administrator)
+    }
+
     pub fn create_user(
         &self,
         name: &str,
         email: &str,
         role: OrgRole,
         password: Option<&str>,
+    ) -> Result<User, AccessError> {
+        self.create_local_user(name, email, role, password, Enrollment::Direct)
+    }
+
+    fn create_local_user(
+        &self,
+        name: &str,
+        email: &str,
+        role: OrgRole,
+        password: Option<&str>,
+        enrollment: Enrollment<'_>,
     ) -> Result<User, AccessError> {
         if self.is_hosted() {
             return Err(AccessError::Invalid(
@@ -3862,6 +4817,7 @@ impl Access {
         };
         let created = user.clone();
         self.with(|state| {
+            enrollment.apply(state, email, role)?;
             if state
                 .users
                 .iter()
@@ -3884,6 +4840,7 @@ impl Access {
                 identities: vec![],
                 removed_identities: vec![],
                 unsent_notices: vec![],
+                editing: false,
             });
             Ok(())
         })?;
@@ -3947,6 +4904,29 @@ impl Access {
                 state.sessions.retain(|s| s.user != id);
             }
             Ok(updated)
+        })
+    }
+
+    /// Whether the person turned on editing reports in the browser (experimental, off by default).
+    pub fn editing(&self, person: &str) -> bool {
+        self.read(|state| {
+            state
+                .users
+                .iter()
+                .any(|record| record.user.id == person && record.editing)
+        })
+    }
+
+    /// Turns editing in the browser on or off for one person; it follows them to every browser.
+    pub fn set_editing(&self, person: &str, on: bool) -> Result<(), AccessError> {
+        self.with(|state| {
+            let record = state
+                .users
+                .iter_mut()
+                .find(|record| record.user.id == person)
+                .ok_or(AccessError::NotFound)?;
+            record.editing = on;
+            Ok(())
         })
     }
 
@@ -4288,6 +5268,7 @@ impl Access {
         // Refusals are logged for review; only changes are forced to disk one by one.
         if allowed {
             file.sync_data().map_err(|e| e.to_string())?;
+            sync_directory(&self.dir)?;
         }
         Ok(())
     }
@@ -4522,6 +5503,63 @@ mod tests {
         );
     }
 
+    #[test]
+    fn first_admin_link_expires_on_restart_and_at_first_success() {
+        let dir = tempfile::tempdir().unwrap();
+        let open = || Access::open(dir.path(), Visibility::Private, None).unwrap();
+        let first = open();
+        let stale = first.start_setup().unwrap().unwrap();
+        drop(first);
+        let access = open();
+        let token = access.start_setup().unwrap().unwrap();
+        assert!(access.valid_setup_link(&token));
+        assert!(
+            access
+                .finish_setup(
+                    &stale,
+                    "Field Studies",
+                    "Admin",
+                    "admin@example.test",
+                    "local test password"
+                )
+                .is_err()
+        );
+        assert!(
+            access
+                .finish_setup(
+                    &token,
+                    "Field Studies",
+                    "Admin",
+                    "admin@example.test",
+                    "short"
+                )
+                .is_err()
+        );
+        access
+            .finish_setup(
+                &token,
+                "Field Studies",
+                "Admin",
+                "admin@example.test",
+                "local test password",
+            )
+            .unwrap();
+        assert!(!access.valid_setup_link(&token));
+        assert!(
+            access
+                .finish_setup(
+                    &token,
+                    "Field Studies",
+                    "Other",
+                    "other@example.test",
+                    "local test password"
+                )
+                .is_err()
+        );
+        assert_eq!(open().operator_organizations()[0].name, "Field Studies");
+        assert!(open().start_setup().unwrap().is_none());
+    }
+
     #[tokio::test]
     async fn periodic_mail_sweep_removes_expired_invitations_and_budget_timestamps_without_a_request()
      {
@@ -4683,6 +5721,572 @@ mod tests {
     use super::*;
 
     #[tokio::test]
+    async fn deletion_job_revokes_access_and_survives_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let access = Access::open_hosted(dir.path()).unwrap();
+        let token = access
+            .issue_link("deletion@example.test", LinkPurpose::Signup)
+            .unwrap()
+            .unwrap();
+        let user = access
+            .complete_hosted_link(&token, "Person", "long enough password")
+            .await
+            .unwrap();
+        let (session, _) = access
+            .sign_in("deletion@example.test", "long enough password")
+            .unwrap();
+        let (proof, _) = access
+            .sign_in("deletion@example.test", "long enough password")
+            .unwrap();
+        access
+            .confirm_deletion_password(&session, &proof, &user.id)
+            .unwrap();
+        let plan = access.deletion_preflight(&user.id).unwrap();
+        let job = access
+            .begin_deletion_job(&session, plan["scope"].as_str().unwrap(), &BTreeMap::new())
+            .unwrap();
+        assert!(matches!(
+            access.authenticate(None, Some(&session)),
+            Principal::Anonymous
+        ));
+        assert_eq!(access.pending_deletion_jobs()[0].id, digest(&job));
+        drop(access);
+        let reopened = Access::reopen_hosted(dir.path()).await;
+        assert_eq!(reopened.pending_deletion_jobs()[0].id, digest(&job));
+        assert!(matches!(
+            reopened.authenticate(None, Some(&session)),
+            Principal::Anonymous
+        ));
+    }
+
+    #[tokio::test]
+    async fn deletion_verification_rejects_stale_or_other_identity_and_binds_email_to_session() {
+        let dir = tempfile::tempdir().unwrap();
+        let access = Access::open_hosted(dir.path()).unwrap();
+        let link = access
+            .issue_link("social@example.test", LinkPurpose::Signup)
+            .unwrap()
+            .unwrap();
+        let user = access
+            .complete_hosted_link(&link, "Person", "long enough password")
+            .await
+            .unwrap();
+        access
+            .with(|state| {
+                state
+                    .users
+                    .iter_mut()
+                    .find(|u| u.user.id == user.id)
+                    .unwrap()
+                    .identities
+                    .push(Identity {
+                        provider: "github".into(),
+                        subject: "123".into(),
+                        label: "person".into(),
+                        connected: stamp(),
+                    });
+                Ok(())
+            })
+            .unwrap();
+        let (session, _) = access
+            .sign_in("social@example.test", "long enough password")
+            .unwrap();
+        let (other, _) = access
+            .sign_in("social@example.test", "long enough password")
+            .unwrap();
+        let binding = digest(&session);
+        assert!(
+            access
+                .confirm_deletion_social(&session, &binding, &user.id, "github", "123", now() - 601)
+                .is_err()
+        );
+        assert!(
+            access
+                .confirm_deletion_social(&session, &binding, &user.id, "github", "999", now())
+                .is_err()
+        );
+        assert!(
+            access
+                .confirm_deletion_social(&other, &binding, &user.id, "github", "123", now())
+                .is_err()
+        );
+        let (email, session_digest) = access
+            .deletion_verification_email(&session, &binding, &user.id, "github", "123")
+            .unwrap();
+        let token = access
+            .issue_deletion_verification_link(&email, &session_digest)
+            .unwrap()
+            .unwrap();
+        assert!(access.confirm_deletion_email(&other, &token).is_err());
+        access.confirm_deletion_email(&session, &token).unwrap();
+        assert!(access.confirm_deletion_email(&session, &token).is_err());
+        let plan = access.deletion_preflight(&user.id).unwrap();
+        assert!(
+            access
+                .begin_deletion_job(&session, plan["scope"].as_str().unwrap(), &BTreeMap::new())
+                .is_ok()
+        );
+    }
+
+    fn deletion_scope_fixture() -> (tempfile::TempDir, Access) {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join(".access");
+        std::fs::create_dir_all(&dir).unwrap();
+        let at = now();
+        let fixture = json!({"schema":2,"tenancy":"hosted",
+            "organizations":[{"id":"aaaa0001","name":"Personal","created":"now"},{"id":"bbbb0002","name":"Shared","created":"now"},{"id":"cccc0003","name":"Other","created":"now"}],
+            "memberships":[{"person":"person-a","org":"aaaa0001","role":"owner","created":"now"},{"person":"person-a","org":"bbbb0002","role":"owner","created":"now"},{"person":"person-b","org":"bbbb0002","role":"reader","created":"now"},{"person":"person-c","org":"cccc0003","role":"owner","created":"now"}],
+            "users":[{"id":"person-a","name":"A","email":"a@example.test","created":"now","verified":"now","tokens":[{"id":"token-a","name":"Agent","sha256":digest("token-a-secret"),"created":"now","org":"aaaa0001"}],"identities":[{"provider":"github","subject":"100","label":"A","connected":"now"}]},{"id":"person-b","name":"B","email":"b@example.test","created":"now","verified":"now"},{"id":"person-c","name":"C","email":"c@example.test","created":"now","verified":"now"}],
+            "sessions":[{"sha256":digest("session-a"),"csrf":"csrf","user":"person-a","expires":at+3600,"verified_at":at}],
+            "invitations":[{"id":"invite-a","org":"cccc0003","email":"a@example.test","role":"reader","inviter":"person-c","created":at,"expires":at+3600},{"id":"invite-report","org":"aaaa0001","email":"friend@example.test","report":"aaaa0001/mine","report_role":"viewer","inviter":"person-a","created":at,"expires":at+3600}],
+            "acls":{"aaaa0001/mine":{"org":"aaaa0001","owner":"person-a","visibility":"private","grants":[]},"bbbb0002/shared":{"org":"bbbb0002","owner":"person-a","visibility":"private","grants":[]},"cccc0003/other":{"org":"cccc0003","owner":"person-c","visibility":"private","grants":[]}}});
+        std::fs::write(
+            dir.join("state.json"),
+            serde_json::to_vec(&fixture).unwrap(),
+        )
+        .unwrap();
+        let access = Access::open_hosted(root.path()).unwrap();
+        (root, access)
+    }
+
+    #[test]
+    fn account_deletion_preflight_requires_an_eligible_successor_and_hides_private_reports() {
+        let (_root, access) = deletion_scope_fixture();
+        access
+            .with(|state| {
+                state
+                    .memberships
+                    .iter_mut()
+                    .find(|m| m.person == "person-c")
+                    .unwrap()
+                    .role = OrgRole::Reader;
+                state.acls.get_mut("cccc0003/other").unwrap().owner = "person-a".into();
+                Ok(())
+            })
+            .unwrap();
+        let reader_plan = access.deletion_preflight("person-c").unwrap();
+        assert_eq!(
+            reader_plan["plan"]["organizations"][0]["reports"],
+            json!([])
+        );
+        access
+            .with(|state| {
+                state
+                    .memberships
+                    .iter_mut()
+                    .find(|m| m.person == "person-c")
+                    .unwrap()
+                    .role = OrgRole::Owner;
+                state.acls.get_mut("cccc0003/other").unwrap().owner = "person-c".into();
+                Ok(())
+            })
+            .unwrap();
+        let account = access.deletion_preflight("person-a").unwrap();
+        assert!(matches!(
+            access.authenticate(Some("token-a-secret"), None),
+            Principal::User(_)
+        ));
+        assert!(access.invitation_can_be_mailed("invite-a", "person-c"));
+        let scope = account["scope"].as_str().unwrap();
+        assert!(matches!(
+            access.begin_deletion_job("session-a", scope, &BTreeMap::new()),
+            Err(AccessError::Invalid(_))
+        ));
+        let foreign = BTreeMap::from([("bbbb0002".into(), "person-c".into())]);
+        assert!(
+            access
+                .begin_deletion_job("session-a", scope, &foreign)
+                .is_err()
+        );
+        let successors = BTreeMap::from([("bbbb0002".into(), "person-b".into())]);
+        access.operator_disable_person("person-b", true).unwrap();
+        assert!(access.read(|state| {
+            let mut candidate = state.clone();
+            deletion_successors(&mut candidate, "person-a", &successors, true).is_err()
+                && deletion_successors(&mut candidate, "person-a", &successors, false).is_ok()
+        }));
+        access.operator_disable_person("person-b", false).unwrap();
+        access
+            .begin_deletion_job("session-a", scope, &successors)
+            .unwrap();
+        assert!(!access.invitation_can_be_mailed("invite-a", "person-c"));
+        assert_eq!(access.pending_deletion_jobs().len(), 1);
+        assert!(access.operator_disable_person("person-a", false).is_err());
+        assert!(matches!(
+            access.authenticate(None, Some("session-a")),
+            Principal::Anonymous
+        ));
+        assert!(matches!(
+            access.authenticate(Some("token-a-secret"), None),
+            Principal::Anonymous
+        ));
+        assert!(matches!(
+            access.sign_in_identity("github", "100"),
+            Err(AccessError::Credentials)
+        ));
+    }
+
+    #[test]
+    fn deletion_status_expires_without_cancelling_the_job() {
+        let (_root, access) = deletion_scope_fixture();
+        let plan = access.deletion_preflight("person-a").unwrap();
+        let successors = BTreeMap::from([("bbbb0002".into(), "person-b".into())]);
+        let token = access
+            .begin_deletion_job("session-a", plan["scope"].as_str().unwrap(), &successors)
+            .unwrap();
+        assert!(access.deletion_job_status(&token).is_some());
+        assert!(access.deletion_job_status("rvd_invalid").is_none());
+        access
+            .with(|state| {
+                state.deletion_jobs[0].status_expires = now().saturating_sub(1);
+                Ok(())
+            })
+            .unwrap();
+        assert!(access.deletion_job_status(&token).is_none());
+        assert_eq!(access.pending_deletion_jobs().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn account_deletion_transfers_shared_reports_and_keeps_other_tenants() {
+        let (root, access) = deletion_scope_fixture();
+        let storage = crate::storage::FsStorage::new(root.path())
+            .unwrap()
+            .with_hosted(true);
+        for key in ["aaaa0001/mine", "bbbb0002/shared", "cccc0003/other"] {
+            let version = root.path().join("orgs").join(key).join("1.0.0");
+            std::fs::create_dir_all(&version).unwrap();
+            std::fs::write(version.join("source.rmd"), b"synthetic").unwrap();
+        }
+        access
+            .configure_mail(
+                std::sync::Arc::new(
+                    crate::mail::Outbox::open(&root.path().join("outbox")).unwrap(),
+                ),
+                20,
+                true,
+            )
+            .unwrap();
+        let queue = access.mail_queue().unwrap();
+        queue
+            .enqueue_manual_invitation("a@example.test".into(), "invite-a".into())
+            .await
+            .unwrap();
+        let queued = queue.pending_manual().unwrap().pop().unwrap().id;
+        let plan = access.deletion_preflight("person-a").unwrap();
+        let successors = BTreeMap::from([("bbbb0002".into(), "person-b".into())]);
+        let token = access
+            .begin_deletion_job("session-a", plan["scope"].as_str().unwrap(), &successors)
+            .unwrap();
+        let state = crate::server::AppState {
+            storage,
+            access: access.clone(),
+            preview: None,
+            public_origin: Some("https://app.test".into()),
+            report_origin: None,
+        };
+        let pending = crate::server::hosted::operator_action(
+            &state,
+            crate::server::hosted::OperatorAction::PendingLinks,
+        )
+        .await
+        .unwrap();
+        assert!(pending["manualRequests"].as_array().unwrap().is_empty());
+        assert!(
+            crate::server::hosted::operator_action(
+                &state,
+                crate::server::hosted::OperatorAction::DispatchManual { id: queued }
+            )
+            .await
+            .is_err()
+        );
+        crate::server::hosted::resume_deletion_jobs(&state).await;
+        assert!(access.pending_deletion_jobs().is_empty());
+        assert!(access.deletion_job_status(&token).is_none());
+        assert!(!root.path().join("orgs/aaaa0001").exists());
+        assert!(
+            root.path()
+                .join("orgs/bbbb0002/shared/1.0.0/source.rmd")
+                .exists()
+        );
+        assert!(
+            root.path()
+                .join("orgs/cccc0003/other/1.0.0/source.rmd")
+                .exists()
+        );
+        assert_eq!(access.acl("bbbb0002/shared").owner, "person-b");
+        assert_eq!(access.role_in("person-b", "bbbb0002"), Some(OrgRole::Owner));
+        assert!(matches!(
+            access.authenticate(None, Some("session-a")),
+            Principal::Anonymous
+        ));
+    }
+
+    #[test]
+    fn data_deletion_keeps_shared_and_other_tenant_reports_and_the_account() {
+        let (root, access) = deletion_scope_fixture();
+        let storage = crate::storage::FsStorage::new(root.path())
+            .unwrap()
+            .with_hosted(true);
+        for key in ["aaaa0001/mine", "bbbb0002/shared", "cccc0003/other"] {
+            for number in ["1.0.0", "2.0.0"] {
+                let version = root.path().join("orgs").join(key).join(number);
+                std::fs::create_dir_all(&version).unwrap();
+                std::fs::write(version.join("source.rmd"), b"synthetic").unwrap();
+                std::fs::write(version.join("assets.json"), b"synthetic attachment").unwrap();
+            }
+        }
+        let plan = access.data_deletion_preflight("person-a").unwrap();
+        assert_eq!(plan["plan"]["reports"], json!(["aaaa0001/mine"]));
+        access
+            .with(|state| {
+                state.sessions[0].verified_at = now().saturating_sub(601);
+                Ok(())
+            })
+            .unwrap();
+        assert!(matches!(
+            access.delete_personal_data("session-a", plan["scope"].as_str().unwrap(), &storage),
+            Err(AccessError::Credentials)
+        ));
+        access
+            .with(|state| {
+                state.sessions[0].verified_at = now();
+                Ok(())
+            })
+            .unwrap();
+        assert!(
+            access
+                .delete_personal_data("session-a", "wrong-scope", &storage)
+                .is_err()
+        );
+        #[cfg(unix)]
+        {
+            let marker = root.path().join("orgs/aaaa0001/mine/.deleted");
+            std::os::unix::fs::symlink("synthetic-invalid-marker", &marker).unwrap();
+            assert!(access.invitation_view("invite-report").is_some());
+            assert!(
+                access
+                    .delete_personal_data("session-a", plan["scope"].as_str().unwrap(), &storage)
+                    .is_err()
+            );
+            assert!(access.invitation_view("invite-report").is_none());
+            assert!(
+                root.path()
+                    .join("orgs/aaaa0001/mine/1.0.0/source.rmd")
+                    .exists()
+            );
+            std::fs::remove_file(marker).unwrap();
+        }
+        assert_eq!(
+            access
+                .delete_personal_data("session-a", plan["scope"].as_str().unwrap(), &storage)
+                .unwrap(),
+            1
+        );
+        assert!(
+            !root
+                .path()
+                .join("orgs/aaaa0001/mine/1.0.0/source.rmd")
+                .exists()
+        );
+        assert!(
+            !root
+                .path()
+                .join("orgs/aaaa0001/mine/1.0.0/assets.json")
+                .exists()
+        );
+        assert!(
+            !root
+                .path()
+                .join("orgs/aaaa0001/mine/2.0.0/assets.json")
+                .exists()
+        );
+        assert!(
+            root.path()
+                .join("orgs/bbbb0002/shared/1.0.0/source.rmd")
+                .exists()
+        );
+        assert!(
+            root.path()
+                .join("orgs/cccc0003/other/1.0.0/source.rmd")
+                .exists()
+        );
+        assert!(matches!(
+            access.authenticate(None, Some("session-a")),
+            Principal::User(_)
+        ));
+    }
+
+    #[tokio::test]
+    async fn deletion_blocks_mail_for_a_retired_tracked_invitation() {
+        use std::{future::Future, pin::Pin, sync::Arc};
+        struct Durable;
+        impl crate::mail::Transport for Durable {
+            fn durable(&self) -> bool {
+                true
+            }
+            fn send<'a>(
+                &'a self,
+                _: &'a crate::mail::Mail,
+            ) -> Pin<Box<dyn Future<Output = Result<(), ()>> + Send + 'a>> {
+                Box::pin(async { Ok(()) })
+            }
+        }
+        let (_root, access) = deletion_scope_fixture();
+        access.configure_mail(Arc::new(Durable), 20, false).unwrap();
+        let invitation = access.invitation_view("invite-report").unwrap().invitation;
+        let token = access.issue_invitation_link(&invitation).unwrap().unwrap();
+        access
+            .with(|state| {
+                state.invitations.retain(|item| item.id != invitation.id);
+                Ok(())
+            })
+            .unwrap();
+        assert!(
+            access
+                .mail_queue()
+                .unwrap()
+                .enqueue_link(
+                    crate::mail::Mail {
+                        to: invitation.email,
+                        subject: "Test".into(),
+                        body: "link".into(),
+                        html: None,
+                    },
+                    token
+                )
+                .await
+                .is_err()
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn data_deletion_resumes_confirmed_scope_after_restart_and_blocks_changes() {
+        let (root, access) = deletion_scope_fixture();
+        access
+            .with(|state| {
+                let acl = state.acls["aaaa0001/mine"].clone();
+                state.acls.insert("aaaa0001/second".into(), acl);
+                Ok(())
+            })
+            .unwrap();
+        let storage = crate::storage::FsStorage::new(root.path())
+            .unwrap()
+            .with_hosted(true);
+        for key in ["aaaa0001/mine", "aaaa0001/second"] {
+            let version = root.path().join("orgs").join(key).join("1.0.0");
+            std::fs::create_dir_all(&version).unwrap();
+            std::fs::write(version.join("source.rmd"), b"synthetic").unwrap();
+        }
+        let marker = root.path().join("orgs/aaaa0001/second/.deleted");
+        std::os::unix::fs::symlink("invalid-marker", &marker).unwrap();
+        let plan = access.data_deletion_preflight("person-a").unwrap();
+        let scope = plan["scope"].as_str().unwrap();
+        assert!(
+            access
+                .delete_personal_data("session-a", scope, &storage)
+                .is_err()
+        );
+        assert!(
+            !root
+                .path()
+                .join("orgs/aaaa0001/mine/1.0.0/source.rmd")
+                .exists()
+        );
+        assert_eq!(
+            access.pending_data_deletion_jobs()[0].pending,
+            vec!["aaaa0001/second"]
+        );
+        drop(access);
+
+        let reopened = Access::reopen_hosted(root.path()).await;
+        assert!(
+            reopened
+                .with(|state| {
+                    state.memberships.push(Membership {
+                        person: "person-b".into(),
+                        org: "aaaa0001".into(),
+                        role: OrgRole::Reader,
+                        created: "now".into(),
+                    });
+                    Ok(())
+                })
+                .is_err()
+        );
+        assert!(
+            reopened
+                .with(|state| {
+                    let mut invitation = state.invitations[0].clone();
+                    invitation.id = "new-invite".into();
+                    invitation.org = "aaaa0001".into();
+                    state.invitations.push(invitation);
+                    Ok(())
+                })
+                .is_err()
+        );
+        let principal = reopened.authenticate(None, Some("session-a"));
+        let mut stored = false;
+        assert!(
+            reopened
+                .commit_publication(
+                    || principal,
+                    "aaaa0001/second",
+                    true,
+                    None,
+                    || {
+                        stored = true;
+                        Ok::<_, ()>(())
+                    }
+                )
+                .is_err()
+        );
+        assert!(!stored);
+        assert_eq!(
+            reopened.data_deletion_preflight("person-a").unwrap()["pending"],
+            json!(["aaaa0001/second"])
+        );
+        reopened
+            .with(|state| {
+                state
+                    .sessions
+                    .iter_mut()
+                    .find(|session| session.user == "person-a")
+                    .unwrap()
+                    .expires = 0;
+                Ok(())
+            })
+            .unwrap();
+        assert!(matches!(
+            reopened.authenticate(None, Some("session-a")),
+            Principal::Anonymous
+        ));
+        std::fs::remove_file(marker).unwrap();
+        reopened
+            .configure_mail(
+                Arc::new(crate::mail::Outbox::open(&root.path().join("outbox")).unwrap()),
+                20,
+                true,
+            )
+            .unwrap();
+        let state = crate::server::AppState {
+            storage,
+            access: reopened.clone(),
+            preview: None,
+            public_origin: None,
+            report_origin: None,
+        };
+        crate::server::hosted::resume_deletion_jobs(&state).await;
+        assert!(reopened.pending_data_deletion_jobs().is_empty());
+        assert!(
+            !root
+                .path()
+                .join("orgs/aaaa0001/second/1.0.0/source.rmd")
+                .exists()
+        );
+        assert!(!reopened.user("person-a").unwrap().disabled);
+    }
+
+    #[tokio::test]
     async fn organization_creation_count_survives_ownership_transfer_and_restart() {
         let dir = tempfile::tempdir().unwrap();
         let access = Access::open_hosted(dir.path()).unwrap();
@@ -4762,6 +6366,7 @@ mod tests {
                         identities: vec![],
                         removed_identities: vec![],
                         unsent_notices: vec![],
+                        editing: false,
                     });
                 }
                 Ok(())

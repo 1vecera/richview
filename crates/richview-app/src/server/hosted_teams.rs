@@ -657,35 +657,23 @@ pub(super) async fn invitation_page(
 
 // ---------------------------------------------------------------- one report
 
-fn report_key(state: &AppState, org: &str, slug: &str) -> Result<String, Response> {
-    let key = format!("{org}/{slug}");
-    state
-        .storage
-        .validate_key(&key)
-        .map_err(|_| auth::not_found())?;
-    Ok(key)
-}
-
 /// `GET /reports/{org}/{slug}`: the report's link, versions, sharing and removal, each shown only
 /// to someone who holds the right behind it.
 pub async fn report_page(
     State(state): State<AppState>,
     headers: HeaderMap,
-    AxumPath((org, slug)): AxumPath<(String, String)>,
+    AxumPath(path): AxumPath<super::ReportPath>,
     Query(notice): Query<super::Notice>,
 ) -> Response {
-    let key = match report_key(&state, &org, &slug) {
+    let key = match path.key(&state) {
         Ok(key) => key,
         Err(response) => return response,
     };
     let caller = auth::caller(&state, &headers);
-    let hosted: Hosted<'_> = match hosted_session(&state, &caller) {
+    let hosted: Hosted<'_> = match super::report_session(&state, &caller, &key, Right::View) {
         Ok(hosted) => hosted,
         Err(response) => return response,
     };
-    if let Err(response) = auth::authorize(&state, &caller, &key, Right::View) {
-        return response;
-    }
     let Some(origin) = state.report_origin.as_deref() else {
         return super::hosted_error_page(StatusCode::INTERNAL_SERVER_ERROR);
     };
@@ -745,7 +733,9 @@ pub async fn report_page(
     let body = hosted_pages::report(&hosted_pages::ReportPage {
         nav: &nav,
         key: &key,
-        title: latest["frontmatter"]["title"].as_str().unwrap_or(&slug),
+        title: latest["frontmatter"]["title"]
+            .as_str()
+            .unwrap_or(&path.slug),
         description: latest["frontmatter"]["description"].as_str().unwrap_or(""),
         owner: &owner,
         organization: &access.org_name,
@@ -767,6 +757,11 @@ pub async fn report_page(
                 people: &people,
             }),
         can_delete: rights.contains(&Right::Delete),
+        change: rights.contains(&Right::Edit).then(|| hosted_pages::Change {
+            slug: &path.slug,
+            server: state.public_origin.as_deref().unwrap_or(""),
+            editing: state.access.editing(&hosted.person.id),
+        }),
         notice: &notice.m,
     });
     let mut response = hosted_page("Report", &body);
@@ -798,11 +793,10 @@ pub struct PersonForm {
 async fn sharing_form(
     state: &AppState,
     headers: &HeaderMap,
-    org: &str,
-    slug: &str,
+    path: &super::ReportPath,
     csrf: &str,
 ) -> Result<(auth::Caller, String), Response> {
-    let key = report_key(state, org, slug)?;
+    let key = path.key(state)?;
     let caller = form_caller(state, headers, csrf)?;
     hosted_session(state, &caller)?;
     auth::authorize(state, &caller, &key, Right::Share)?;
@@ -829,10 +823,10 @@ async fn sharing_form(
 pub async fn share_person(
     State(state): State<AppState>,
     headers: HeaderMap,
-    AxumPath((org, slug)): AxumPath<(String, String)>,
+    AxumPath(path): AxumPath<super::ReportPath>,
     Form(form): Form<PersonForm>,
 ) -> Response {
-    let (caller, key) = match sharing_form(&state, &headers, &org, &slug, &form.csrf).await {
+    let (caller, key) = match sharing_form(&state, &headers, &path, &form.csrf).await {
         Ok(found) => found,
         Err(response) => return response,
     };
@@ -876,10 +870,10 @@ pub async fn share_person(
 pub async fn unshare_person(
     State(state): State<AppState>,
     headers: HeaderMap,
-    AxumPath((org, slug)): AxumPath<(String, String)>,
+    AxumPath(path): AxumPath<super::ReportPath>,
     Form(form): Form<PersonForm>,
 ) -> Response {
-    let (caller, key) = match sharing_form(&state, &headers, &org, &slug, &form.csrf).await {
+    let (caller, key) = match sharing_form(&state, &headers, &path, &form.csrf).await {
         Ok(found) => found,
         Err(response) => return response,
     };
@@ -902,6 +896,8 @@ mod deletion_mail_tests {
     use super::*;
     use crate::{access::Access, mail::Outbox, storage::FsStorage};
     use serde_json::json;
+    use sha2::{Digest, Sha256};
+    use std::collections::BTreeMap;
     use std::sync::Arc;
 
     #[tokio::test]
@@ -909,11 +905,15 @@ mod deletion_mail_tests {
         let dir = tempfile::tempdir().unwrap();
         let access_dir = dir.path().join(".access");
         std::fs::create_dir_all(&access_dir).unwrap();
+        let at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
         let seed = json!({"schema":2,"tenancy":"hosted",
             "organizations":[{"id":"aaaa0001","name":"A","created":"now","limits":{}}],
             "memberships":[{"person":"person-a","org":"aaaa0001","role":"owner","created":"now"}],
             "users":[{"id":"person-a","name":"Alice","email":"alice@example.test","created":"now","verified":"now"}],
-            "sessions":[],"acls":{},"invitations":[{"id":"i-invite","org":"aaaa0001","email":"friend@example.test","role":"reader","inviter":"person-a","created":1,"expires":4102444800u64}]});
+            "sessions":[{"sha256":format!("{:x}", Sha256::digest(b"session-a")),"csrf":"csrf-a","user":"person-a","expires":at+3600,"verified_at":at}],"acls":{},"invitations":[{"id":"i-invite","org":"aaaa0001","email":"friend@example.test","role":"reader","inviter":"person-a","created":1,"expires":4102444800u64}]});
         std::fs::write(
             access_dir.join("state.json"),
             serde_json::to_vec(&seed).unwrap(),
@@ -940,7 +940,14 @@ mod deletion_mail_tests {
             tokio::spawn(async move { send_invitation(&state, "person-a", invitation).await });
         tokio::task::yield_now().await;
         assert!(!task.is_finished());
-        access.operator_disable_person("person-a", true).unwrap();
+        let scope = access.deletion_preflight("person-a").unwrap();
+        access
+            .begin_deletion_job(
+                "session-a",
+                scope["scope"].as_str().unwrap(),
+                &BTreeMap::new(),
+            )
+            .unwrap();
         drop(privacy);
         assert!(!task.await.unwrap());
         assert!(

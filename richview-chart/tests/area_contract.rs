@@ -101,6 +101,74 @@ fn a_stacked_band_sits_on_the_one_below_and_the_readout_carries_the_total() {
 }
 
 #[test]
+fn a_stacked_observation_is_anchored_at_the_top_of_its_stack() {
+    let g = draw(&stacked_spec(), &rows());
+    let panel = &g.panels[0];
+    // The upper edge of the highest band at each observation: the least y its path reaches there.
+    let stack_top = |x: f64| {
+        marks(&g)
+            .into_iter()
+            .filter_map(|i| match i {
+                Item::Area { path, .. } => Some(path),
+                _ => None,
+            })
+            .flat_map(|path| path.cmds.iter())
+            .filter_map(|c| match c {
+                Cmd::M { p } | Cmd::L { p } if (p[0] - x).abs() < 1e-6 => Some(p[1]),
+                _ => None,
+            })
+            .fold(f64::INFINITY, f64::min)
+    };
+    let middle = panel.plot.y + panel.plot.h / 2.0;
+    for o in &panel.observations {
+        let top = stack_top(o.x);
+        assert!(top.is_finite(), "a band reaches every observation");
+        assert!((o.at[1] - top).abs() < 1e-6, "{:?} against the stack's top {top}", o.at);
+        assert_eq!(o.at[0], o.x);
+        // The top is where the total is read, not the middle of the plot inside the bands.
+        assert!(
+            (o.at[1] - middle).abs() > 10.0,
+            "{:?} against the middle {middle}",
+            o.at
+        );
+        // A dot on each layer's upper edge, in series order, the highest at the anchor.
+        assert_eq!(o.dots.len(), 2, "a dot on each layer");
+        assert!(o.dots[1].at[1] < o.dots[0].at[1], "{:?}", o.dots);
+        assert!((o.dots[1].at[1] - o.at[1]).abs() < 1e-6, "{:?}", o.dots);
+        assert!(o.dots.iter().all(|d| d.at[0] == o.x));
+    }
+    // A stack of negative values hangs from zero: its top is the baseline.
+    let down = draw(
+        &stacked_spec(),
+        &[
+            json!({"day":"Mon","tier":"a","users":-5}),
+            json!({"day":"Mon","tier":"b","users":-3}),
+            json!({"day":"Tue","tier":"a","users":-2}),
+            json!({"day":"Tue","tier":"b","users":-1}),
+        ],
+    );
+    let baseline = down.panels[0]
+        .items
+        .iter()
+        .find_map(|i| match i {
+            Item::Line {
+                role: richview_chart::geometry::Role::Baseline,
+                path,
+                ..
+            } => path.bounds().map(|b| b.y),
+            _ => None,
+        })
+        .expect("a baseline");
+    for o in &down.panels[0].observations {
+        assert!(
+            (o.at[1] - baseline).abs() < 1e-6,
+            "{:?} against the baseline {baseline}",
+            o.at
+        );
+    }
+}
+
+#[test]
 fn a_larger_value_is_drawn_higher_along_the_axis() {
     let g = draw(
         &single_spec(),

@@ -8,19 +8,20 @@ Use a Gantt chart to show when each task of a plan runs and where tasks overlap.
 
 ```chart
 type: gantt
-title: The build overlaps the design and the launch lands on 1 July
-subtitle: Planned tasks by phase, illustrative dates
+title: Harvest, pressing and fermentation all crowd into September
+subtitle: A vineyard's year from pruning to bottling
 data:
   inline:
-    - {task: Research, phase: Plan, start: 2026-01-05, end: 2026-02-13}
-    - {task: Wireframes, phase: Plan, start: 2026-02-02, end: 2026-03-06}
-    - {task: Prototype, phase: Build, start: 2026-03-02, end: 2026-04-10}
-    - {task: Build API, phase: Build, start: 2026-03-16, end: 2026-05-29}
-    - {task: Build app, phase: Build, start: 2026-04-13, end: 2026-06-19}
-    - {task: Docs, phase: Ship, start: 2026-05-18, end: 2026-06-12}
-    - {task: Testing, phase: Ship, start: 2026-06-01, end: 2026-06-26}
-    - {task: Launch, phase: Ship, start: 2026-07-01, end: 2026-07-01}
-encoding: {label: task, start: start, end: end, color: phase}
+    - { task: Winter pruning, phase: Vines, start: 2025-01-08, end: 2025-02-28 }
+    - { task: Tying the shoots, phase: Vines, start: 2025-04-14, end: 2025-05-30 }
+    - { task: Leaf thinning, phase: Vines, start: 2025-06-09, end: 2025-07-18 }
+    - { task: Netting against birds, phase: Vines, start: 2025-08-04, end: 2025-09-05 }
+    - { task: Harvest, phase: Harvest, start: 2025-09-08, end: 2025-10-03 }
+    - { task: Pressing, phase: Cellar, start: 2025-09-10, end: 2025-10-06 }
+    - { task: Fermentation, phase: Cellar, start: 2025-09-12, end: 2025-11-14 }
+    - { task: Barrel ageing, phase: Cellar, start: 2025-11-17, end: 2026-03-20 }
+    - { task: Bottling, phase: Cellar, start: 2026-03-27, end: 2026-03-27 }
+encoding: { label: task, start: start, end: end, color: phase }
 ```
 
 ## Source
@@ -28,19 +29,20 @@ encoding: {label: task, start: start, end: end, color: phase}
 ````rmd
 ```chart
 type: gantt
-title: The build overlaps the design and the launch lands on 1 July
-subtitle: Planned tasks by phase, illustrative dates
+title: Harvest, pressing and fermentation all crowd into September
+subtitle: A vineyard's year from pruning to bottling
 data:
   inline:
-    - {task: Research, phase: Plan, start: 2026-01-05, end: 2026-02-13}
-    - {task: Wireframes, phase: Plan, start: 2026-02-02, end: 2026-03-06}
-    - {task: Prototype, phase: Build, start: 2026-03-02, end: 2026-04-10}
-    - {task: Build API, phase: Build, start: 2026-03-16, end: 2026-05-29}
-    - {task: Build app, phase: Build, start: 2026-04-13, end: 2026-06-19}
-    - {task: Docs, phase: Ship, start: 2026-05-18, end: 2026-06-12}
-    - {task: Testing, phase: Ship, start: 2026-06-01, end: 2026-06-26}
-    - {task: Launch, phase: Ship, start: 2026-07-01, end: 2026-07-01}
-encoding: {label: task, start: start, end: end, color: phase}
+    - { task: Winter pruning, phase: Vines, start: 2025-01-08, end: 2025-02-28 }
+    - { task: Tying the shoots, phase: Vines, start: 2025-04-14, end: 2025-05-30 }
+    - { task: Leaf thinning, phase: Vines, start: 2025-06-09, end: 2025-07-18 }
+    - { task: Netting against birds, phase: Vines, start: 2025-08-04, end: 2025-09-05 }
+    - { task: Harvest, phase: Harvest, start: 2025-09-08, end: 2025-10-03 }
+    - { task: Pressing, phase: Cellar, start: 2025-09-10, end: 2025-10-06 }
+    - { task: Fermentation, phase: Cellar, start: 2025-09-12, end: 2025-11-14 }
+    - { task: Barrel ageing, phase: Cellar, start: 2025-11-17, end: 2026-03-20 }
+    - { task: Bottling, phase: Cellar, start: 2026-03-27, end: 2026-03-27 }
+encoding: { label: task, start: start, end: end, color: phase }
 ```
 ````
 

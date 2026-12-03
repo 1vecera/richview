@@ -14,7 +14,7 @@ import { quantile } from "./lib/perf.mts";
 import type { AddressInfo } from "node:net";
 import type { Browser, Page } from "playwright";
 
-type ControlWindow = Window & { __richview: { charts(): { state: unknown }[]; settled(): Promise<unknown> } };
+type ControlWindow = Window & { __richview: { charts(includeData?: boolean): { state: unknown; data?: { rows: unknown[][] } }[]; settled(): Promise<unknown> } };
 type ControlInput = { id: string; source: string; actions: string[]; dropdown?: boolean };
 
 
@@ -125,15 +125,15 @@ export async function measureControlResponse({ cwd, bin, out }: { cwd: string; b
           await page.evaluate(() => document.fonts.ready);
           await page.evaluate(() => (window as unknown as ControlWindow).__richview.settled());
           const setup = await page.evaluate(() => {
-            const figure = document.querySelector("figure[data-rv-chart]")!;
-            const payload = JSON.parse(figure.querySelector("script[data-rv-payload]")!.textContent!) as { rows: unknown[] };
+            const data = (window as unknown as ControlWindow).__richview.charts(true)[0].data;
+            if (!data) throw new Error("chart inspection omitted payload data");
             const canvas = document.createElement("canvas");
             const gl = canvas.getContext("webgl2");
             if (!gl) throw new Error("WebGL2 renderer information is unavailable");
             const info = gl.getExtension("WEBGL_debug_renderer_info");
             const gpu = { vendor: gl.getParameter(info ? info.UNMASKED_VENDOR_WEBGL : gl.VENDOR), renderer: gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) };
             gl.getExtension("WEBGL_lose_context")?.loseContext();
-            return { rows: payload.rows.length, gpu };
+            return { rows: data.rows.length, gpu };
           });
           if (setup.rows > 1000 || setup.rows < 1) throw new Error(`${input.id}: ${setup.rows} rows falls outside FEA-BR-36's 1..1000-row scope`);
           for (const action of input.actions) {

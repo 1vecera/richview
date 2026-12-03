@@ -124,6 +124,14 @@ fn rank(role: OrgRole) -> u8 {
     }
 }
 
+fn report_owner_name(owner: Option<&User>, id: &str) -> String {
+    if id == "service" {
+        "Server".to_owned()
+    } else {
+        owner.map(|u| u.name.clone()).unwrap_or_default()
+    }
+}
+
 fn manages(role: OrgRole) -> bool {
     matches!(role, OrgRole::Owner | OrgRole::Admin)
 }
@@ -749,7 +757,7 @@ impl Access {
             let next_owner = if actor != person {
                 actor
             } else {
-                heir(state, org, person).ok_or_else(|| {
+                heir(state, org, person, false).ok_or_else(|| {
                     AccessError::Invalid(
                         "An organization needs an owner. Make someone else an owner first.".into(),
                     )
@@ -833,6 +841,12 @@ impl Access {
                     && invitation.inviter == sender
                     && invitation.expires > now()
                     && offer_stands(state, invitation)
+                    && !state.deletion_jobs.iter().any(|job| {
+                        state.users.iter().any(|user| {
+                            user.user.id == job.person
+                                && user.user.email.eq_ignore_ascii_case(&invitation.email)
+                        })
+                    })
             })
         })
     }
@@ -842,10 +856,17 @@ impl Access {
         &self,
         invitation: &Invitation,
     ) -> Result<Option<String>, String> {
-        self.links
-            .as_ref()
-            .ok_or("Links require hosted mode")?
-            .issue_invite(&invitation.email, &invitation.id)
+        let links = self.links.as_ref().ok_or("Links require hosted mode")?;
+        if self.read(|state| {
+            state
+                .invitations
+                .iter()
+                .any(|item| item.id == invitation.id)
+        }) {
+            links.issue_invite(&invitation.email, &invitation.id)
+        } else {
+            links.issue_untracked_invite(&invitation.email, &invitation.id)
+        }
     }
 
     pub(super) fn load_invite_limits(
@@ -1237,6 +1258,7 @@ impl Access {
                             identities: vec![],
                             removed_identities: vec![],
                             unsent_notices: vec![],
+                            editing: false,
                         });
                         (user, true)
                     }
@@ -1259,6 +1281,7 @@ impl Access {
                         csrf: session.1.clone(),
                         user: user.id.clone(),
                         expires: at + SESSION_SECONDS,
+                        verified_at: 0,
                         scope: String::new(),
                         org: match &landing {
                             Landing::Organization(org) => Some(org.clone()),
@@ -1307,13 +1330,22 @@ impl Access {
         let Principal::User(user) = who else {
             return Err(AccessError::NotFound);
         };
+        if !self.can(who, key, Right::Share) {
+            return Err(AccessError::NotFound);
+        }
+        let legacy_acl = (!self.is_hosted()).then(|| self.acl(key));
         let at = now();
         self.with_gated(|state| {
             check_hosted_share(state, key, Some(who))?;
-            if state.tenancy != Tenancy::Hosted || user.token_org.is_some() {
+            if user.token_org.is_some() {
                 return Err(AccessError::NotFound);
             }
-            let acl = state.acls.get(key).ok_or(AccessError::NotFound)?.clone();
+            let acl = state
+                .acls
+                .get(key)
+                .or(legacy_acl.as_ref())
+                .ok_or(AccessError::NotFound)?
+                .clone();
             let address_of = |id: &str| {
                 state
                     .users
@@ -1338,6 +1370,25 @@ impl Access {
                 {
                     grant.role = role;
                 }
+                return Ok(None);
+            }
+            if state.tenancy == Tenancy::Single {
+                let member = state
+                    .users
+                    .iter()
+                    .find(|r| !r.user.disabled && r.user.email.eq_ignore_ascii_case(&email))
+                    .ok_or_else(|| {
+                        AccessError::Invalid(
+                            "Choose someone with an account on this server.".into(),
+                        )
+                    })?;
+                let id = member.user.id.clone();
+                state
+                    .acls
+                    .entry(key.to_owned())
+                    .or_insert(acl)
+                    .grants
+                    .push(Grant { user: id, role });
                 return Ok(None);
             }
             state.invitations.retain(|i| {
@@ -1383,6 +1434,9 @@ impl Access {
         if !matches!(who, Principal::User(user) if user.token_org.is_none()) {
             return Err(AccessError::NotFound);
         }
+        if !self.can(who, key, Right::Share) {
+            return Err(AccessError::NotFound);
+        }
         self.with_gated(|state| {
             check_hosted_share(state, key, Some(who))?;
             let people: Vec<String> = state
@@ -1403,9 +1457,10 @@ impl Access {
 
     /// Who is on a report, for a caller the handler has already found to hold `share`.
     pub fn report_access(&self, key: &str) -> Option<ReportAccess> {
+        let legacy_acl = (!self.is_hosted()).then(|| self.acl(key));
         let at = now();
         self.read(|state| {
-            let acl = state.acls.get(key)?;
+            let acl = state.acls.get(key).or(legacy_acl.as_ref())?;
             let org = state.organizations.iter().find(|o| o.id == acl.org)?;
             let person = |id: &str| {
                 state
@@ -1451,7 +1506,7 @@ impl Access {
             let owner = person(&acl.owner);
             Some(ReportAccess {
                 org_name: org.name.clone(),
-                owner_name: owner.map(|u| u.name.clone()).unwrap_or_default(),
+                owner_name: report_owner_name(owner, &acl.owner),
                 owner_email: owner.map(|u| u.email.clone()).unwrap_or_default(),
                 visibility: acl.visibility,
                 named,
@@ -1503,12 +1558,14 @@ impl Access {
                         key: key.clone(),
                         org: acl.org.clone(),
                         org_name: org.name.clone(),
-                        owner_name: state
-                            .users
-                            .iter()
-                            .find(|r| r.user.id == acl.owner)
-                            .map(|r| r.user.name.clone())
-                            .unwrap_or_default(),
+                        owner_name: report_owner_name(
+                            state
+                                .users
+                                .iter()
+                                .find(|r| r.user.id == acl.owner)
+                                .map(|r| &r.user),
+                            &acl.owner,
+                        ),
                         visibility: acl.visibility,
                         relation,
                         named: granted,

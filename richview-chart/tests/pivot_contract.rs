@@ -82,7 +82,12 @@ fn totals_are_computed_for_rows_columns_and_the_whole() {
     assert_eq!(total("Total · Q1"), "445");
     assert_eq!(total("Total · Q4"), "675");
     assert_eq!(total("Total"), "2130");
-    assert!(g.note.as_deref().unwrap_or_default().contains("totals"));
+    assert!(
+        g.note
+            .as_deref()
+            .unwrap_or_default()
+            .contains("are sums RichView computed")
+    );
 }
 
 #[test]

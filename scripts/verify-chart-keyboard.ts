@@ -89,54 +89,58 @@ const FRAME_RING = () => {
   return { shown, selected: frame!.hasAttribute('data-rv-selected'), width, crowding };
 };
 
-/** Sample the sharp band against the unselected canvas, including its arc across the left axis. */
+/** Count the pixels of the outline's ink line round the selected mark, against the unselected canvas: the one colour the style's
+ * ink makes over its paper line (`INK_ALPHA`), (FEA-CH-53 as DRAFT-37 amends it). `outside` counts those left of the
+ * axis, where the outline crosses it. `signature` is the sorted pixel positions, so two inputs that draw the same outline compare equal. */
 const MARK_RING = () => {
   const canvas = document.querySelector<HTMLCanvasElement>('canvas.rv-chart__canvas');
   const ctx = canvas!.getContext('2d'), scale = canvas!.width / canvas!.clientWidth;
   const model = window.__richview!.charts()[0], t = model.target;
   const { plot, observations, items } = model.geometry.panels[t!.panel];
   const o = observations[t!.observation];
+  const paint = document.createElement('canvas').getContext('2d')!;
+  const rgb = (css: string) => {
+    paint.clearRect(0, 0, 1, 1);
+    paint.fillStyle = css;
+    paint.fillRect(0, 0, 1, 1);
+    return [...paint.getImageData(0, 0, 1, 1).data].slice(0, 3);
+  };
+  const theme = JSON.parse(document.querySelector('script[data-rv-payload]')!.textContent!).theme;
+  const [ink, surface] = [rgb(theme.ink), rgb(theme.surface)];
+  const line = ink.map((v, i) => 0.85 * v + 0.15 * surface[i]);
+  // The mark's own box, and where the pointer goes to take the selection over.
+  const boxes: [number, number, number, number][] = [];
   let center = o.at;
-  const outlines = [];
-  // Halfway through the 1.25 px band after the 1.5 px paper edge.
-  const gap = 2.125;
-  const circle = ([x, y]: Point, r: number) => Array.from({ length: 8 }, (_, i) =>
-    [x + (r + gap) * Math.cos(i * Math.PI / 4), y + (r + gap) * Math.sin(i * Math.PI / 4)]);
-  const rect = ([x, y]: Point, w: number, h: number) => [[x - w - gap, y], [x + w + gap, y], [x, y - h - gap], [x, y + h + gap]];
   if (model.geometry.kind === 'line') {
-    for (const dot of o.dots!.length ? o.dots! : [{ at: o.at }]) outlines.push(circle(dot.at, 6));
+    for (const dot of o.dots!.length ? o.dots! : [{ at: o.at }]) boxes.push([dot.at[0] - 6, dot.at[1] - 6, dot.at[0] + 6, dot.at[1] + 6]);
   } else for (const mark of items.filter(i => i.role === 'mark' && i.obs === t!.observation)) {
-    const half = ((mark as typeof mark & { stroke?: { width: number } }).stroke?.width ?? 0) / 2;
     if (mark.kind === 'rect') {
       const r = mark.rect;
       center = [r.x + r.w / 2, r.y + r.h / 2];
-      outlines.push(rect(center, r.w / 2 + half, r.h / 2 + half));
+      boxes.push([r.x, r.y, r.x + r.w, r.y + r.h]);
     } else if (mark.kind === 'point') {
       center = mark.center;
-      const r = 1.6 * mark.radius;
-      outlines.push(mark.shape === 'square' ? rect(center, r * 0.85 + half, r * 0.85 + half) : circle(center, r + half));
+      boxes.push([center[0] - mark.radius, center[1] - mark.radius, center[0] + mark.radius, center[1] + mark.radius]);
     }
   }
-  const pixels = [], outside = [], shares = [];
-  const baseline = window.__unselectedPixels;
-  for (const outline of outlines) {
-    let seen = 0, inside = 0;
-    for (const [x, y] of outline) {
-      const col = Math.floor(x * scale), row = Math.floor(y * scale);
-      const rgb = [...ctx!.getImageData(col, row, 1, 1).data].slice(0, 3);
-      const offset = (row * canvas!.width + col) * 4;
-      const difference = Math.max(...rgb.map((v, k) => Math.abs(v - baseline[offset + k])));
-      pixels.push(rgb);
-      if (x >= plot.x && x < plot.x + plot.w && y >= plot.y && y < plot.y + plot.h) {
-        inside++;
-        if (difference > 12) seen++;
-      } else if (x < plot.x - 1) outside.push(difference);
-    }
-    shares.push(inside ? seen / inside : 0);
+  // The outline lies within 6 px of the mark's edge, on every mark of every type: the paper line reaches 5 px past a line's dot, the ink line 3.25.
+  const reach = 8;
+  const x0 = Math.max(0, Math.floor((Math.min(...boxes.map(b => b[0])) - reach) * scale)), x1 = Math.min(canvas!.width, Math.ceil((Math.max(...boxes.map(b => b[2])) + reach) * scale));
+  const y0 = Math.max(0, Math.floor((Math.min(...boxes.map(b => b[1])) - reach) * scale)), y1 = Math.min(canvas!.height, Math.ceil((Math.max(...boxes.map(b => b[3])) + reach) * scale));
+  const data = ctx!.getImageData(x0, y0, x1 - x0, y1 - y0).data, baseline = window.__unselectedPixels;
+  const positions: number[] = [];
+  let outside = 0;
+  for (let row = y0; row < y1; row++) for (let col = x0; col < x1; col++) {
+    const here = ((row - y0) * (x1 - x0) + (col - x0)) * 4, offset = (row * canvas!.width + col) * 4;
+    const nearInk = [0, 1, 2].every(k => Math.abs(data[here + k] - line[k]) <= 8);
+    const moved = [0, 1, 2].some(k => Math.abs(data[here + k] - baseline[offset + k]) > 12);
+    if (!nearInk || !moved) continue;
+    positions.push(row * canvas!.width + col);
+    if ((col + 0.5) / scale < plot.x - 1) outside++;
   }
   const box = canvas!.getBoundingClientRect();
   const at: Point = [box.x + Math.max(center[0], plot.x + 1), box.y + center[1]];
-  return { ringed: shares.length > 0 && shares.every(s => s >= 0.5), shares, pixels, outside, at, target: t };
+  return { ringed: positions.length >= 24, ink: positions.length, outside, signature: positions.join(','), at, target: t };
 };
 
 /** Sample the scatter fill past the original disc and before the focus band. */
@@ -338,9 +342,9 @@ try {
     await page.evaluate(() => window.__richview!.settled());
     ring.selected = { frame: await page.evaluate(FRAME_RING), mark: await page.evaluate(MARK_RING) };
     expect(`${mode}/${width}: an arrow key's selection hides the frame's ring`, ring.selected.frame.shown, false);
-    expect(`${mode}/${width}: the selected mark gets the ring ${JSON.stringify(ring.selected.mark)}`, ring.selected.mark.ringed, true);
+    expect(`${mode}/${width}: the selected mark gets the outline ${JSON.stringify({ ...ring.selected.mark, signature: undefined })}`, ring.selected.mark.ringed, true);
     if (mode === 'numeric-scatter') {
-      expect(`${mode}/${width}: the outer arc crosses the axis with its scatter point`, ring.selected.mark.outside.some((d: number) => d > 12), true);
+      expect(`${mode}/${width}: the outline crosses the axis with its scatter point`, ring.selected.mark.outside > 0, true);
       ring.selected.fill = await page.evaluate(SCATTER_FILL);
       expect(`${mode}/${width}: the selected scatter fill crosses the axis ${JSON.stringify(ring.selected.fill)}`, ring.selected.fill.painted, true);
     }
@@ -349,7 +353,7 @@ try {
     await page.mouse.move(ring.selected.mark.at[0], ring.selected.mark.at[1], { steps: 3 });
     await page.evaluate(() => window.__richview!.settled());
     ring.pointer = { frame: await page.evaluate(FRAME_RING), mark: await page.evaluate(MARK_RING) };
-    expect(`${mode}/${width}: pointer and keyboard paint identical ring pixels`, JSON.stringify(ring.pointer.mark.pixels), JSON.stringify(ring.selected.mark.pixels));
+    expect(`${mode}/${width}: pointer and keyboard paint identical outline pixels`, ring.pointer.mark.signature, ring.selected.mark.signature);
     expect(`${mode}/${width}: compare the same observation`, JSON.stringify(ring.pointer.mark.target), JSON.stringify(ring.selected.mark.target));
     if (mode === 'numeric-scatter') {
       ring.pointer.fill = await page.evaluate(SCATTER_FILL);
@@ -359,13 +363,13 @@ try {
       await page.keyboard.press('Home');
       await page.evaluate(() => window.__richview!.settled());
       const edge = await page.evaluate(MARK_RING);
-      expect(`${mode}/${width}: the visible arc is drawn at the axis ${JSON.stringify(edge)}`, edge.ringed, true);
-      expect(`${mode}/${width}: the line point's ring crosses the left axis`, edge.outside.some(d => d > 12), true);
+      expect(`${mode}/${width}: the outline is drawn at the axis ${JSON.stringify({ ...edge, signature: undefined })}`, edge.ringed, true);
+      expect(`${mode}/${width}: the line point's outline crosses the left axis`, edge.outside > 0, true);
       await page.mouse.move(...edge.at);
       await page.evaluate(() => window.__richview!.settled());
       ring.edge = { keyboard: edge, pointer: await page.evaluate(MARK_RING) };
       expect(`${mode}/${width}: compare the same observation at the axis`, JSON.stringify(ring.edge.pointer.target), JSON.stringify(edge.target));
-      expect(`${mode}/${width}: pointer paints the same arcs across the axis`, JSON.stringify(ring.edge.pointer.pixels), JSON.stringify(edge.pixels));
+      expect(`${mode}/${width}: pointer paints the same outline across the axis`, ring.edge.pointer.signature, edge.signature);
     }
     await page.keyboard.press('Home');
     await page.keyboard.press('Escape');

@@ -2,17 +2,30 @@
 //! renderer, and the reader's interactions (FEA-CH-39 to FEA-CH-56).
 
 mod atlas;
+#[cfg(feature = "report")]
+mod editor_links;
+#[cfg(feature = "report")]
 mod embeds;
+#[cfg(feature = "report")]
 mod entrance;
 mod gl;
 mod host;
+#[cfg(feature = "report")]
 mod preview;
+#[cfg(feature = "report")]
+mod preview_fit;
+#[cfg(feature = "report")]
 mod reading;
+#[cfg(feature = "report")]
 mod scrolly;
+#[cfg(feature = "report")]
 mod slides;
+#[cfg(feature = "report")]
 mod tables;
+#[cfg(feature = "report")]
 mod tabs;
 
+#[cfg(feature = "report")]
 use std::cell::RefCell;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -49,9 +62,10 @@ pub(crate) fn on(
 ) {
     let closure = Closure::<dyn FnMut(web_sys::Event)>::new(f);
     let _ = target.add_event_listener_with_callback(event, closure.as_ref().unchecked_ref());
-    closure.forget();
+    let _ = closure.into_js_value();
 }
 
+#[cfg(feature = "report")]
 pub(crate) fn query_all(selector: &str) -> Vec<Element> {
     let mut out = Vec::new();
     if let Ok(list) = document().query_selector_all(selector) {
@@ -66,12 +80,14 @@ pub(crate) fn query_all(selector: &str) -> Vec<Element> {
     out
 }
 
+#[cfg(feature = "report")]
 thread_local! {
     static WAITERS: RefCell<Vec<js_sys::Function>> = const { RefCell::new(Vec::new()) };
 }
 
 /// `window.__richview` (FEA-RP-37): `output`, `settled()`, `pending()` and `charts()`, each
 /// mounted chart's geometry model and reading state (DEL-72).
+#[cfg(feature = "report")]
 fn install_hook() -> Result<(), JsValue> {
     let hook = js_sys::Object::new();
     let output = document()
@@ -113,8 +129,8 @@ fn install_hook() -> Result<(), JsValue> {
     });
     js_sys::Reflect::set(&hook, &"pending".into(), pending.as_ref())?;
     pending.forget();
-    let charts = Closure::<dyn FnMut() -> js_sys::Array>::new(|| {
-        host::models()
+    let charts = Closure::<dyn FnMut(JsValue) -> js_sys::Array>::new(|include_data: JsValue| {
+        host::models(include_data.as_bool().unwrap_or(false))
             .iter()
             .filter_map(|model| js_sys::JSON::parse(model).ok())
             .collect()
@@ -126,6 +142,7 @@ fn install_hook() -> Result<(), JsValue> {
 }
 
 /// Resolve every waiting `settled()` once nothing is pending and fonts are loaded.
+#[cfg(feature = "report")]
 pub(crate) fn check_settled() {
     let fonts_loaded = document().fonts().status() == web_sys::FontFaceSetLoadStatus::Loaded;
     if fonts_loaded && host::pending().is_empty() {
@@ -146,6 +163,7 @@ pub(crate) fn check_settled() {
     }
 }
 
+#[cfg(feature = "report")]
 #[wasm_bindgen(start)]
 pub fn start() -> Result<(), JsValue> {
     if web_sys::window().is_none() || web_sys::window().and_then(|w| w.document()).is_none() {
@@ -172,6 +190,8 @@ pub fn start() -> Result<(), JsValue> {
     entrance::start();
     host::start();
     preview::start();
+    editor_links::start();
+    preview_fit::start();
     let target: web_sys::EventTarget = window().into();
     on(&target, "beforeprint", |_| host::print());
     on(&target, "afterprint", |_| host::after_print());
@@ -191,4 +211,14 @@ pub fn start() -> Result<(), JsValue> {
         on(&target, "change", |_| host::motion_changed());
     }
     Ok(())
+}
+
+#[cfg(not(feature = "report"))]
+pub(crate) fn check_settled() {}
+
+fn mark_chart_table(node: &Element) {
+    #[cfg(feature = "report")]
+    tables::mark_table(node);
+    #[cfg(not(feature = "report"))]
+    let _ = node;
 }

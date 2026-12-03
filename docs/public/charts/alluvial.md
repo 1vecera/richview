@@ -8,31 +8,23 @@ Use an alluvial diagram to show how the same items are spread across several cat
 
 ```chart
 type: alluvial
-title: Referred users stay more often than users who came from ads
-subtitle: Users by plan, acquisition channel and outcome, synthetic
+title: Most plastic is burned, even from the sorted bin; glass and paper mostly come back
+subtitle: Household waste by material, the bin it went into and where it ended
 data:
   inline:
-    - {plan: Free, channel: Search, outcome: Stayed, users: 120}
-    - {plan: Free, channel: Search, outcome: Left, users: 180}
-    - {plan: Free, channel: Ads, outcome: Stayed, users: 60}
-    - {plan: Free, channel: Ads, outcome: Left, users: 140}
-    - {plan: Free, channel: Referral, outcome: Stayed, users: 70}
-    - {plan: Free, channel: Referral, outcome: Left, users: 30}
-    - {plan: Basic, channel: Search, outcome: Stayed, users: 90}
-    - {plan: Basic, channel: Search, outcome: Left, users: 40}
-    - {plan: Basic, channel: Ads, outcome: Stayed, users: 50}
-    - {plan: Basic, channel: Ads, outcome: Left, users: 50}
-    - {plan: Basic, channel: Referral, outcome: Stayed, users: 60}
-    - {plan: Basic, channel: Referral, outcome: Left, users: 10}
-    - {plan: Pro, channel: Search, outcome: Stayed, users: 50}
-    - {plan: Pro, channel: Search, outcome: Left, users: 10}
-    - {plan: Pro, channel: Ads, outcome: Stayed, users: 20}
-    - {plan: Pro, channel: Ads, outcome: Left, users: 15}
-    - {plan: Pro, channel: Referral, outcome: Stayed, users: 45}
-    - {plan: Pro, channel: Referral, outcome: Left, users: 5}
-encoding: {dimensions: [plan, channel, outcome], y: users}
+    - { Material: Glass, Bin: Sorted, Fate: Recycled, tonnes: 62 }
+    - { Material: Glass, Bin: Sorted, Fate: Landfill, tonnes: 4 }
+    - { Material: Glass, Bin: Mixed, Fate: Landfill, tonnes: 9 }
+    - { Material: Paper, Bin: Sorted, Fate: Recycled, tonnes: 80 }
+    - { Material: Paper, Bin: Sorted, Fate: Burned, tonnes: 12 }
+    - { Material: Paper, Bin: Mixed, Fate: Burned, tonnes: 18 }
+    - { Material: Plastic, Bin: Sorted, Fate: Recycled, tonnes: 14 }
+    - { Material: Plastic, Bin: Sorted, Fate: Burned, tonnes: 41 }
+    - { Material: Plastic, Bin: Mixed, Fate: Burned, tonnes: 30 }
+    - { Material: Plastic, Bin: Mixed, Fate: Landfill, tonnes: 10 }
+encoding: { dimensions: [Material, Bin, Fate], y: tonnes }
 axes:
-  y: {label: Users}
+  y: { label: Waste (thousand tonnes) }
 ```
 
 ## Source
@@ -40,31 +32,23 @@ axes:
 ````rmd
 ```chart
 type: alluvial
-title: Referred users stay more often than users who came from ads
-subtitle: Users by plan, acquisition channel and outcome, synthetic
+title: Most plastic is burned, even from the sorted bin; glass and paper mostly come back
+subtitle: Household waste by material, the bin it went into and where it ended
 data:
   inline:
-    - {plan: Free, channel: Search, outcome: Stayed, users: 120}
-    - {plan: Free, channel: Search, outcome: Left, users: 180}
-    - {plan: Free, channel: Ads, outcome: Stayed, users: 60}
-    - {plan: Free, channel: Ads, outcome: Left, users: 140}
-    - {plan: Free, channel: Referral, outcome: Stayed, users: 70}
-    - {plan: Free, channel: Referral, outcome: Left, users: 30}
-    - {plan: Basic, channel: Search, outcome: Stayed, users: 90}
-    - {plan: Basic, channel: Search, outcome: Left, users: 40}
-    - {plan: Basic, channel: Ads, outcome: Stayed, users: 50}
-    - {plan: Basic, channel: Ads, outcome: Left, users: 50}
-    - {plan: Basic, channel: Referral, outcome: Stayed, users: 60}
-    - {plan: Basic, channel: Referral, outcome: Left, users: 10}
-    - {plan: Pro, channel: Search, outcome: Stayed, users: 50}
-    - {plan: Pro, channel: Search, outcome: Left, users: 10}
-    - {plan: Pro, channel: Ads, outcome: Stayed, users: 20}
-    - {plan: Pro, channel: Ads, outcome: Left, users: 15}
-    - {plan: Pro, channel: Referral, outcome: Stayed, users: 45}
-    - {plan: Pro, channel: Referral, outcome: Left, users: 5}
-encoding: {dimensions: [plan, channel, outcome], y: users}
+    - { Material: Glass, Bin: Sorted, Fate: Recycled, tonnes: 62 }
+    - { Material: Glass, Bin: Sorted, Fate: Landfill, tonnes: 4 }
+    - { Material: Glass, Bin: Mixed, Fate: Landfill, tonnes: 9 }
+    - { Material: Paper, Bin: Sorted, Fate: Recycled, tonnes: 80 }
+    - { Material: Paper, Bin: Sorted, Fate: Burned, tonnes: 12 }
+    - { Material: Paper, Bin: Mixed, Fate: Burned, tonnes: 18 }
+    - { Material: Plastic, Bin: Sorted, Fate: Recycled, tonnes: 14 }
+    - { Material: Plastic, Bin: Sorted, Fate: Burned, tonnes: 41 }
+    - { Material: Plastic, Bin: Mixed, Fate: Burned, tonnes: 30 }
+    - { Material: Plastic, Bin: Mixed, Fate: Landfill, tonnes: 10 }
+encoding: { dimensions: [Material, Bin, Fate], y: tonnes }
 axes:
-  y: {label: Users}
+  y: { label: Waste (thousand tonnes) }
 ```
 ````
 

@@ -8,18 +8,23 @@ Use a combo chart to read two measures with different units against the same cat
 
 ```chart
 type: combo
-title: Revenue grew by half and the margin gained nine points
-subtitle: Revenue in thousands of dollars, margin in percent
+title: Ice-cream sales rise and fall with the temperature
+subtitle: Litres sold by a seaside kiosk and the mean temperature, March to October
 data:
   inline:
-    - { quarter: Q1, revenue: 120, margin: 18 }
-    - { quarter: Q2, revenue: 150, margin: 22 }
-    - { quarter: Q3, revenue: 135, margin: 20 }
-    - { quarter: Q4, revenue: 180, margin: 27 }
-encoding: {x: quarter, y: revenue, line: margin}
+    - { month: Mar, litres: 140, temp: 7 }
+    - { month: Apr, litres: 220, temp: 12 }
+    - { month: May, litres: 350, temp: 17 }
+    - { month: Jun, litres: 510, temp: 21 }
+    - { month: Jul, litres: 640, temp: 24 }
+    - { month: Aug, litres: 610, temp: 23 }
+    - { month: Sep, litres: 400, temp: 18 }
+    - { month: Oct, litres: 210, temp: 12 }
+encoding: { x: month, y: litres, line: temp }
+auto_annotations: false
 axes:
-  y: {label: Revenue, unit: $}
-  y2: {label: Margin, unit: "%"}
+  y: { label: Ice cream, unit: L }
+  y2: { label: Temperature, unit: °C }
 ```
 
 ## Source
@@ -27,18 +32,23 @@ axes:
 ````rmd
 ```chart
 type: combo
-title: Revenue grew by half and the margin gained nine points
-subtitle: Revenue in thousands of dollars, margin in percent
+title: Ice-cream sales rise and fall with the temperature
+subtitle: Litres sold by a seaside kiosk and the mean temperature, March to October
 data:
   inline:
-    - { quarter: Q1, revenue: 120, margin: 18 }
-    - { quarter: Q2, revenue: 150, margin: 22 }
-    - { quarter: Q3, revenue: 135, margin: 20 }
-    - { quarter: Q4, revenue: 180, margin: 27 }
-encoding: {x: quarter, y: revenue, line: margin}
+    - { month: Mar, litres: 140, temp: 7 }
+    - { month: Apr, litres: 220, temp: 12 }
+    - { month: May, litres: 350, temp: 17 }
+    - { month: Jun, litres: 510, temp: 21 }
+    - { month: Jul, litres: 640, temp: 24 }
+    - { month: Aug, litres: 610, temp: 23 }
+    - { month: Sep, litres: 400, temp: 18 }
+    - { month: Oct, litres: 210, temp: 12 }
+encoding: { x: month, y: litres, line: temp }
+auto_annotations: false
 axes:
-  y: {label: Revenue, unit: $}
-  y2: {label: Margin, unit: "%"}
+  y: { label: Ice cream, unit: L }
+  y2: { label: Temperature, unit: °C }
 ```
 ````
 

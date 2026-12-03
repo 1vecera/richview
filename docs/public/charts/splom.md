@@ -8,25 +8,43 @@ Use a scatterplot matrix to look at every pair of several measures at once and t
 
 ```chart
 type: splom
-title: Gentoo penguins are heavier, with longer flippers and shallower bills
-subtitle: Twelve penguins, every pair of four measurements
+title: Thicker cherry trees hold far more timber; height tells much less
+subtitle: Diameter in inches, height in feet and timber volume in cubic feet of 31 felled black cherry trees
 data:
   inline:
-    - {species: Adelie, bill: 39, flipper: 181, mass: 3750, depth: 18.7}
-    - {species: Adelie, bill: 40, flipper: 186, mass: 3800, depth: 18.0}
-    - {species: Adelie, bill: 38, flipper: 190, mass: 3250, depth: 17.4}
-    - {species: Adelie, bill: 36, flipper: 195, mass: 3450, depth: 19.3}
-    - {species: Chinstrap, bill: 46, flipper: 192, mass: 3500, depth: 17.9}
-    - {species: Chinstrap, bill: 50, flipper: 196, mass: 3900, depth: 19.5}
-    - {species: Chinstrap, bill: 49, flipper: 193, mass: 3650, depth: 19.1}
-    - {species: Chinstrap, bill: 51, flipper: 195, mass: 3750, depth: 18.7}
-    - {species: Gentoo, bill: 46, flipper: 211, mass: 4500, depth: 13.7}
-    - {species: Gentoo, bill: 48, flipper: 222, mass: 5400, depth: 14.3}
-    - {species: Gentoo, bill: 50, flipper: 230, mass: 5700, depth: 15.2}
-    - {species: Gentoo, bill: 47, flipper: 215, mass: 4750, depth: 14.5}
+    - { Diameter: 8.3, Height: 70, Volume: 10.3 }
+    - { Diameter: 8.6, Height: 65, Volume: 10.3 }
+    - { Diameter: 8.8, Height: 63, Volume: 10.2 }
+    - { Diameter: 10.5, Height: 72, Volume: 16.4 }
+    - { Diameter: 10.7, Height: 81, Volume: 18.8 }
+    - { Diameter: 10.8, Height: 83, Volume: 19.7 }
+    - { Diameter: 11.0, Height: 66, Volume: 15.6 }
+    - { Diameter: 11.0, Height: 75, Volume: 18.2 }
+    - { Diameter: 11.1, Height: 80, Volume: 22.6 }
+    - { Diameter: 11.2, Height: 75, Volume: 19.9 }
+    - { Diameter: 11.3, Height: 79, Volume: 24.2 }
+    - { Diameter: 11.4, Height: 76, Volume: 21.0 }
+    - { Diameter: 11.4, Height: 76, Volume: 21.4 }
+    - { Diameter: 11.7, Height: 69, Volume: 21.3 }
+    - { Diameter: 12.0, Height: 75, Volume: 19.1 }
+    - { Diameter: 12.9, Height: 74, Volume: 22.2 }
+    - { Diameter: 12.9, Height: 85, Volume: 33.8 }
+    - { Diameter: 13.3, Height: 86, Volume: 27.4 }
+    - { Diameter: 13.7, Height: 71, Volume: 25.7 }
+    - { Diameter: 13.8, Height: 64, Volume: 24.9 }
+    - { Diameter: 14.0, Height: 78, Volume: 34.5 }
+    - { Diameter: 14.2, Height: 80, Volume: 31.7 }
+    - { Diameter: 14.5, Height: 74, Volume: 36.3 }
+    - { Diameter: 16.0, Height: 72, Volume: 38.3 }
+    - { Diameter: 16.3, Height: 77, Volume: 42.6 }
+    - { Diameter: 17.3, Height: 81, Volume: 55.4 }
+    - { Diameter: 17.5, Height: 82, Volume: 55.7 }
+    - { Diameter: 17.9, Height: 80, Volume: 58.3 }
+    - { Diameter: 18.0, Height: 80, Volume: 51.5 }
+    - { Diameter: 18.0, Height: 80, Volume: 51.0 }
+    - { Diameter: 20.6, Height: 87, Volume: 77.0 }
 encoding:
-  dimensions: [bill, flipper, mass, depth]
-  color: species
+  dimensions: [Diameter, Height, Volume]
 ```
 
 ## Source
@@ -34,27 +52,47 @@ encoding:
 ````rmd
 ```chart
 type: splom
-title: Gentoo penguins are heavier, with longer flippers and shallower bills
-subtitle: Twelve penguins, every pair of four measurements
+title: Thicker cherry trees hold far more timber; height tells much less
+subtitle: Diameter in inches, height in feet and timber volume in cubic feet of 31 felled black cherry trees
 data:
   inline:
-    - {species: Adelie, bill: 39, flipper: 181, mass: 3750, depth: 18.7}
-    - {species: Adelie, bill: 40, flipper: 186, mass: 3800, depth: 18.0}
-    - {species: Adelie, bill: 38, flipper: 190, mass: 3250, depth: 17.4}
-    - {species: Adelie, bill: 36, flipper: 195, mass: 3450, depth: 19.3}
-    - {species: Chinstrap, bill: 46, flipper: 192, mass: 3500, depth: 17.9}
-    - {species: Chinstrap, bill: 50, flipper: 196, mass: 3900, depth: 19.5}
-    - {species: Chinstrap, bill: 49, flipper: 193, mass: 3650, depth: 19.1}
-    - {species: Chinstrap, bill: 51, flipper: 195, mass: 3750, depth: 18.7}
-    - {species: Gentoo, bill: 46, flipper: 211, mass: 4500, depth: 13.7}
-    - {species: Gentoo, bill: 48, flipper: 222, mass: 5400, depth: 14.3}
-    - {species: Gentoo, bill: 50, flipper: 230, mass: 5700, depth: 15.2}
-    - {species: Gentoo, bill: 47, flipper: 215, mass: 4750, depth: 14.5}
+    - { Diameter: 8.3, Height: 70, Volume: 10.3 }
+    - { Diameter: 8.6, Height: 65, Volume: 10.3 }
+    - { Diameter: 8.8, Height: 63, Volume: 10.2 }
+    - { Diameter: 10.5, Height: 72, Volume: 16.4 }
+    - { Diameter: 10.7, Height: 81, Volume: 18.8 }
+    - { Diameter: 10.8, Height: 83, Volume: 19.7 }
+    - { Diameter: 11.0, Height: 66, Volume: 15.6 }
+    - { Diameter: 11.0, Height: 75, Volume: 18.2 }
+    - { Diameter: 11.1, Height: 80, Volume: 22.6 }
+    - { Diameter: 11.2, Height: 75, Volume: 19.9 }
+    - { Diameter: 11.3, Height: 79, Volume: 24.2 }
+    - { Diameter: 11.4, Height: 76, Volume: 21.0 }
+    - { Diameter: 11.4, Height: 76, Volume: 21.4 }
+    - { Diameter: 11.7, Height: 69, Volume: 21.3 }
+    - { Diameter: 12.0, Height: 75, Volume: 19.1 }
+    - { Diameter: 12.9, Height: 74, Volume: 22.2 }
+    - { Diameter: 12.9, Height: 85, Volume: 33.8 }
+    - { Diameter: 13.3, Height: 86, Volume: 27.4 }
+    - { Diameter: 13.7, Height: 71, Volume: 25.7 }
+    - { Diameter: 13.8, Height: 64, Volume: 24.9 }
+    - { Diameter: 14.0, Height: 78, Volume: 34.5 }
+    - { Diameter: 14.2, Height: 80, Volume: 31.7 }
+    - { Diameter: 14.5, Height: 74, Volume: 36.3 }
+    - { Diameter: 16.0, Height: 72, Volume: 38.3 }
+    - { Diameter: 16.3, Height: 77, Volume: 42.6 }
+    - { Diameter: 17.3, Height: 81, Volume: 55.4 }
+    - { Diameter: 17.5, Height: 82, Volume: 55.7 }
+    - { Diameter: 17.9, Height: 80, Volume: 58.3 }
+    - { Diameter: 18.0, Height: 80, Volume: 51.5 }
+    - { Diameter: 18.0, Height: 80, Volume: 51.0 }
+    - { Diameter: 20.6, Height: 87, Volume: 77.0 }
 encoding:
-  dimensions: [bill, flipper, mass, depth]
-  color: species
+  dimensions: [Diameter, Height, Volume]
 ```
 ````
+
+*Data: the 31 black cherry trees of the Minitab Student Handbook (Ryan, Joiner and Ryan, 1976), distributed with R as `trees`. The diameter is measured 4 ft 6 in above the ground.*
 
 ## Fields that matter
 
@@ -70,6 +108,6 @@ encoding:
 
 ## Interactions
 
-- Hover or focus a point to read the row's values in that cell, or a diagonal or upper cell for the range or the correlation. The point grows and takes a ring in its own colour, as a scatter point does.
+- Hover or focus a point to read the row's values in that cell, or a diagonal or upper cell for the range or the correlation. The point grows and takes the dark outline, as a scatter point does.
 - Click a legend entry to remove a group and back.
 - Open the Table view, Download PNG or CSV, or Expand the chart.

@@ -9,6 +9,7 @@ publish = false
 [dependencies]
 base64 = "0.22"
 richview-app = { path = "../richview-app" }
+richview-chart-spec = { path = "../richview-chart-spec", features = ["svg-fonts"] }
 richview-core = { path = "../richview-core" }
 richview-editor = { path = "../richview-editor" }
 richview-share = { path = "../richview-share" }
@@ -21,4 +22,5 @@ zopfli = { version = "0.8.4", default-features = false, features = ["gzip"] }
 cargo-config2 = "=0.1.45"
 
 [dev-dependencies]
+richview-chart = { path = "../../richview-chart" }
 tempfile = "3"

@@ -1,9 +1,9 @@
 //! Packed bubbles: one circle for each named part, as large in area as its value, packed
 //! together without overlap and coloured by group. The packing is deterministic: circles go in
 //! from the largest to the smallest, each at the first free place along a spiral out of the
-//! centre. A name is written inside its circle when it fits and is otherwise reported, never
-//! clipped (FEA-CH-26). Equal values are equal areas in every panel and at every size
-//! (FEA-CH-42).
+//! centre. A name is written inside its circle when it fits, on one line or on two, and is
+//! otherwise reported, never clipped (FEA-CH-26). Equal values are equal areas in every panel
+//! and at every size (FEA-CH-42).
 
 use super::graph;
 use super::kit;
@@ -27,6 +27,8 @@ const MIN_SHARE: f64 = 1.0 / 400.0;
 /// Most steps along the spiral for one circle.
 const MAX_STEPS: usize = 200_000;
 const SEPARATION: f64 = 1.5;
+/// Most lines a name takes inside its circle.
+const NAME_LINES: usize = 2;
 
 /// One part: its row, group, value and, once packed, its place in units of the square root of
 /// the value.
@@ -382,13 +384,14 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
                 series: Some(b.group),
                 obs: Some(index),
             });
-            // The name when it fits the chord at the text's height; otherwise reported.
+            // The name on one line when it fits the chord at the text's height, on two when both
+            // fit the shorter chord at the pair's outer edges; otherwise reported.
             let ink = if color::contrast(ctx.style.ink, base) >= color::contrast(ctx.style.surface, base) {
                 ctx.style.ink
             } else {
                 ctx.style.surface
             };
-            let available = 2.0 * (r * r - (lh / 2.0).powi(2)).max(0.0).sqrt() - 6.0;
+            let chord = |half: f64| 2.0 * (r * r - half * half).max(0.0).sqrt() - 6.0;
             let text = ctx.text_mid(
                 &b.name,
                 centre[0],
@@ -398,8 +401,15 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
                 Role::Label,
                 ink,
             );
-            if text.bounds.w <= available {
+            let pair = ctx.style.font.wrap(&b.name, ctx.size(), chord(lh), NAME_LINES);
+            if text.bounds.w <= chord(lh / 2.0) {
                 labels.push(Item::Text(text));
+            } else if pair.len() == NAME_LINES && pair.iter().all(|line| ctx.text_width(line) <= chord(lh)) {
+                for (n, line) in pair.iter().enumerate() {
+                    let at = centre[1] + (n as f64 - 0.5) * lh;
+                    let row = ctx.text_mid(line, centre[0], at, Anchor::Middle, Face::Data, Role::Label, ink);
+                    labels.push(Item::Text(row));
+                }
             } else {
                 ctx.drop_label(
                     &b.name,
@@ -425,7 +435,9 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
     }
     if too_small > 0 {
         ctx.note.push(format!(
-            "{too_small} parts are too small to draw and are only in the table and the keyboard order"
+            "{} too small to draw and {} only in the table and the keyboard order",
+            super::count(too_small, "part is", "parts are"),
+            super::verb(too_small, "is", "are")
         ));
     }
     ctx.note

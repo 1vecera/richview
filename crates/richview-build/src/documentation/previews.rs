@@ -225,7 +225,7 @@ pub(super) const MORE_ELEMENTS: &[(&str, &str, &str, &str, &str)] = &[
         "Panels the reader switches between.",
         "authoring",
         "split-a-long-report-into-tabs",
-        "<span class=\"docs-mini__tabs\"><b>Overview</b><span>Detail</span><span>Method</span></span>",
+        "<span class=\"docs-mini__tabs\"><b>Chart</b><span>Data</span><span>Notes</span></span>",
     ),
     (
         "Contents",

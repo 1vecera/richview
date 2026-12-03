@@ -8,25 +8,25 @@ Use a rose chart for a cycle, such as months of a year, where the shape around t
 
 ```chart
 type: rose
-title: Rain peaks in July
-subtitle: Rainfall per month
+title: The lake has two seasons, swimmers in July and skaters in January
+subtitle: Visitors to the lake per month, in thousands
 data:
   inline:
-    - { month: Jan, mm: 30 }
-    - { month: Feb, mm: 25 }
-    - { month: Mar, mm: 40 }
-    - { month: Apr, mm: 55 }
-    - { month: May, mm: 80 }
-    - { month: Jun, mm: 95 }
-    - { month: Jul, mm: 110 }
-    - { month: Aug, mm: 100 }
-    - { month: Sep, mm: 70 }
-    - { month: Oct, mm: 50 }
-    - { month: Nov, mm: 45 }
-    - { month: Dec, mm: 35 }
-encoding: {x: month, y: mm}
+    - { month: Jan, visitors: 18 }
+    - { month: Feb, visitors: 15 }
+    - { month: Mar, visitors: 7 }
+    - { month: Apr, visitors: 6 }
+    - { month: May, visitors: 11 }
+    - { month: Jun, visitors: 19 }
+    - { month: Jul, visitors: 27 }
+    - { month: Aug, visitors: 24 }
+    - { month: Sep, visitors: 12 }
+    - { month: Oct, visitors: 7 }
+    - { month: Nov, visitors: 5 }
+    - { month: Dec, visitors: 10 }
+encoding: { x: month, y: visitors }
 axes:
-  y: {label: Rainfall (mm)}
+  y: { label: Visitors (thousand) }
 ```
 
 ## Source
@@ -34,25 +34,25 @@ axes:
 ````rmd
 ```chart
 type: rose
-title: Rain peaks in July
-subtitle: Rainfall per month
+title: The lake has two seasons, swimmers in July and skaters in January
+subtitle: Visitors to the lake per month, in thousands
 data:
   inline:
-    - { month: Jan, mm: 30 }
-    - { month: Feb, mm: 25 }
-    - { month: Mar, mm: 40 }
-    - { month: Apr, mm: 55 }
-    - { month: May, mm: 80 }
-    - { month: Jun, mm: 95 }
-    - { month: Jul, mm: 110 }
-    - { month: Aug, mm: 100 }
-    - { month: Sep, mm: 70 }
-    - { month: Oct, mm: 50 }
-    - { month: Nov, mm: 45 }
-    - { month: Dec, mm: 35 }
-encoding: {x: month, y: mm}
+    - { month: Jan, visitors: 18 }
+    - { month: Feb, visitors: 15 }
+    - { month: Mar, visitors: 7 }
+    - { month: Apr, visitors: 6 }
+    - { month: May, visitors: 11 }
+    - { month: Jun, visitors: 19 }
+    - { month: Jul, visitors: 27 }
+    - { month: Aug, visitors: 24 }
+    - { month: Sep, visitors: 12 }
+    - { month: Oct, visitors: 7 }
+    - { month: Nov, visitors: 5 }
+    - { month: Dec, visitors: 10 }
+encoding: { x: month, y: visitors }
 axes:
-  y: {label: Rainfall (mm)}
+  y: { label: Visitors (thousand) }
 ```
 ````
 

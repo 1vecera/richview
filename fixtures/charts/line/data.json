@@ -1,0 +1,8 @@
+[
+  {"date": "2026-02-01", "country": "CZ", "share": 0.201234567},
+  {"date": "2026-03-01", "country": "CZ", "share": 0.287654321},
+  {"date": "2026-04-01", "country": "CZ", "share": 0.31},
+  {"date": "2026-02-01", "country": "SK", "share": 0.23},
+  {"date": "2026-03-01", "country": "SK", "share": 0.22},
+  {"date": "2026-04-01", "country": "SK", "share": 0.24}
+]

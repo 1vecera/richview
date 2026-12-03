@@ -77,6 +77,15 @@ pub fn civil(ms: i64) -> Civil {
     }
 }
 
+/// Format a UTC epoch timestamp with millisecond precision.
+pub fn iso_millis(ms: i64) -> String {
+    let c = civil(ms);
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",
+        c.year, c.month, c.day, c.hour, c.minute, c.second, c.millis
+    )
+}
+
 pub fn ms_from_civil(year: i64, month: u32, day: u32) -> i64 {
     days_from_civil(year, month, day) * MS_DAY
 }

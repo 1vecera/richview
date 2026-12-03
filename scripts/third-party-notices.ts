@@ -48,6 +48,7 @@ const fallback: Record<string, Fallback | undefined> = {
   'duckdb@1.10506.1': { file: 'duckdb.txt', revision: '2d25cb2a4e6c477e9d48db9b22fa67d80c859b1e', origin: 'upstream', path: 'LICENSE' },
   'instant-xml@0.7.6': { file: 'spdx-apache.txt', revision: '63bf1953fe7b7838770ba4e8d11651c229960523', origin: 'SPDX' },
   'instant-xml-macros@0.7.2': { file: 'spdx-apache.txt', revision: 'd3101874c2ba1b4081d581590d43736de9b5e67c', origin: 'SPDX' },
+  'wuff@0.2.10': { file: 'wuff.txt', revision: '0bb77cb3448100b8f560abf796014c8b85d75e23', origin: 'upstream', path: 'LICENSE' },
 };
 const licenseName = /^(?:(?:licen[cs]e|copying|notice|unlicense)(?:[._-].*)?|(?:mit|apache|bsd)[-_]licen[cs]e(?:[._-].*)?)$/i;
 const mplNames = new Set(['cssparser', 'dtoa-short']);

@@ -87,7 +87,7 @@ edges:
 
 ## Interactions
 
-- Point at a card to read its details and the cards before and after it. Its border strengthens and a ring follows the same outline. Use the arrow keys to select a mark and see the same ring and readout.
+- Point at a card to read its details and the cards before and after it. A dark outline follows its border. Use the arrow keys to select a mark and see the same outline and readout.
 - Hover or focus a line to read the cards it joins and its label.
 - Move through the cards with the keyboard in reading order, then the lines.
 - Open the Table view, Download PNG or CSV, or Expand the chart.

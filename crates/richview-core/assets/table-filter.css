@@ -24,8 +24,8 @@
 }
 .rv-table__filter input:focus-visible { outline: 2px solid var(--rv-link); outline-offset: 2px; }
 .rv-table__status { font-variant-numeric: lining-nums tabular-nums; }
-/* The title of a table with a filter stands above the box, set as the caption it was. */
-.rv-report__body p.rv-table__title { margin: 0; max-width: none; font-size: var(--rv-size-small); line-height: 1.45; }
+/* The title of a table with a filter stands above the box, set as the caption it was: in the face of a chart's title. */
+.rv-report__body p.rv-table__title { margin: 0; max-width: none; }
 .rv-table tr[hidden] { display: none; }
 /* The edge cues of a box that scrolls sideways span the title and the box too. */
 .rv-table[data-rv-filter][data-rv-cues]::before, .rv-table[data-rv-filter][data-rv-cues]::after { grid-row: 1 / span 6; }

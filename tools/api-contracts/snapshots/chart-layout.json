@@ -59,6 +59,11 @@
         "privateFields": false
       },
       {
+        "name": "IndexedLine",
+        "kind": "use",
+        "declaration": "pub use cartesian : : IndexedLine ;"
+      },
+      {
         "name": "KEY_TURN",
         "kind": "use",
         "declaration": "pub use project3d : : KEY_TURN ;"
@@ -79,6 +84,7 @@
         "declaration": "# [ derive ( Debug , Clone , PartialEq , Serialize , Deserialize , Default ) ] # [ serde ( rename_all = \"camelCase\" , default ) ] pub struct Options",
         "publicFields": [
           "pub width : f64",
+          "# [ serde ( skip_serializing_if = \"Option::is_none\" ) ] pub draw_scale : Option < f64 >",
           "pub lang : String",
           "pub colors : Vec < ( String , usize ) >",
           "pub hidden : Vec < String >",
@@ -110,6 +116,11 @@
         "declaration": "pub use project3d : : between_views ;"
       },
       {
+        "name": "canvas_draw_scale",
+        "kind": "fn",
+        "declaration": "pub fn canvas_draw_scale ( css_width : f64 , dpr : f64 ) - > f64"
+      },
+      {
         "name": "flow_table_rows",
         "kind": "fn",
         "declaration": "pub fn flow_table_rows ( block : & Value ) - > Option < Vec < Value > >"
@@ -127,6 +138,21 @@
             "kind": "fn",
             "declaration": "fn default ( ) - > Self",
             "default": true
+          }
+        ]
+      },
+      {
+        "name": "impl Prepared",
+        "kind": "impl",
+        "types": [
+          "Prepared"
+        ],
+        "declaration": "impl Prepared",
+        "members": [
+          {
+            "name": "paired",
+            "kind": "fn",
+            "declaration": "pub fn paired ( ) - > ( Self , Self )"
           }
         ]
       },
@@ -150,6 +176,16 @@
         "name": "layout",
         "kind": "fn",
         "declaration": "pub fn layout ( block : & ChartBlock , rows : & [ Value ] , theme : & ChartTheme , opts : & Options ) - > Geometry"
+      },
+      {
+        "name": "layout_columns_indexed",
+        "kind": "fn",
+        "declaration": "pub fn layout_columns_indexed < ' a > ( block : & ' a ChartBlock , columns : & ' a crate : : columns : : View < ' a > , theme : & ' a ChartTheme , opts : & ' a Options , prepared : & ' a Prepared , ) - > Geometry"
+      },
+      {
+        "name": "layout_columns_prepared_reusing",
+        "kind": "fn",
+        "declaration": "pub fn layout_columns_prepared_reusing < ' a > ( block : & ' a ChartBlock , columns : & ' a crate : : columns : : View < ' a > , theme : & ' a ChartTheme , opts : & ' a Options , prepared : & ' a Prepared , observations : Vec < Vec < Observation > > , ) - > Geometry"
       },
       {
         "name": "layout_prepared",
@@ -184,6 +220,39 @@
         "privateFields": false
       },
       {
+        "name": "Geometry",
+        "kind": "struct",
+        "declaration": "# [ derive ( Debug , Clone , PartialEq , Serialize ) ] pub struct Geometry",
+        "publicFields": [
+          "pub kind : String",
+          "pub width : f64",
+          "pub height : f64",
+          "pub background : Rgba",
+          "pub series : Vec < Series >",
+          "# [ serde ( skip_serializing_if = \"Option::is_none\" ) ] pub legend : Option < Legend >",
+          "pub panels : Vec < Panel >",
+          "# [ serde ( skip ) ] pub indexed : Vec < Option < crate : : layout : : IndexedLine > >",
+          "# [ serde ( skip_serializing_if = \"Vec::is_empty\" ) ] pub figure_items : Vec < Item >",
+          "# [ serde ( skip_serializing_if = \"Option::is_none\" ) ] pub note : Option < String >",
+          "pub summary : String",
+          "pub checks : Vec < Check >",
+          "pub dropped : Vec < Dropped >",
+          "# [ serde ( skip_serializing_if = \"Option::is_none\" ) ] pub entrance : Option < Entrance >",
+          "# [ serde ( skip ) ] pub timing : crate : : motion : : Profile",
+          "# [ serde ( skip_serializing_if = \"Option::is_none\" ) ] pub failure : Option < String >",
+          "# [ serde ( skip ) ] pub fit : crate : : layout : : Fit",
+          "# [ serde ( skip_serializing_if = \"Vec::is_empty\" ) ] pub derived : Vec < crate : : derived : : Derived >"
+        ],
+        "privateFields": false
+      },
+      {
+        "name": "IndexedLine",
+        "kind": "struct",
+        "declaration": "# [ derive ( Clone ) ] pub struct IndexedLine",
+        "publicFields": [],
+        "privateFields": true
+      },
+      {
         "name": "Item",
         "kind": "enum",
         "declaration": "# [ derive ( Debug , Clone , PartialEq , Serialize ) ] # [ serde ( tag = \"kind\" , rename_all = \"lowercase\" ) ] pub enum Item",
@@ -213,6 +282,15 @@
         "privateFields": false
       },
       {
+        "name": "ObservationRef",
+        "kind": "enum",
+        "declaration": "pub enum ObservationRef < ' a >",
+        "variants": [
+          "Borrowed ( & ' a Observation )",
+          "Shared ( Rc < Observation > )"
+        ]
+      },
+      {
         "name": "Readout",
         "kind": "struct",
         "declaration": "# [ derive ( Debug , Clone , PartialEq , Serialize , Default ) ] pub struct Readout",
@@ -235,6 +313,131 @@
           "# [ serde ( skip ) ] pub label : Option < String >"
         ],
         "privateFields": false
+      },
+      {
+        "name": "impl Geometry",
+        "kind": "impl",
+        "types": [
+          "Geometry"
+        ],
+        "declaration": "impl Geometry",
+        "members": [
+          {
+            "name": "attribute_marks",
+            "kind": "fn",
+            "declaration": "pub fn attribute_marks ( & mut self )"
+          },
+          {
+            "name": "expand_indexed",
+            "kind": "fn",
+            "declaration": "pub fn expand_indexed ( & mut self )"
+          },
+          {
+            "name": "items",
+            "kind": "fn",
+            "declaration": "pub fn items ( & self ) - > impl Iterator < Item = & Item >"
+          },
+          {
+            "name": "mark_count",
+            "kind": "fn",
+            "declaration": "pub fn mark_count ( & self ) - > usize"
+          },
+          {
+            "name": "mark_ids",
+            "kind": "fn",
+            "declaration": "pub fn mark_ids ( & self ) - > Vec < String >"
+          },
+          {
+            "name": "mark_texts",
+            "kind": "fn",
+            "declaration": "pub fn mark_texts ( & self ) - > Vec < MarkText >"
+          },
+          {
+            "name": "observation",
+            "kind": "fn",
+            "declaration": "pub fn observation ( & self , panel : usize , index : usize ) - > Option < ObservationRef < ' _ > >"
+          },
+          {
+            "name": "observation_count",
+            "kind": "fn",
+            "declaration": "pub fn observation_count ( & self , panel : usize ) - > usize"
+          },
+          {
+            "name": "restore_value_drop_text",
+            "kind": "fn",
+            "declaration": "pub fn restore_value_drop_text ( & mut self )"
+          },
+          {
+            "name": "set_mark_texts",
+            "kind": "fn",
+            "declaration": "pub fn set_mark_texts ( & mut self , texts : & [ MarkText ] ) - > bool"
+          },
+          {
+            "name": "set_mark_texts_or_lines",
+            "kind": "fn",
+            "declaration": "pub fn set_mark_texts_or_lines ( & mut self , texts : & [ MarkText ] , lines : & [ Option < [ usize ; 3 ] > ] ) - > bool"
+          },
+          {
+            "name": "value_text_lines",
+            "kind": "fn",
+            "declaration": "pub fn value_text_lines ( & self ) - > Vec < Option < [ usize ; 3 ] > >"
+          }
+        ]
+      },
+      {
+        "name": "impl IndexedLine",
+        "kind": "impl",
+        "types": [
+          "IndexedLine"
+        ],
+        "declaration": "impl IndexedLine",
+        "members": [
+          {
+            "name": "dots_near",
+            "kind": "fn",
+            "declaration": "pub fn dots_near ( & self , text : Rect , series : usize ) - > Vec < [ f64 ; 2 ] >"
+          },
+          {
+            "name": "get",
+            "kind": "fn",
+            "declaration": "pub fn get ( & self , index : usize ) - > Option < Rc < Observation > >"
+          },
+          {
+            "name": "is_empty",
+            "kind": "fn",
+            "declaration": "pub fn is_empty ( & self ) - > bool"
+          },
+          {
+            "name": "keyboard_at",
+            "kind": "fn",
+            "declaration": "pub fn keyboard_at ( & self , rank : usize ) - > Option < usize >"
+          },
+          {
+            "name": "keyboard_rank",
+            "kind": "fn",
+            "declaration": "pub fn keyboard_rank ( & self , index : usize ) - > Option < usize >"
+          },
+          {
+            "name": "len",
+            "kind": "fn",
+            "declaration": "pub fn len ( & self ) - > usize"
+          },
+          {
+            "name": "nearest",
+            "kind": "fn",
+            "declaration": "pub fn nearest ( & self , x : f64 ) - > Option < usize >"
+          },
+          {
+            "name": "nearest_anchor",
+            "kind": "fn",
+            "declaration": "pub fn nearest_anchor ( & self , point : [ f64 ; 2 ] ) - > Option < usize >"
+          },
+          {
+            "name": "x",
+            "kind": "fn",
+            "declaration": "pub fn x ( & self , index : usize ) - > Option < f64 >"
+          }
+        ]
       },
       {
         "name": "impl Item",
@@ -262,6 +465,22 @@
         ]
       },
       {
+        "name": "impl PartialEq for IndexedLine",
+        "kind": "impl",
+        "types": [
+          "IndexedLine"
+        ],
+        "declaration": "impl PartialEq for IndexedLine",
+        "members": [
+          {
+            "name": "eq",
+            "kind": "fn",
+            "declaration": "fn eq ( & self , other : & Self ) - > bool",
+            "default": true
+          }
+        ]
+      },
+      {
         "name": "impl ReadoutLine",
         "kind": "impl",
         "types": [
@@ -273,6 +492,43 @@
             "name": "printed",
             "kind": "fn",
             "declaration": "pub fn printed ( & self ) - > & str"
+          }
+        ]
+      },
+      {
+        "name": "impl std : : fmt : : Debug for IndexedLine",
+        "kind": "impl",
+        "types": [
+          "IndexedLine"
+        ],
+        "declaration": "impl std : : fmt : : Debug for IndexedLine",
+        "members": [
+          {
+            "name": "fmt",
+            "kind": "fn",
+            "declaration": "fn fmt ( & self , f : & mut std : : fmt : : Formatter < ' _ > ) - > std : : fmt : : Result",
+            "default": true
+          }
+        ]
+      },
+      {
+        "name": "impl std : : ops : : Deref for ObservationRef < ' _ >",
+        "kind": "impl",
+        "types": [
+          "ObservationRef"
+        ],
+        "declaration": "impl std : : ops : : Deref for ObservationRef < ' _ >",
+        "members": [
+          {
+            "name": "Target",
+            "kind": "type",
+            "declaration": "type Target = Observation"
+          },
+          {
+            "name": "deref",
+            "kind": "fn",
+            "declaration": "fn deref ( & self ) - > & Self : : Target",
+            "default": true
           }
         ]
       }

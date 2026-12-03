@@ -291,7 +291,7 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
             min: Some(plot_y[0]),
             max: Some(plot_y[1]),
         };
-        let frame = kit::xy_frame(
+        let mut frame = kit::xy_frame(
             ctx,
             &plan,
             outer,
@@ -299,6 +299,10 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
             Some(&x_title),
             &side,
         );
+        // Values on one side of zero: the plot passes zero only for a hexagon's height.
+        if ye[0] >= 0.0 || ye[1] <= 0.0 {
+            kit::soft_zero_line(ctx, &mut frame.items);
+        }
         let screen = |px: f64, py: f64| {
             [
                 frame.x(x_extent[0] + px / pw * x_span),

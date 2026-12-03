@@ -509,7 +509,7 @@ fn examples(text: &str) -> Vec<Example> {
 }
 
 /// Use the real downloadable report's resources for snippets explicitly naming that context.
-fn example_report(example: &Example, dir: &Path) -> Result<Option<String>, String> {
+fn example_report(example: &Example, page: &Path, dir: &Path) -> Result<Option<String>, String> {
     let info: Vec<_> = example.info.split_whitespace().collect();
     let language = info.first().copied().unwrap_or("");
     let context = info.iter().find_map(|word| word.strip_prefix("context="));
@@ -599,6 +599,44 @@ fn example_report(example: &Example, dir: &Path) -> Result<Option<String>, Strin
             Ok(None)
         }
         "text" => Ok(None), // Literal output and directory trees, not report input.
+        "ts" | "tsx" | "html" | "python" | "rust" => {
+            // These are host-language samples. The first-chart run from a built artefact in
+            // a clean directory proves the host examples.
+            let relative = page.strip_prefix(workspace()).unwrap_or(page);
+            let chart_pages = [
+                "docs/public/charts-library.md",
+                "docs/public/charts-javascript.md",
+                "docs/public/charts-python.md",
+                "docs/public/charts-rust.md",
+                "docs/public/charts-spec.md",
+            ];
+            if !chart_pages.iter().any(|&name| relative == Path::new(name)) {
+                return Err(format!(
+                    "host-language fence {language:?} is only allowed on the five RichView Charts pages"
+                ));
+            }
+            if language == "python" {
+                let mut child = Command::new("python3")
+                    .args(["-c", "import ast,sys; ast.parse(sys.stdin.read())"])
+                    .stdin(std::process::Stdio::piped())
+                    .stderr(std::process::Stdio::piped())
+                    .spawn()
+                    .map_err(|error| format!("cannot start Python syntax check: {error}"))?;
+                child
+                    .stdin
+                    .take()
+                    .unwrap()
+                    .write_all(example.source.as_bytes())
+                    .map_err(|error| error.to_string())?;
+                let output = child
+                    .wait_with_output()
+                    .map_err(|error| error.to_string())?;
+                if !output.status.success() {
+                    return Err(String::from_utf8_lossy(&output.stderr).into_owned());
+                }
+            }
+            Ok(None)
+        }
         "sh" | "shell" | "bash" => {
             let mut child = Command::new("bash")
                 .args(["-n", "-s"])
@@ -627,9 +665,9 @@ fn example_report(example: &Example, dir: &Path) -> Result<Option<String>, Strin
     }
 }
 
-fn check_example(example: &Example) -> Result<(), String> {
+fn check_example(example: &Example, page: &Path) -> Result<(), String> {
     let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
-    let Some(source) = example_report(example, dir.path())? else {
+    let Some(source) = example_report(example, page, dir.path())? else {
         return Ok(());
     };
     let name = if example.info.split_whitespace().next() == Some("rslide") {
@@ -670,7 +708,7 @@ fn every_documented_report_example_passes_check_in_its_declared_context() {
     let mut wrong = Vec::new();
     for file in authoring_docs() {
         for example in examples(&std::fs::read_to_string(&file).unwrap()) {
-            if let Err(error) = check_example(&example) {
+            if let Err(error) = check_example(&example, &file) {
                 wrong.push(format!(
                     "{}:{} ({}): {error}",
                     file.display(),
@@ -684,7 +722,26 @@ fn every_documented_report_example_passes_check_in_its_declared_context() {
 }
 
 #[test]
+fn host_language_examples_are_scoped_and_python_is_parsed() {
+    let python_page = workspace().join("docs/public/charts-python.md");
+    let valid =
+        examples("```python\nraise RuntimeError('syntax check must not execute this')\n```\n");
+    check_example(&valid[0], &python_page).unwrap();
+    let invalid = examples("```python\nif True print('broken')\n```\n");
+    let error = check_example(&invalid[0], &python_page).unwrap_err();
+    assert!(error.contains("SyntaxError"), "{error}");
+
+    let ts = examples("```ts\nconst mounted = true;\n```\n");
+    let error = check_example(&ts[0], Path::new("docs/public/charts.md")).unwrap_err();
+    assert!(
+        error.contains("only allowed on the five RichView Charts pages"),
+        "{error}"
+    );
+}
+
+#[test]
 fn retired_prose_and_broken_examples_fail_without_rejecting_migration_guidance() {
+    let page = Path::new("README.md");
     for old in [
         "Choose `sleek-dark` as the default.",
         "Use `editorial` for reports.",
@@ -703,17 +760,20 @@ fn retired_prose_and_broken_examples_fail_without_rejecting_migration_guidance()
         prose_retirements("Run `other-tool deploy --name richview --foreign-option yes`.")
             .is_empty()
     );
-    check_example(&Example {
-        line: 1,
-        info: "jsonl".into(),
-        source: "{\"event\":\"progress\"}\n{\"event\":\"done\"}\n".into(),
-    })
+    check_example(
+        &Example {
+            line: 1,
+            info: "jsonl".into(),
+            source: "{\"event\":\"progress\"}\n{\"event\":\"done\"}\n".into(),
+        },
+        page,
+    )
     .unwrap();
     assert!(prose_retirements("```json\n{\"label\":\"editorial\"}\n```\n").is_empty());
     let nested = examples("````rmd\n```metric\nvalue: 2\n```\n````\n\n~~~metric\nvalue: 3\n~~~\n");
     assert_eq!(nested.len(), 2);
     for example in &nested {
-        check_example(example).unwrap();
+        check_example(example, page).unwrap();
     }
     for (info, source, expected) in [
         (
@@ -737,7 +797,7 @@ fn retired_prose_and_broken_examples_fail_without_rejecting_migration_guidance()
             info: info.into(),
             source: source.into(),
         };
-        let error = check_example(&example).expect_err(source);
+        let error = check_example(&example, page).expect_err(source);
         assert!(error.contains(expected), "{source}: {error}");
     }
 }

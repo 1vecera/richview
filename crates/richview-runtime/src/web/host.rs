@@ -2,35 +2,50 @@
 //! through the shared renderer, and runs reading, inspection, legend, actions, zoom and the
 //! entrance (FEA-CH-39 to FEA-CH-56, FEA-CH-71).
 
-mod contour;
 mod controls;
 mod feedback;
 mod focus;
 mod hint_place;
+#[cfg(feature = "report")]
 mod lazy;
 mod overview;
+#[cfg(feature = "chart")]
+mod package;
+#[cfg(feature = "chart")]
+mod package_fonts;
 mod readout_place;
 mod rotate;
+#[cfg(feature = "report")]
+mod slide;
+#[cfg(not(feature = "report"))]
+#[path = "host/chart_slot.rs"]
 mod slide;
 mod title;
 mod wedge_readout;
 
 use super::atlas;
-use super::gl::{Clock, Renderer, Uploaded};
-use super::{check_settled, document, el, now, on, query_all, window};
+use super::gl::{Clock, Renderer, Uploaded, clip_draw_scale};
+#[cfg(feature = "report")]
+use super::query_all;
+use super::{check_settled, document, el, now, on, window};
 use crate::borrow::take_then;
 use crate::data;
 use crate::mesh::{self, Focus, Mesh, State};
 use crate::payload::Chart;
+use crate::viewport::crosshair_line;
 use richview_chart::block::Wider;
-use richview_chart::geometry::{Face, Fill, Geometry, Item, Rect, Rgba, Role, Stroke, Targeting};
+use richview_chart::geometry::{Face, Fill, Geometry, Item, Rect, Rgba, Role, Targeting};
 use richview_chart::hit::{self, Step, Target};
+use richview_chart::layout::canvas_draw_scale;
+use richview_chart::outline;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 use std::rc::{Rc, Weak};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
-use web_sys::{CanvasRenderingContext2d, Element, HtmlCanvasElement, HtmlElement};
+use web_sys::{
+    CanvasRenderingContext2d, Element, FontFace, FontFaceLoadStatus, HtmlCanvasElement, HtmlElement,
+};
 
 // Stable web-sys truncates these MouseEvent properties to i32, losing fractional
 // PointerEvent positions before the chart can hit-test its exact outlines.
@@ -85,7 +100,9 @@ pub struct View {
     width: f64,
     dpr: f64,
     geometry: Geometry,
-    ring_inks: contour::RingInks,
+    layout_ratio: Option<f64>,
+    layout_zoom: Option<[f64; 2]>,
+    outline_inks: outline::OutlineInks,
     /// One replaced layout, released after the input task; a new layout drains it first.
     retired: Option<Geometry>,
     retirement: Option<i32>,
@@ -198,34 +215,76 @@ pub struct View {
     /// series shown or hidden, zoom and fonts keep it, so a legend entry the reader presses never
     /// moves the legend; a new window size makes it again.
     aside_for: Option<([f64; 2], bool)>,
+    /// A legend beside the plot stands one entry a row, as far as that column fits the room; else it
+    /// wraps within the column's width. Kept with [`View::aside_for`].
+    aside_stack: bool,
     /// Its atlas drew text whose faces had not loaded; it draws again once they have
     /// (FEA-CH-30).
     fonts_due: bool,
+    /// Font loading changed the text upload without changing the model or mark buffers.
+    atlas_dirty: bool,
     /// The selection was made by key: only a pointer that moves takes it over (FEA-CH-39).
     keyed: bool,
     /// The box a slide gave this chart at its last layout: the width and the height its slot
     /// leaves for the plot (FEA-RP-65). `None` anywhere else, where a chart has a width only.
     boxed: Option<[f64; 2]>,
+    /// The width and height the dialog left for the last expanded layout.
+    dialog_room: Option<(f64, f64)>,
     /// The most room a slide's chart is laid out for in this layout: set when its box kept moving
     /// between two sizes, to the smaller (FEA-RP-65).
     room_cap: Option<f64>,
     /// Far from the screen: no canvas pixels, mesh or GPU buffers until it comes near (`lazy`).
     asleep: bool,
     /// The frame holds a drawn chart; until then it shows the loading state.
+    #[cfg(feature = "chart")]
+    observer: Option<package::ViewObserver>,
     painted: bool,
+}
+
+#[derive(Clone, Copy)]
+struct FramePoll {
+    frame: Option<i32>,
+    timer: Option<i32>,
+}
+
+impl FramePoll {
+    /// A visible page can become hidden before its requested frame runs.
+    fn schedule(callback: &js_sys::Function) -> Option<Self> {
+        let win = window();
+        let frame = if document().hidden() {
+            None
+        } else {
+            win.request_animation_frame(callback).ok()
+        };
+        let timer = win
+            .set_timeout_with_callback_and_timeout_and_arguments_0(callback, 32)
+            .ok();
+        (frame.is_some() || timer.is_some()).then_some(Self { frame, timer })
+    }
+
+    fn cancel(self) {
+        let win = window();
+        if let Some(frame) = self.frame {
+            let _ = win.cancel_animation_frame(frame);
+        }
+        if let Some(timer) = self.timer {
+            win.clear_timeout_with_handle(timer);
+        }
+    }
 }
 
 thread_local! {
     static RENDERER: RefCell<Option<Renderer>> = const { RefCell::new(None) };
     static VIEWS: RefCell<Vec<Rc<RefCell<View>>>> = const { RefCell::new(Vec::new()) };
     static FAILED: RefCell<bool> = const { RefCell::new(false) };
-    /// At most one frame polls the shared renderer at a time.
-    static SHADER_POLL: Cell<bool> = const { Cell::new(false) };
+    static SHADER_POLL: Cell<Option<FramePoll>> = const { Cell::new(None) };
+    static SHADER_POLL_CALLBACK: Closure<dyn Fn()> = Closure::new(run_shader_poll);
     /// A reader may ask for an image before the shared renderer is ready.
     static PNG_WAITING: RefCell<Vec<Weak<RefCell<View>>>> = const { RefCell::new(Vec::new()) };
     /// Font loads the atlases wait for, and the fonts (with their characters) asked for so far.
     static FONT_LOADS: Cell<usize> = const { Cell::new(0) };
     static FONTS_ASKED: RefCell<BTreeSet<String>> = const { RefCell::new(BTreeSet::new()) };
+    static LOADED_FONTS: RefCell<Option<Vec<FontFace>>> = const { RefCell::new(None) };
     /// Where the page last saw the pointer, in client pixels. A move to the same place is the
     /// page scrolling under a resting pointer (WebKit sends one), not the reader moving it.
     static POINTER_AT: Cell<Option<[f64; 2]>> = const { Cell::new(None) };
@@ -263,6 +322,24 @@ fn max_dpr() -> f64 {
         cached.set(Some(max));
         max
     })
+}
+
+fn screen_dpr() -> f64 {
+    window().device_pixel_ratio().clamp(1.0, 3.0).min(max_dpr())
+}
+
+fn canvas_dpr(printing: bool) -> f64 {
+    let dpr = screen_dpr();
+    if printing { dpr.max(2.0) } else { dpr }
+}
+
+fn printing() -> bool {
+    PRINTING.with(Cell::get)
+        || window()
+            .match_media("print")
+            .ok()
+            .flatten()
+            .is_some_and(|m| m.matches())
 }
 
 fn reduced_motion() -> bool {
@@ -364,36 +441,42 @@ fn with_renderer<T>(f: impl FnOnce(&Renderer) -> T) -> Option<T> {
     result
 }
 
-/// Poll in a later task, outside the renderer borrow and without blocking shader compilation.
+/// Poll on the next frame, or on a timer if frames stop while the document is hidden.
 fn schedule_shader_poll() {
     let pending = RENDERER.with(|slot| {
         slot.borrow()
             .as_ref()
             .is_some_and(|r| r.pending() && !r.lost() && !r.invalid())
     });
-    if !pending || SHADER_POLL.with(|scheduled| scheduled.replace(true)) {
+    if !pending || SHADER_POLL.with(|scheduled| scheduled.get().is_some()) {
         return;
     }
-    // Hidden documents can suspend animation frames. One timer at a time keeps `settled()` and
-    // queued downloads moving without accumulating callbacks; the extension's query never waits.
-    let next = Closure::once_into_js(poll_shaders);
-    if window()
-        .set_timeout_with_callback_and_timeout_and_arguments_0(next.unchecked_ref(), 32)
-        .is_err()
-    {
-        SHADER_POLL.with(|scheduled| scheduled.set(false));
+    let scheduled = SHADER_POLL_CALLBACK
+        .with(|callback| FramePoll::schedule(callback.as_ref().unchecked_ref()));
+    if let Some(scheduled) = scheduled {
+        SHADER_POLL.with(|poll| poll.set(Some(scheduled)));
+    } else {
         RENDERER.with(|slot| *slot.borrow_mut() = None);
         FAILED.with(|failed| *failed.borrow_mut() = true);
     }
 }
 
-fn poll_shaders() {
-    SHADER_POLL.with(|scheduled| scheduled.set(false));
+fn cancel_shader_poll() {
+    if let Some(scheduled) = SHADER_POLL.with(Cell::take) {
+        scheduled.cancel();
+    }
+}
+
+fn run_shader_poll() {
+    cancel_shader_poll();
+    poll_shaders(false);
+}
+
+fn poll_shaders(after_mount: bool) {
     let result = RENDERER.with(|slot| {
-        let mut slot = slot.borrow_mut();
-        slot.as_mut()
-            .filter(|r| r.pending() && !r.lost() && !r.invalid())
-            .map(|r| r.poll())
+        slot.borrow_mut()
+            .as_mut()
+            .and_then(|renderer| renderer.poll(after_mount))
     });
     match result {
         Some(Ok(false)) => {
@@ -405,11 +488,13 @@ fn poll_shaders() {
             }
         }
         Some(Ok(true)) => {
+            cancel_shader_poll();
             redraw_after_renderer();
             finish_waiting_pngs();
             check_settled();
         }
         Some(Err(_)) => {
+            cancel_shader_poll();
             RENDERER.with(|slot| *slot.borrow_mut() = None);
             FAILED.with(|failed| *failed.borrow_mut() = true);
             redraw_after_renderer();
@@ -451,6 +536,7 @@ fn show_notice(frame: &HtmlElement) {
     }
 }
 
+#[cfg(feature = "report")]
 pub fn start() {
     // The interactive report mounts its charts progressively, nearest the screen first; other
     // outputs, and browsers that cannot watch the charts, mount them all now (MOTION.md).
@@ -463,13 +549,23 @@ pub fn start() {
     if !progressive {
         lazy::mount_every();
         for figure in figures {
-            if let Err(e) = mount(&figure) {
+            if let Err(e) = mount_as(&figure, false) {
                 web_sys::console::warn_1(&e);
             }
         }
     }
+    listen();
+}
+
+fn listen() {
+    thread_local! {
+        static LISTENING: Cell<bool> = const { Cell::new(false) };
+    }
+    if LISTENING.with(|listening| listening.replace(true)) {
+        return;
+    }
     let target: web_sys::EventTarget = window().into();
-    on(&target, "resize", |_| redraw_all(false));
+    on(&target, "resize", |_| resize_charts());
     // The window hears a move after the canvas under it, so a chart compares with the last place.
     for event in ["pointermove", "pointerdown"] {
         on(&target, event, |e| {
@@ -498,7 +594,7 @@ pub fn start() {
         });
     });
     let fonts: web_sys::EventTarget = document().fonts().into();
-    on(&fonts, "loadingdone", |_| redraw_all(true));
+    on(&fonts, "loadingdone", |_| refresh_fonts());
 }
 
 /// Whether a point is inside this chart's active figure or its open dialog and controls.
@@ -586,27 +682,46 @@ fn outside_touch(kind: &str, e: &web_sys::PointerEvent) {
     }
 }
 
-/// Mount the chart in `figure`; `None` when this browser cannot draw it and the notice shows.
-fn mount(figure: &Element) -> Result<Option<Rc<RefCell<View>>>, JsValue> {
-    mount_as(figure, false)
-}
-
 /// Mount the chart in `figure`, `asleep` when it is far from the screen: laid out and ready to
 /// read, drawn once it comes near (`lazy`).
+#[cfg(feature = "report")]
 fn mount_as(figure: &Element, asleep: bool) -> Result<Option<Rc<RefCell<View>>>, JsValue> {
+    mount_chart(figure, asleep, None)
+}
+
+fn chart_parse_error(message: String, line: Option<usize>) -> JsValue {
+    let diagnostic = crate::payload::unreadable_diagnostic(message, line);
+    let encoded = serde_json::to_string(&diagnostic).unwrap_or_default();
+    js_sys::JSON::parse(&encoded).unwrap_or_else(|_| JsValue::from_str(&encoded))
+}
+
+/// Mount a live package chart or read the embedded report payload.
+fn mount_chart(
+    figure: &Element,
+    asleep: bool,
+    chart: Option<Chart>,
+) -> Result<Option<Rc<RefCell<View>>>, JsValue> {
     let frame: HtmlElement = figure
         .query_selector(".rv-chart__frame")?
         .ok_or("figure has no frame")?
         .unchecked_into();
-    let payload = figure
-        .query_selector("script[data-rv-payload]")?
-        .and_then(|s| s.text_content())
-        .unwrap_or_default();
-    let chart = match Chart::parse(&payload) {
-        Ok(c) => c,
-        Err(e) => {
-            show_notice(&frame);
-            return Err(e.into());
+    let chart = if let Some(chart) = chart {
+        chart
+    } else {
+        let payload = figure
+            .query_selector("script[data-rv-payload]")?
+            .and_then(|s| s.text_content())
+            .unwrap_or_default();
+        match Chart::parse(&payload) {
+            Ok(chart) => chart,
+            Err(error) => {
+                show_notice(&frame);
+                let line = serde_json::from_str::<serde_json::Value>(&payload)
+                    .ok()
+                    .and_then(|value| value.get("sourceLine").and_then(serde_json::Value::as_u64))
+                    .and_then(|line| usize::try_from(line).ok());
+                return Err(chart_parse_error(error, line));
+            }
         }
     };
     if with_renderer(|_| ()).is_none() && !renderer_pending() {
@@ -661,8 +776,6 @@ fn mount_as(figure: &Element, asleep: bool) -> Result<Option<Rc<RefCell<View>>>,
     let label = label.trim().trim_end_matches('.');
     frame.set_attribute("aria-label", &format!("{label}{}", keys_hint(&chart)))?;
     let actions = el("div", "rv-chart__actions");
-    let geometry = chart.geometry(640.0, &[], None);
-    let ring_inks = contour::RingInks::new(&chart.payload.theme, &geometry);
     let view = View {
         figure: figure.clone(),
         frame: frame.clone(),
@@ -675,8 +788,29 @@ fn mount_as(figure: &Element, asleep: bool) -> Result<Option<Rc<RefCell<View>>>,
         actions,
         table: None,
         reset: None,
-        geometry,
-        ring_inks,
+        geometry: Geometry {
+            kind: String::new(),
+            width: 0.0,
+            height: 0.0,
+            background: Rgba([0.0; 4]),
+            series: Vec::new(),
+            legend: None,
+            panels: Vec::new(),
+            indexed: Vec::new(),
+            figure_items: Vec::new(),
+            note: None,
+            summary: String::new(),
+            checks: Vec::new(),
+            dropped: Vec::new(),
+            entrance: None,
+            timing: Default::default(),
+            failure: None,
+            fit: Default::default(),
+            derived: Vec::new(),
+        },
+        layout_ratio: None,
+        layout_zoom: None,
+        outline_inks: outline::OutlineInks::of(Rgba([0.0; 4]), Rgba([0.0; 4])),
         retired: None,
         retirement: None,
         chart,
@@ -730,15 +864,20 @@ fn mount_as(figure: &Element, asleep: bool) -> Result<Option<Rc<RefCell<View>>>,
         fill: None,
         narrowed: None,
         boxed: None,
+        dialog_room: None,
         room_cap: None,
         turned: false,
         short_wide: false,
         turn_for: None,
         aside: false,
         aside_for: None,
+        aside_stack: true,
         fonts_due: false,
+        atlas_dirty: false,
         keyed: false,
         asleep,
+        #[cfg(feature = "chart")]
+        observer: None,
         painted: false,
     };
     rotate::prepare(&view);
@@ -751,12 +890,13 @@ fn mount_as(figure: &Element, asleep: bool) -> Result<Option<Rc<RefCell<View>>>,
         .and_then(|v| v.as_f64())
         .unwrap_or(800.0);
     let below = rect.top() > screen;
-    if !below || reduced_motion() || view.borrow().geometry.entrance.is_none() {
+    if !below || reduced_motion() || !view.borrow().chart.payload.theme.motion {
         view.borrow_mut().settled = true;
     }
     title::apply(figure);
     layout(&view, true);
     build_actions(&view)?;
+
     controls::build(&view)?;
     bind(&view);
     if below && !view.borrow().settled {
@@ -769,16 +909,21 @@ fn mount_as(figure: &Element, asleep: bool) -> Result<Option<Rc<RefCell<View>>>,
         let Some(v) = observer_view.upgrade() else {
             return;
         };
-        if v.borrow().relayout {
-            return;
+        {
+            let v = v.borrow();
+            if v.relayout
+                || (slide::slot(&v.figure).is_none()
+                    && !surface_changed(&v, canvas_dpr(printing())))
+            {
+                return;
+            }
         }
         v.borrow_mut().relayout = true;
         let w = Rc::downgrade(&v);
         let next = Closure::once_into_js(move || {
             let Some(v) = w.upgrade() else { return };
             v.borrow_mut().relayout = false;
-            let width = v.borrow().frame.client_width() as f64;
-            if (width - v.borrow().width).abs() >= 0.5 || slide::moved(&v.borrow()) {
+            if surface_changed(&v.borrow(), canvas_dpr(printing())) || slide::moved(&v.borrow()) {
                 layout(&v, false);
             }
             check_settled();
@@ -791,9 +936,21 @@ fn mount_as(figure: &Element, asleep: bool) -> Result<Option<Rc<RefCell<View>>>,
     if let Some(slot) = slide::slot(&view.borrow().figure) {
         ro.observe(&slot);
     }
+    #[cfg(feature = "chart")]
+    {
+        view.borrow_mut().observer = Some((ro, observer));
+    }
+    #[cfg(not(feature = "chart"))]
     observer.forget();
-    VIEWS.with(|v| v.borrow_mut().push(view.clone()));
-    check_settled();
+    VIEWS.with(|views| {
+        let mut views = views.borrow_mut();
+        if views.is_empty() {
+            LOADED_FONTS.with(|seen| *seen.borrow_mut() = loaded_fonts());
+        }
+        views.push(view.clone());
+    });
+    // Both programs have had the host's layout work to compile before the first query.
+    poll_shaders(true);
     Ok(Some(view))
 }
 
@@ -873,17 +1030,12 @@ fn layout_pass(view: &Rc<RefCell<View>>, fresh: bool, instant: bool) {
         };
         // Paper gets at least twice the pixels, also when print styles change the width
         // (FEA-CH-67).
-        let printing = PRINTING.with(Cell::get)
-            || window()
-                .match_media("print")
-                .ok()
-                .flatten()
-                .is_some_and(|m| m.matches());
-        let dpr = window().device_pixel_ratio().clamp(1.0, 3.0).min(max_dpr());
-        let dpr = if printing { dpr.max(2.0) } else { dpr };
+        let printing = printing();
+        let dpr = canvas_dpr(printing);
+        v.chart.set_canvas_dpr(dpr);
         let hidden = v.hidden.clone();
         // A zoom glide draws its window of the moment (FEA-CH-52).
-        let zoom = v.zoom_glide.map(|g| Some(g.window())).unwrap_or(v.zoom);
+        let mut zoom = v.zoom_glide.map(|g| Some(g.window())).unwrap_or(v.zoom);
         if let Some(y) = v.zoom_glide.and_then(|g| g.window_y()) {
             v.chart.zoom_y = Some(y);
         }
@@ -902,9 +1054,7 @@ fn layout_pass(view: &Rc<RefCell<View>>, fresh: bool, instant: bool) {
         }
         // A zoom window that no longer lies inside the data is dropped (FEA-CH-71).
         let heading = |g: &Geometry, t: Target| {
-            g.panels
-                .get(t.panel)
-                .and_then(|p| p.observations.get(t.observation))
+            g.observation(t.panel, t.observation)
                 .map(|o| o.readout.heading.clone())
         };
         let previous_heading = v.target.and_then(|t| heading(&v.geometry, t));
@@ -950,19 +1100,31 @@ fn layout_pass(view: &Rc<RefCell<View>>, fresh: bool, instant: bool) {
                     // the plot, once for each window size, and keeps them there when the chart
                     // fits and shows no less of its plot at once. A chart whose height
                     // does not follow its width (a gantt's rows) would only give width up for
-                    // them.
-                    if aside_chosen.is_none() && sized.narrowed && has_aside(&v, &sized.geometry) {
-                        set_aside(&mut v, true);
-                        let own = v.chart.geometry(sized.width, &hidden, zoom);
-                        match size_expanded(&mut v, sized.width, own, &hidden, zoom) {
-                            Ok(beside)
-                                if beside.fits
-                                    && plot_area(&beside.geometry)
-                                        >= plot_in_view(&sized) - 0.5 =>
+                    // them. A chart whose legend and note under the plot leave it too little
+                    // room to narrow into (a note of three lines on a phone held sideways) tries
+                    // them beside it too, where the plot has the dialog's height.
+                    let too_tall = sized.narrowed || !sized.fits;
+                    if aside_chosen.is_none() && too_tall && has_aside(&v, &sized.geometry) {
+                        // The legend stands one entry a row; where that column does not fit the
+                        // room, it wraps within the column's width, as it did before.
+                        let wanted = plot_in_view(&sized) - 0.5;
+                        let mut kept = None;
+                        for stacked in [true, false] {
+                            v.aside_stack = stacked;
+                            set_aside(&mut v, true);
+                            let own = laid(&v, sized.width, &hidden, zoom);
+                            if let Ok(beside) =
+                                size_expanded(&mut v, sized.width, own, &hidden, zoom)
+                                && beside.fits
+                                && plot_area(&beside.geometry) >= wanted
                             {
-                                sized = beside
+                                kept = Some(beside);
+                                break;
                             }
-                            _ => set_aside(&mut v, false),
+                        }
+                        match kept {
+                            Some(beside) => sized = beside,
+                            None => set_aside(&mut v, false),
                         }
                     }
                     if aside_chosen.is_none() {
@@ -971,12 +1133,16 @@ fn layout_pass(view: &Rc<RefCell<View>>, fresh: bool, instant: bool) {
                     if let Some(across) = across_at_flattest(&v, &sized, &hidden, zoom) {
                         sized = across;
                     }
+                    v.dialog_room = Some((sized.full, sized.room));
                     width = sized.width;
                     g = sized.geometry;
                     applied_ratio = sized.ratio;
                     fit_dialog(&v, width);
                 }
-                Err(own) => g = *own,
+                Err(own) => {
+                    v.dialog_room = None;
+                    g = *own;
+                }
             }
         }
         // Expanding or resizing changes how many pixels one grid step occupies. Apply the
@@ -1013,6 +1179,7 @@ fn layout_pass(view: &Rc<RefCell<View>>, fresh: bool, instant: bool) {
                 g = v
                     .chart
                     .geometry_at_ratio(width, applied_ratio, &hidden, clamped);
+                zoom = clamped;
                 if let Some(reset) = &v.reset {
                     reset.set_hidden(clamped.is_none());
                 }
@@ -1020,13 +1187,15 @@ fn layout_pass(view: &Rc<RefCell<View>>, fresh: bool, instant: bool) {
         }
         v.width = width;
         v.dpr = dpr;
+        v.layout_ratio = applied_ratio;
+        v.layout_zoom = zoom;
         // The selection survives a redraw while its observation still reads the same, as when
         // fonts arrive or the width changes (FEA-CH-44); otherwise it clears.
         let keep = v
             .target
             .filter(|t| previous_heading.is_some() && heading(&g, *t) == previous_heading);
         let view = &mut *v;
-        view.ring_inks.refresh(&view.chart.payload.theme, &g);
+        view.outline_inks.refresh(&view.chart.payload.theme, &g);
         if instant
             && v.glide.is_none()
             && v.geometry.panels.iter().any(|p| !p.observations.is_empty())
@@ -1066,7 +1235,7 @@ fn layout_pass(view: &Rc<RefCell<View>>, fresh: bool, instant: bool) {
         }
         // A series the reader just hid stands out from nothing: the shown ones keep full ink
         // although the pointer still rests on its entry (FEA-CH-52).
-        if let Some(Focus::Series(s) | Focus::Outline(s)) = v.emphasis
+        if let Some(Focus::Series(s) | Focus::Outline(s) | Focus::Pick(s)) = v.emphasis
             && v.geometry.series.get(s).is_none_or(|s| s.hidden)
         {
             v.emphasis = None;
@@ -1214,11 +1383,12 @@ fn size_expanded(
         return Err(Box::new(own));
     };
     let (mut width, mut g) = (width, own);
-    if (full - width).abs() >= 0.5 {
+    let kept = scene_ratio(v);
+    if (full - width).abs() >= 0.5 || kept.is_some() {
         width = full;
-        g = v.chart.geometry(width, hidden, zoom);
+        g = laid(v, width, hidden, zoom);
     }
-    let mut ratio_used = None;
+    let mut ratio_used = kept;
     let mut filled = false;
     let flattens = v.turned || (v.short_wide && v.chart.block.kind.wider() == Wider::ShowsMore);
     let flattest = if v.turned {
@@ -1312,7 +1482,32 @@ fn has_aside(v: &View, g: &Geometry) -> bool {
 /// The layouts a chart with its legend beside its plot finds are its own: keys of the fill and
 /// narrowing found keep the two apart.
 fn aside_key(v: &View) -> f64 {
-    if v.aside { 1.0 } else { 0.0 }
+    match (v.aside, v.aside_stack) {
+        (false, _) => 0.0,
+        (true, false) => 1.0,
+        (true, true) => 2.0,
+    }
+}
+
+/// The ratio a 3-D chart's frame keeps in a short, wide window's dialog. The engine draws a 3-D
+/// chart's frame as tall as it is wide in a phone's column, under 480 px (FEA-CH-75), where height
+/// is plentiful; a short, wide window's dialog has width to spare and a height of 230 px or so, which
+/// a square at the least width (240 px) already overruns. There the frame keeps its type's own ratio, as
+/// it does on a wide frame, and the chart is narrowed to the room as any other is. An author's
+/// `style.ratio` holds, as the engine holds it at every width.
+fn scene_ratio(v: &View) -> Option<f64> {
+    let kind = v.chart.block.kind;
+    (v.short_wide
+        && v.chart.block.style.ratio.is_none()
+        && matches!(kind.name(), "scatter3d" | "bar3d" | "surface"))
+    .then(|| kind.default_ratio(false))
+}
+
+/// The chart laid out at `width` in its dialog: at the frame's ratio where it keeps one in this window
+/// ([`scene_ratio`]), else at the engine's own.
+fn laid(v: &View, width: f64, hidden: &[String], zoom: Option<[f64; 2]>) -> Geometry {
+    v.chart
+        .geometry_at_ratio(width, scene_ratio(v), hidden, zoom)
 }
 
 /// The share of its upright height that a turned chart must keep (FEA-CH-68).
@@ -1356,7 +1551,7 @@ fn narrow_to_fit(
         g.height <= expanded_room(v).map_or(room, |(_, room)| room) + 0.5
     };
     let fits = |v: &View, w: f64| {
-        let g = v.chart.geometry(w, hidden, zoom);
+        let g = laid(v, w, hidden, zoom);
         (measure(v, w, &g), g)
     };
     let key = [
@@ -1757,6 +1952,7 @@ fn set_aside(v: &mut View, on: bool) {
             let _ = column.append_child(n);
         }
         let _ = figure.set_attribute("data-rv-aside", "");
+        let _ = column.toggle_attribute_with_force("data-rv-stack", v.aside_stack);
         return;
     }
     let Some(column) = column else { return };
@@ -1807,7 +2003,7 @@ fn hover_label_opacity(
         {
             return None;
         }
-        Some((t.panel, panel.observations.get(t.observation)?))
+        Some((t.panel, g.observation(t.panel, t.observation)?))
     });
     let texts = g
         .panels
@@ -1829,17 +2025,19 @@ fn hover_label_opacity(
             && selected.is_some()
             && readout.is_some_and(|bounds| text.bounds.overlaps(&bounds, 0.0));
         let near = value_label
-            && selected.is_some_and(|(selected_panel, observation)| {
-                panel == Some(selected_panel)
-                    && if observation.dots.is_empty() {
-                        point_near_box(observation.at, text.bounds, 24.0)
-                    } else {
-                        observation
-                            .dots
-                            .iter()
-                            .any(|dot| point_near_box(dot.at, text.bounds, 24.0))
-                    }
-            });
+            && selected
+                .as_ref()
+                .is_some_and(|(selected_panel, observation)| {
+                    panel == Some(*selected_panel)
+                        && if observation.dots.is_empty() {
+                            point_near_box(observation.at, text.bounds, 24.0)
+                        } else {
+                            observation
+                                .dots
+                                .iter()
+                                .any(|dot| point_near_box(dot.at, text.bounds, 24.0))
+                        }
+                });
         let alpha = quad.base_alpha
             * if covered {
                 0.0
@@ -1925,13 +2123,9 @@ fn release_surface(v: &mut View) {
 
 /// Draw a woken chart again from the model it kept, or lay it out afresh when its width or the
 /// pixel ratio changed while it slept (`lazy`).
+#[cfg(feature = "report")]
 fn restore_surface(view: &Rc<RefCell<View>>) {
-    let fresh = {
-        let v = view.borrow();
-        let width = (v.frame.client_width() as f64).max(240.0);
-        let dpr = window().device_pixel_ratio().clamp(1.0, 3.0).min(max_dpr());
-        (width - v.width).abs() >= 0.5 || (dpr - v.dpr).abs() > 1e-9
-    };
+    let fresh = surface_changed(&view.borrow(), canvas_dpr(printing()));
     if fresh {
         layout(view, false);
         return;
@@ -1983,7 +2177,7 @@ fn draw(view: &Rc<RefCell<View>>) {
         }
     }
     cuts.sort_by_key(|(split, _)| *split);
-    let ring = focus::ring(v);
+    focus::frame_ring(v);
     let crosshair = crosshair(v);
     // Between two states the chart draws the glide's frame, built afresh (FEA-CH-52).
     let gliding = v.glide.as_ref().map(|(from, start, length, steady)| {
@@ -2010,18 +2204,27 @@ fn draw(view: &Rc<RefCell<View>>) {
         if v.uploaded.as_ref().is_some_and(|up| !up.belongs_to(r)) {
             v.uploaded = None;
         }
-        if v.uploaded.is_none() {
+        if v.uploaded.is_none() || v.atlas_dirty {
             let atlas = atlas::build(&document(), &v.mesh, &v.chart.payload.theme, v.dpr)
                 .ok()
                 .flatten();
             let unloaded = atlas.as_ref().map_or(&[][..], |a| &a.unloaded[..]);
             v.fonts_due = !unloaded.is_empty();
             await_faces(unloaded);
-            let up = match &atlas {
-                Some(a) => r.upload(&v.mesh, &a.vertices, a.ranges.clone(), Some(&a.canvas)),
-                None => r.upload(&v.mesh, &[], Vec::new(), None),
-            };
-            v.uploaded = up.ok();
+            v.atlas_dirty = false;
+            if let Some(upload) = &mut v.uploaded {
+                if let Some(a) = &atlas {
+                    v.atlas_dirty = r
+                        .refresh_text(upload, &a.vertices, a.ranges.clone(), &a.canvas)
+                        .is_err();
+                }
+            } else {
+                let up = match &atlas {
+                    Some(a) => r.upload(&v.mesh, &a.vertices, a.ranges.clone(), Some(&a.canvas)),
+                    None => r.upload(&v.mesh, &[], Vec::new(), None),
+                };
+                v.uploaded = up.ok();
+            }
         }
         let Some(up) = &v.uploaded else { return false };
         r.begin(w, h, background);
@@ -2059,14 +2262,6 @@ fn draw(view: &Rc<RefCell<View>>) {
             if let Ok(up2) = r.upload(&extra, &[], Vec::new(), None) {
                 r.draw_overlay(&extra, &up2, size, v.dpr);
                 r.release(up2);
-            }
-        }
-        // The keyboard affordance stays whole at an axis.
-        if !ring.is_empty() {
-            let ring_mesh = mesh::overlay(&ring, None, v.dpr);
-            if let Ok(ring_up) = r.upload(&ring_mesh, &[], Vec::new(), None) {
-                r.draw_overlay(&ring_mesh, &ring_up, size, v.dpr);
-                r.release(ring_up);
             }
         }
         r.present(&v.ctx, w, h);
@@ -2181,6 +2376,7 @@ fn frame_loop(weak: Weak<RefCell<View>>) {
 }
 
 /// Settle every chart now: entrances finish and charts draw at rest (FEA-CH-54).
+#[cfg(feature = "report")]
 pub fn settle_all() {
     lazy::mount_every();
     let views = every_view();
@@ -2200,6 +2396,7 @@ pub fn settle_all() {
 }
 
 /// A preference change also stops already running playback, state glides and feedback.
+#[cfg(feature = "report")]
 pub fn motion_changed() {
     if !reduced_motion() {
         return;
@@ -2217,6 +2414,7 @@ pub fn motion_changed() {
 }
 
 /// Print: every chart settled, in the paper's theme and drawn sharp for paper (FEA-CH-67).
+#[cfg(feature = "report")]
 pub fn print() {
     PRINTING.with(|p| p.set(true));
     // Paper shows every chart: those still waiting mount, and sleeping ones draw (MOTION.md).
@@ -2238,22 +2436,10 @@ pub fn print() {
         // A dark style prints in its light counterpart's theme, as the page around it does
         // (STY-21): its colours, and the sizes they come with, need a layout of their own.
         let repaper = view.borrow_mut().chart.set_paper(true);
-        if repaper || !shown.is_empty() {
+        let surface_moved = surface_changed(&view.borrow(), canvas_dpr(true));
+        if repaper || !shown.is_empty() || surface_moved {
             layout(&view, false);
         } else {
-            let dpr = view.borrow().dpr;
-            if dpr < 2.0 {
-                let mut v = view.borrow_mut();
-                v.dpr = 2.0;
-                let (w, h) = (v.width, v.geometry.height);
-                v.canvas.set_width((w * 2.0).round() as u32);
-                v.canvas.set_height((h * 2.0).round() as u32);
-                if let Some(up) = v.uploaded.take() {
-                    with_renderer(|r| r.release(up));
-                }
-                let state = State::default();
-                rebuild_mesh(&mut v, &state, 2.0);
-            }
             draw(&view);
         }
         for part in shown {
@@ -2264,6 +2450,7 @@ pub fn print() {
 
 /// The hidden ancestors of `figure`, each shown by taking its `hidden` attribute away; the caller
 /// puts it back.
+#[cfg(feature = "report")]
 fn show_hidden_parts(figure: &Element) -> Vec<Element> {
     let mut shown = Vec::new();
     let mut node = figure.parent_element();
@@ -2281,7 +2468,8 @@ fn show_hidden_parts(figure: &Element) -> Vec<Element> {
 /// (FEA-CH-37), so the model reveals nothing the page does not show. The charts come in
 /// document order, whichever mounted first: a chart near the screen mounts before one above it
 /// (`lazy`), and a check pairs `charts()[k]` with the page's k-th figure.
-pub fn models() -> Vec<String> {
+#[cfg(feature = "report")]
+pub fn models(include_data: bool) -> Vec<String> {
     let shaders = renderer_pending();
     let mut views = VIEWS.with(|views| views.borrow().clone());
     views.sort_by(|a, b| {
@@ -2299,7 +2487,14 @@ pub fn models() -> Vec<String> {
         .iter()
         .map(|view| {
                 let v = view.borrow();
-                serde_json::json!({
+                let mut expanded = None;
+                if v.geometry.indexed.iter().any(Option::is_some) {
+                    let mut geometry = v.geometry.clone();
+                    geometry.expand_indexed();
+                    expanded = Some(geometry);
+                }
+                let geometry = expanded.as_ref().unwrap_or(&v.geometry);
+                let mut model = serde_json::json!({
                     "id": v.chart.payload.id,
                     "figure": v.figure.id(),
                     "width": v.width,
@@ -2318,28 +2513,35 @@ pub fn models() -> Vec<String> {
                     "state": controls::state_name(&v),
                     "playing": v.playing.is_some(),
                     "expanded": v.expanded.is_some(),
-                    "geometry": v.geometry,
-                })
-                .to_string()
+                    "geometry": geometry,
+                });
+                if include_data { model["data"] = v.chart.inspection_data(); }
+                model.to_string()
             })
         .collect()
 }
 
 /// The emphasis as `window.__richview.charts()` reports it: `dim` where the rest steps back and
 /// `outline` where the series takes the dark outline and nothing dims, with the series where
-/// the emphasis names one.
+/// the emphasis names one. A legend pick dims the rest and outlines the series: `dim` with
+/// `outlined: true`.
+#[cfg(feature = "report")]
 fn emphasis_model(focus: &Focus) -> serde_json::Value {
     match focus {
         Focus::Series(series) | Focus::SeriesOf { series, .. } => {
             serde_json::json!({"how": "dim", "series": series})
         }
         Focus::Outline(series) => serde_json::json!({"how": "outline", "series": series}),
+        Focus::Pick(series) => {
+            serde_json::json!({"how": "dim", "series": series, "outlined": true})
+        }
         Focus::SeriesSet(_) | Focus::Marks { .. } => {
             serde_json::json!({"how": "dim", "series": null})
         }
     }
 }
 
+#[cfg(feature = "report")]
 pub fn pending() -> Vec<String> {
     let shaders = renderer_pending();
     every_view()
@@ -2364,26 +2566,34 @@ pub fn pending() -> Vec<String> {
 }
 
 /// Mount `figure` now if it is still waiting, as a scroll story does before it moves the chart.
+#[cfg(feature = "report")]
 pub fn mount_now(figure: &Element) {
     lazy::mount_now(figure);
 }
 
 /// Lay out every chart whose width changed, such as those in a tab panel that just opened, so
 /// the model and the canvas agree as soon as the panel shows.
+#[cfg(feature = "report")]
 pub fn refresh() {
-    redraw_all(false);
+    resize_charts();
 }
 
 /// Back on screen after printing: every chart in the screen's theme and at its pixel ratio
 /// again. `afterprint` and the end of print media both say so; the first one acts.
+#[cfg(feature = "report")]
 pub fn after_print() {
     if !PRINTING.with(|p| p.replace(false)) {
         return;
     }
-    for view in every_view() {
+    let views = every_view();
+    for view in &views {
         view.borrow_mut().chart.set_paper(false);
     }
-    redraw_all(true);
+    title::forget();
+    for view in views {
+        refresh_title(&view);
+        relayout_after_font_or_theme(&view);
+    }
 }
 
 /// Load the faces an atlas drew without, then draw every chart again in them. WebKit fires no
@@ -2400,10 +2610,7 @@ fn await_faces(unloaded: &[(String, String)]) {
         let done = Closure::once(move || {
             FONT_LOADS.with(|n| n.set(n.get() - 1));
             if FONT_LOADS.with(Cell::get) == 0 {
-                if every_view().iter().any(|v| v.borrow().fonts_due) {
-                    redraw_all(true);
-                }
-                check_settled();
+                refresh_fonts();
             }
         });
         let _ = load.finally(&done);
@@ -2411,62 +2618,86 @@ fn await_faces(unloaded: &[(String, String)]) {
     }
 }
 
-fn redraw_all(relayout: bool) {
-    if relayout {
-        // Fonts arrived: the title's glyph is measured again in its real face.
-        title::forget();
-    }
+fn surface_changed(view: &View, dpr: f64) -> bool {
+    let width = f64::from(view.frame.client_width()).max(240.0);
+    (width - view.width).abs() >= 0.5
+        || canvas_draw_scale(view.width, dpr) != canvas_draw_scale(view.width, view.dpr)
+        || (view.geometry.height * dpr).round() != (view.geometry.height * view.dpr).round()
+        || (dpr - view.dpr).abs() > 1e-9
+}
+
+fn resize_charts() {
+    let dpr = canvas_dpr(printing());
     for view in every_view() {
-        if relayout {
-            let figure = view.borrow().figure.clone();
-            title::apply(&figure);
-            if let Some(up) = view.borrow_mut().uploaded.take() {
-                with_renderer(|r| r.release(up));
-            }
-            view.borrow_mut().fill = None;
-            view.borrow_mut().narrowed = None;
-            layout(&view, false);
-        } else if view.borrow().owner.is_some()
-            || (view.borrow().frame.client_width() as f64 - view.borrow().width).abs() >= 0.5
-        {
-            // The expanded view fits the window, which its frame alone does not follow.
+        if view.borrow().owner.is_some() || surface_changed(&view.borrow(), dpr) {
+            // The expanded view fits the window, and the canvas scale can change at the same width.
             layout(&view, false);
         }
     }
 }
 
-/// Keep the full one-CSS-pixel stroke inside both the plot and its GL scissor.
-fn crosshair_x(plot: Rect, x: f64, dpr: f64) -> Option<f64> {
-    if !plot.x.is_finite()
-        || !plot.w.is_finite()
-        || !x.is_finite()
-        || !dpr.is_finite()
-        || dpr <= 0.0
-    {
-        return None;
+fn loaded_fonts() -> Option<Vec<FontFace>> {
+    let faces = document().fonts();
+    let entries = js_sys::try_iter(faces.as_ref()).ok()??;
+    let mut loaded = Vec::new();
+    for face in entries {
+        let face = face.ok()?.dyn_into::<FontFace>().ok()?;
+        if face.status() == FontFaceLoadStatus::Loaded {
+            loaded.push(face);
+        }
     }
-    // The overlay scissor rounds both outer edges inward.
-    let first = (plot.x * dpr).ceil();
-    let last = ((plot.right() * dpr).floor() - dpr).floor();
-    if !first.is_finite() || !last.is_finite() || first > last {
-        return None;
-    }
-    let leading = (x * dpr - dpr / 2.0).round().clamp(first, last);
-    Some((leading + dpr / 2.0) / dpr)
+    Some(loaded)
 }
 
-fn crosshair_line(plot: Rect, x: f64, dpr: f64, ink: Rgba) -> Option<Item> {
-    let x = crosshair_x(plot, x, dpr)?;
-    Some(Item::Line {
-        path: mesh::polyline(&[[x, plot.y], [x, plot.bottom()]]),
-        stroke: Stroke {
-            dash: vec![3.0, 3.0],
-            ..Stroke::solid(ink.with_alpha(0.7), 1.0)
-        },
-        role: Role::Annotation,
-        series: None,
-        obs: None,
-    })
+fn refresh_title(view: &Rc<RefCell<View>>) {
+    let figure = view.borrow().figure.clone();
+    title::apply(&figure);
+}
+
+fn relayout_after_font_or_theme(view: &Rc<RefCell<View>>) {
+    {
+        let mut v = view.borrow_mut();
+        v.fill = None;
+        v.narrowed = None;
+    }
+    layout(view, false);
+}
+
+fn refresh_fonts() {
+    let loaded = loaded_fonts();
+    let changed = LOADED_FONTS.with(|seen| {
+        let mut seen = seen.borrow_mut();
+        let changed = loaded.is_none() || *seen != loaded;
+        if changed {
+            *seen = loaded;
+        }
+        changed
+    });
+    if changed {
+        title::forget();
+        let dpr = canvas_dpr(printing());
+        for view in every_view() {
+            refresh_title(&view);
+            let moved = {
+                let v = view.borrow();
+                let dialog_moved = v.owner.is_some()
+                    && match (v.dialog_room, expanded_room(&v)) {
+                        (Some((width, room)), Some((now_width, now_room))) => {
+                            (width - now_width).abs() >= 0.5 || (room - now_room).abs() >= 0.5
+                        }
+                        (before, after) => before != after,
+                    };
+                dialog_moved || surface_changed(&v, dpr) || slide::moved(&v)
+            };
+            if moved {
+                relayout_after_font_or_theme(&view);
+            } else if view.borrow().fonts_due {
+                view.borrow_mut().atlas_dirty = true;
+                draw(&view);
+            }
+        }
+    }
+    check_settled();
 }
 
 /// The selected panel's crosshair and its safe position between grid and marks.
@@ -2481,7 +2712,7 @@ fn crosshair(v: &View) -> Option<(usize, Item, Rect)> {
     if panel.targeting != Targeting::NearestX {
         return None;
     }
-    let observation = panel.observations.get(target.observation)?;
+    let observation = v.geometry.observation(target.panel, target.observation)?;
     let split = v.panel_splits.get(target.panel).copied().flatten()?;
     if split > v.mesh.ops.len() {
         return None;
@@ -2490,7 +2721,7 @@ fn crosshair(v: &View) -> Option<(usize, Item, Rect)> {
     let line = crosshair_line(
         panel.plot,
         observation.x,
-        v.dpr,
+        clip_draw_scale(v.width, v.dpr),
         Rgba::from_oklch(soft, level),
     )?;
     Some((split, line, panel.plot))
@@ -2550,18 +2781,17 @@ fn overlay_items(v: &View) -> (Vec<OverlayLayer>, Vec<(usize, OverlayLayer)>) {
         };
         layers.push((Some(panel.plot), items));
     }
-    // A series the legend outlines, in a chart that outlines instead of dimming.
+    // A series the legend picks out takes the outline, drawn as a hovered mark's is.
     if let Some((series, level)) = v.fade.outlined() {
+        let kind = v.geometry.kind.as_str();
         for (index, panel) in v.geometry.panels.iter().enumerate() {
-            let marked = contour::series_outlined(
-                v.geometry.kind.as_str(),
-                panel,
-                series,
-                &v.ring_inks,
-                level,
-            );
+            let marked = outline::series_outlined(panel, series, &v.outline_inks, level);
             if let Some(items) = marked.filter(|items| !items.is_empty()) {
-                between.push((index, (Some(panel.plot), items)));
+                if flow {
+                    between.push((index, (Some(panel.plot), items)));
+                } else {
+                    layers.push((overlay_clip(kind, panel, false), items));
+                }
             }
         }
     }
@@ -2573,19 +2803,14 @@ fn overlay_items(v: &View) -> (Vec<OverlayLayer>, Vec<(usize, OverlayLayer)>) {
             // Draw the grown glyph first. Its paper backing cannot cover the
             // sharp ring on the sides of a diamond or between the arms of a plus.
             let kind = v.geometry.kind.as_str();
-            let point_clip = (kind == "scatter").then(|| panel.plot.inflate(8.0));
             if !whole_marks.is_empty() {
-                layers.push((point_clip, whole_marks));
+                layers.push((
+                    (kind == "scatter").then(|| panel.plot.inflate(8.0)),
+                    whole_marks,
+                ));
             }
             if !items.is_empty() {
-                // A line's dot and ring stay whole at an axis, and so do every line-based
-                // chart's (FEA-CH-53).
-                let clip = if richview_chart::interaction::is_line_based(kind) || kind == "scatter"
-                {
-                    point_clip
-                } else {
-                    Some(panel.plot)
-                };
+                let clip = overlay_clip(kind, panel, true);
                 if flow {
                     between.push((target.panel, (clip, items)));
                 } else {
@@ -2602,6 +2827,16 @@ fn overlay_items(v: &View) -> (Vec<OverlayLayer>, Vec<(usize, OverlayLayer)>) {
         add(t, feedback::grown(v));
     }
     (layers, between)
+}
+
+/// Where an outline is clipped: the plot, except that a scatter's point and, with `dots`, a
+/// line-based chart's dot stay whole at an axis (FEA-CH-53).
+fn overlay_clip(kind: &str, panel: &richview_chart::geometry::Panel, dots: bool) -> Option<Rect> {
+    match kind {
+        "scatter" => Some(panel.plot.inflate(8.0)),
+        k if dots && richview_chart::interaction::is_line_based(k) => None,
+        _ => Some(panel.plot),
+    }
 }
 
 /// How far a pointer moves along x before a press becomes a drag-zoom, in CSS pixels.
@@ -2887,7 +3122,9 @@ fn one_line_width(element: &Element) -> Option<f64> {
     Some(width)
 }
 
-/// The feedback of one target at `grown`, 0 to 1.
+/// The feedback of one target at `grown`, 0 to 1: the outline of the engine's rule
+/// (`interaction::outline`) on the mark the pointer, a finger or a key reached, the same for all
+/// three. A mark read by where it stands also gets its dot, or grows.
 fn overlay_for(
     v: &View,
     t: Target,
@@ -2901,76 +3138,27 @@ fn overlay_for(
     let Some(panel) = v.geometry.panels.get(t.panel) else {
         return;
     };
-    let Some(o) = panel.observations.get(t.observation) else {
+    let Some(o) = v.geometry.observation(t.panel, t.observation) else {
         return;
     };
-    let theme = &v.chart.payload.theme;
     let surface = v.geometry.background;
-    let ink = v.ring_inks.ink;
+    let inks = &v.outline_inks;
+    let ink = inks.ink;
     let kind = v.chart.block.kind.name();
     let scatter = kind == "scatter";
     // Mapping the top endpoint can put its centre just outside the plot by round-off.
     if scatter && !panel.plot.inflate(1e-9).contains(o.at) {
         return;
     }
-    // The keyboard's own ring marks its selection (`focus::ring`); the dark outline answers
-    // the pointer.
-    if !v.keyed
-        && let Some(marked) = contour::emphasised(kind, panel, t.observation, &v.ring_inks, grown)
-    {
-        items.extend(marked);
-        return;
-    }
-    if let Some(contour) = contour::items(
-        kind,
-        panel,
-        t.observation,
-        surface,
-        grown,
-        v.chart.block.encoding.size.is_some(),
-        v.keyed,
-    ) {
-        match kind {
-            "bar" | "packed-bubble" => {
-                for mark in panel.items.iter().filter(|item| {
-                    matches!(item,
-                        Item::Rect { role: Role::Mark, obs: Some(i), .. } |
-                        Item::Point { role: Role::Mark, obs: Some(i), .. } if *i == t.observation)
-                }) {
-                    contour::selection_ring(mark, &v.ring_inks, grown, theme.flat_glow, items);
-                }
-            }
-            // The last item is the resized point above its backing, in a scatter and in the
-            // other clouds of points, or the strengthened flow border. A flow edge has no
-            // contour.
-            "scatter" | "strip" | "qq" | "scatter3d" | "flow" => {
-                if let Some(mark) = contour.last() {
-                    contour::selection_ring(mark, &v.ring_inks, grown, theme.flat_glow, items);
-                }
-            }
-            _ => {}
-        }
-        // Reduction can keep a selectable observation and its readout without
-        // a painted mark. Both inputs locate it with the same clipped ring.
-        if items.is_empty()
-            && matches!(kind, "bar" | "scatter" | "packed-bubble")
-            && panel.plot.inflate(1e-9).contains(o.at)
-        {
-            let color = o
-                .series
-                .and_then(|s| v.geometry.series.get(s))
-                .map_or(ink, |s| s.color);
-            let mut marker = contour::dot(o.at, grown, color);
-            if let Item::Point { radius, .. } = &mut marker {
-                *radius = o.radius.max(4.0);
-            }
-            contour::selection_ring(&marker, &v.ring_inks, grown, theme.flat_glow, items);
-        }
-        if scatter {
-            // Scatter's grown glyph and paper backing are the mark itself.
-            whole_marks.extend(contour);
-        } else {
-            items.extend(contour);
+    use richview_chart::interaction::{Emphasis, emphasis};
+    if emphasis(kind) == Emphasis::Mark {
+        // A contour chart's grid node answers with a dot like a hover dot's, outlined as one.
+        if kind == "contour" {
+            let node = outline::dot(o.at, grown, ink);
+            outline::ring(&node, inks, grown, items);
+            items.push(node);
+        } else if let Some(marked) = outline::emphasised(kind, panel, t.observation, inks, grown) {
+            items.extend(marked);
         }
         return;
     }
@@ -2983,22 +3171,18 @@ fn overlay_for(
                 if under.is_none_or(|layer| layer == index)
                     && let Some(y) = mesh::layer_top(panel, index, o.at[0])
                 {
-                    let dot = contour::dot([o.at[0], y], grown, series.color);
-                    contour::selection_ring(&dot, &v.ring_inks, grown, theme.flat_glow, items);
+                    let dot = outline::dot([o.at[0], y], grown, series.color);
+                    outline::ring(&dot, inks, grown, items);
                     whole_marks.push(dot);
                 }
             }
         }
-        // Every line-based chart's dot takes the ring, as a line's does: one rule, the
-        // engine's emphasis policy (FEA-CH-53).
+        // Every line-based chart's dot takes the outline, as a line's does: one rule, the
+        // engine's (FEA-CH-53).
         Targeting::NearestX => {
-            let ringed = richview_chart::interaction::emphasis(kind)
-                == Some(richview_chart::interaction::Emphasis::Ring);
             let mut add_dot = |at, color| {
-                let dot = contour::dot(at, grown, color);
-                if ringed {
-                    contour::selection_ring(&dot, &v.ring_inks, grown, theme.flat_glow, items);
-                }
+                let dot = outline::dot(at, grown, color);
+                outline::ring(&dot, inks, grown, items);
                 whole_marks.push(dot);
             };
             for d in &o.dots {
@@ -3014,7 +3198,27 @@ fn overlay_for(
             }
         }
         Targeting::Radius => {
-            // The hovered point grows by 25% (FEA-CH-53).
+            // The hovered point grows, by 60% for small points and 25% when sized by a field
+            // (FEA-CH-53), and its outline follows the resized mark.
+            let glyph = outline::grown_points(
+                kind,
+                panel,
+                t.observation,
+                surface,
+                grown,
+                v.chart.block.encoding.size.is_some(),
+            );
+            if let Some(mark) = glyph.last() {
+                outline::ring(mark, inks, grown, items);
+                // The grown glyph and its paper backing are the mark itself: they are drawn first.
+                if scatter {
+                    whole_marks.extend(glyph);
+                } else {
+                    items.extend(glyph);
+                }
+                return;
+            }
+            // Any other point grows by 25%.
             let scale = 1.0 + 0.25 * grown;
             let mark = panel.items.iter().find(|i| {
                 matches!(i, Item::Point { obs: Some(k), role: Role::Mark, .. } if *k == t.observation)
@@ -3037,34 +3241,18 @@ fn overlay_for(
                     series: None,
                     obs: None,
                 };
-                // A scatter matrix's point takes the ring of a scatter's.
-                if contour::crisp_target(kind, panel, t.observation) {
-                    contour::selection_ring(
-                        &grown_mark,
-                        &v.ring_inks,
-                        grown,
-                        theme.flat_glow,
-                        items,
-                    );
-                }
+                outline::ring(&grown_mark, inks, grown, items);
                 items.push(grown_mark);
+            } else if let Some(marked) =
+                // A point that reduction left no mark for stands in a disc at its position.
+                outline::emphasised(kind, panel, t.observation, inks, grown)
+            {
+                items.extend(marked);
             }
         }
-        // A wedge outside the contoured families keeps its place: nothing moves on hover.
-        Targeting::Contain if o.wedge.is_some() => {}
         Targeting::Contain => {
-            if let Some(contours) = contour::tiles(
-                kind,
-                panel,
-                t.observation,
-                if v.keyed { 0.0 } else { grown },
-            ) {
-                items.extend(contours);
-                return;
-            }
-            // A grid node has no series: it answers in ink, as the contours of other marks do.
-            if kind == "contour" {
-                items.push(contour::dot(o.at, grown, ink));
+            if let Some(marked) = outline::emphasised(kind, panel, t.observation, inks, grown) {
+                items.extend(marked);
             }
         }
     }
@@ -3201,6 +3389,48 @@ fn figure_rects(v: &View, selector: &str) -> Vec<Rect> {
         .collect()
 }
 
+/// The least width at which a readout's rows wrap only between a name and its value: its
+/// heading, each name with its cue and each value stay whole. Narrower than this a word would
+/// break, so a readout is never narrowed further.
+fn readout_unbroken_width(r: &HtmlElement) -> f64 {
+    let style = window().get_computed_style(r).ok().flatten();
+    let px = |property: &str| {
+        style
+            .as_ref()
+            .and_then(|s| s.get_property_value(property).ok())
+            .and_then(|s| s.trim().strip_suffix("px")?.parse::<f64>().ok())
+            .unwrap_or(0.0)
+    };
+    let chrome = px("padding-left")
+        + px("padding-right")
+        + px("border-left-width")
+        + px("border-right-width");
+    let range = document().create_range().ok();
+    let mut widest = 0.0_f64;
+    let rows = r.children();
+    for row in (0..rows.length()).filter_map(|i| rows.item(i)) {
+        let left = row.get_bounding_client_rect().left();
+        let parts = row.children();
+        // The heading is text alone: its own extent, not its row's.
+        if parts.length() == 0
+            && let Some(range) = &range
+            && range.select_node_contents(&row).is_ok()
+        {
+            widest = widest.max(range.get_bounding_client_rect().width());
+        }
+        for part in (0..parts.length()).filter_map(|i| parts.item(i)) {
+            let b = part.get_bounding_client_rect();
+            // A value may go under its name; a name keeps its cue before it.
+            widest = widest.max(if part.class_list().contains("rv-chart__readout-value") {
+                b.width()
+            } else {
+                b.right() - left
+            });
+        }
+    }
+    (chrome + widest).ceil()
+}
+
 /// Each line of the note as the reader sees it, from the browser's own line boxes: the parts
 /// of one line join into one box. A phone's dock covers a line of the note wholly or not at all
 /// (P1c).
@@ -3254,7 +3484,7 @@ fn note_lines(v: &View) -> Vec<Rect> {
 /// soft ink and the emphasised series' row stays in ink, as the layers behind them do (FEA-CH-52).
 fn readout_rows_follow_emphasis(v: &View) {
     let kept = match &v.emphasis {
-        Some(Focus::Series(s)) => Some(s.to_string()),
+        Some(Focus::Series(s) | Focus::Pick(s)) => Some(s.to_string()),
         _ => None,
     };
     let Ok(rows) = v.readout.query_selector_all("[data-rv-row-series]") else {
@@ -3286,12 +3516,7 @@ fn show_readout(v: &mut View, announce: bool) {
         .readout
         .class_list()
         .remove_1("rv-chart__readout--leaving");
-    let Some(o) = v
-        .geometry
-        .panels
-        .get(t.panel)
-        .and_then(|p| p.observations.get(t.observation))
-    else {
+    let Some(o) = v.geometry.observation(t.panel, t.observation) else {
         return;
     };
     let r = &v.readout;
@@ -3318,6 +3543,7 @@ fn show_readout(v: &mut View, announce: bool) {
         let _ = r.style().remove_property("padding");
         let _ = r.remove_attribute("data-rv-surface");
     }
+    let _ = r.remove_attribute("data-rv-narrowed");
     // Measure at natural width, wrapping only at the width of its room.
     let room = readout_room(v);
     let _ = r.style().set_property("width", "max-content");
@@ -3717,9 +3943,48 @@ fn show_readout(v: &mut View, announce: bool) {
             "pivot" | "heatmap" | "calendar" | "treemap" | "bin2d" | "hexbin" | "waffle" | "icicle"
         ),
     };
-    let placed = readout_place::place_whole(
+    let mut placed = readout_place::place_whole(
         mark, size, chart, panel.plot, visible, &keep, narrow, previous,
     );
+    // On a phone a readout too wide to stand beside its mark has no place off a node as tall as
+    // the plot. Only where the place found at its natural width lies on its own mark, one box
+    // that is no bar, it narrows to the room beside the mark, each value under its name, and
+    // takes the place found at that width if it clears the mark (P1b). Every other readout keeps
+    // its width and its place.
+    if narrow
+        && let Some(width) = readout_place::narrowed(&mark, placed.rows, visible)
+        && width >= readout_unbroken_width(r)
+    {
+        let _ = r.style().set_property("width", &format!("{width}px"));
+        let _ = r.style().set_property("max-width", &format!("{width}px"));
+        // A value under its name stands as near it as the next name: with the row's own gap
+        // between its two lines it would read with the name below it.
+        let children = r.children();
+        let rows: Vec<HtmlElement> = (0..children.length())
+            .filter_map(|i| children.item(i)?.dyn_into::<HtmlElement>().ok())
+            .filter(|row| row.class_list().contains("rv-chart__readout-line"))
+            .collect();
+        for row in &rows {
+            let _ = row.style().set_property("row-gap", "0");
+        }
+        let narrowed = [width, r.get_bounding_client_rect().height()];
+        let again = readout_place::place_whole(
+            mark, narrowed, chart, panel.plot, visible, &keep, narrow, previous,
+        );
+        if r.scroll_height() <= r.client_height() + 1 && !readout_place::on_mark(&mark, again.rows)
+        {
+            placed = again;
+            let _ = r.set_attribute("data-rv-narrowed", "");
+        } else {
+            let _ = r.style().set_property("width", "max-content");
+            let _ = r
+                .style()
+                .set_property("max-width", &format!("{}px", room[0]));
+            for row in &rows {
+                let _ = row.style().remove_property("row-gap");
+            }
+        }
+    }
     let (position, side) = (placed.surface, placed.side);
     let [x, y] = [position.x, position.y];
     if placed.surface != placed.rows {
@@ -3871,13 +4136,13 @@ fn emphasise_series(view: &Rc<RefCell<View>>, series: Option<usize>) {
             richview_chart::interaction::outlines_from_legend(v.chart.block.kind.name()),
         )
     };
-    // A Sankey or an alluvial diagram outlines the series' ribbons and nodes and dims nothing;
-    // every other chart dims the rest (FEA-CH-33, FEA-CH-52).
+    // Every legend pick outlines the series' marks; a Sankey or an alluvial diagram dims nothing
+    // besides, every other chart dims the rest (FEA-CH-33, FEA-CH-52).
     let focus = |s| {
         if outlines {
             Focus::Outline(s)
         } else {
-            Focus::Series(s)
+            Focus::Pick(s)
         }
     };
     feedback::emphasise(view, series.map(|s| (focus(s), mesh::DIM_FLOOR)));
@@ -4897,11 +5162,12 @@ fn build_names(view: &Rc<RefCell<View>>, focused: &Option<String>) {
             v.geometry
                 .panels
                 .iter()
-                .flat_map(|p| p.items.iter().map(move |i| (p, i)))
+                .enumerate()
+                .flat_map(|(panel, p)| p.items.iter().map(move |i| (panel, p, i)))
                 // A series' name stands beside the plot or inside it beside its own line
                 // (FEA-CH-27), set in the data face. A value label is set in figures, also when
                 // its number spells a series' name ("18" on a series named 18).
-                .filter_map(|(p, i)| match i {
+                .filter_map(|(panel, p, i)| match i {
                     Item::Text(t)
                         if t.role == Role::Label
                             && t.face == Face::Data
@@ -4912,6 +5178,11 @@ fn build_names(view: &Rc<RefCell<View>>, focused: &Option<String>) {
                         // Only the observations level with the name, found by bisection: a
                         // line of a hundred thousand points is not walked on every frame.
                         let dots = || {
+                            if let Some(indexed) =
+                                v.geometry.indexed.get(panel).and_then(Option::as_ref)
+                            {
+                                return indexed.dots_near(t.bounds, i);
+                            }
                             let near = richview_chart::interaction::name_stretch(
                                 &p.observations,
                                 |o| o.x,
@@ -5047,7 +5318,22 @@ fn action_button(label: &str, class: &str) -> HtmlElement {
     b
 }
 
+#[cfg(feature = "report")]
 pub(super) fn download(name: &str, blob: &web_sys::Blob) {
+    if let Some(body) = document().body() {
+        download_into(&body, name, blob);
+    }
+}
+
+fn download_target(figure: &Element) -> Option<Element> {
+    if figure.has_attribute("data-rv-standalone") {
+        Some(figure.clone())
+    } else {
+        document().body().map(Element::from)
+    }
+}
+
+fn download_into(parent: &Element, name: &str, blob: &web_sys::Blob) {
     let Ok(url) = web_sys::Url::create_object_url_with_blob(blob) else {
         return;
     };
@@ -5059,15 +5345,26 @@ pub(super) fn download(name: &str, blob: &web_sys::Blob) {
     // already answering the click that asked for the file.
     let stop = Closure::once_into_js(|event: web_sys::Event| event.stop_propagation());
     let _ = a.add_event_listener_with_callback("click", stop.unchecked_ref());
-    let _ = document().body().map(|b| b.append_child(&a));
+    let _ = parent.append_child(&a);
     a.click();
     a.remove();
     let _ = web_sys::Url::revoke_object_url(&url);
 }
 
+fn action_ids() -> impl Iterator<Item = &'static str> {
+    richview_chart::interaction::ACTIONS
+        .into_iter()
+        .map(|(id, _)| id)
+        .chain(["reset"])
+}
+
 /// The action row: Table, Download PNG, CSV and Expand, plus Reset zoom while zoomed (FEA-CH-43).
 fn build_actions(view: &Rc<RefCell<View>>) -> Result<(), JsValue> {
     let figure = view.borrow().figure.clone();
+    let selected = figure.get_attribute("data-rv-standalone");
+    if selected.as_deref() == Some("") {
+        return Ok(());
+    }
     // Core reserves the group, buttons included, at the right of the title row; adopt it so
     // nothing moves (FEA-CH-64). A figure without one gets a fresh group.
     let actions: HtmlElement =
@@ -5152,8 +5449,10 @@ fn build_actions(view: &Rc<RefCell<View>>) -> Result<(), JsValue> {
         let parts = js_sys::Array::of1(&JsValue::from_str(&text));
         let options = web_sys::BlobPropertyBag::new();
         options.set_type("text/csv;charset=utf-8");
-        if let Ok(blob) = web_sys::Blob::new_with_str_sequence_and_options(&parts, &options) {
-            download(&format!("{}.csv", v.chart.payload.file), &blob);
+        if let Ok(blob) = web_sys::Blob::new_with_str_sequence_and_options(&parts, &options)
+            && let Some(parent) = download_target(&v.figure)
+        {
+            download_into(&parent, &format!("{}.csv", v.chart.payload.file), &blob);
         }
     });
     let w = Rc::downgrade(view);
@@ -5185,6 +5484,19 @@ fn build_actions(view: &Rc<RefCell<View>>) -> Result<(), JsValue> {
             reset_zoom_or_view(&view);
         }
     });
+    if let Some(selected) = selected.as_deref().filter(|value| *value != "all") {
+        for id in
+            action_ids().filter(|id| !selected.split_ascii_whitespace().any(|name| name == *id))
+        {
+            if let Some(button) = actions.query_selector(&format!(".rv-chart__action--{id}"))? {
+                button.remove();
+            }
+            if id == "reset" {
+                view.borrow_mut().reset = None;
+            }
+        }
+        keep_reset_place(&view.borrow());
+    }
     Ok(())
 }
 
@@ -5223,7 +5535,7 @@ fn toggle_table(view: &Rc<RefCell<View>>, button: &HtmlElement) {
     let _ = anchor.after_with_node_1(&wrap);
     let _ = button.set_attribute("aria-pressed", "true");
     // A Table wider or taller than its box is a named region that shows where it scrolls.
-    super::tables::mark_table(&wrap);
+    super::mark_chart_table(&wrap);
     view.borrow_mut().table = Some(wrap);
     reveal(view);
 }
@@ -5424,7 +5736,7 @@ fn refresh_table(view: &Rc<RefCell<View>>) {
     };
     let wrap = build_table(view);
     let _ = old.replace_with_with_node_1(&wrap);
-    super::tables::mark_table(&wrap);
+    super::mark_chart_table(&wrap);
     view.borrow_mut().table = Some(wrap);
 }
 
@@ -5458,7 +5770,7 @@ fn build_table(view: &Rc<RefCell<View>>) -> HtmlElement {
             data::table(&v.chart),
             title.trim().to_owned(),
             kept.map(|k| (k, controls::state_name(&v).unwrap_or_default())),
-            v.chart.objects.len(),
+            v.chart.row_count(),
         )
     };
     if let Some((kept, _)) = &state {
@@ -5552,7 +5864,7 @@ fn build_table(view: &Rc<RefCell<View>>) -> HtmlElement {
     wrap
 }
 
-/// PNG at twice the on-screen size, on the chart surface (FEA-CH-47).
+/// PNG at twice the CSS size, on the chart surface (FEA-CH-47).
 fn png_download(view: &Rc<RefCell<View>>) {
     if renderer_pending() {
         PNG_WAITING.with(|waiting| waiting.borrow_mut().push(Rc::downgrade(view)));
@@ -5560,12 +5872,18 @@ fn png_download(view: &Rc<RefCell<View>>) {
     }
     let v = view.borrow();
     let scale = 2.0;
+    // A dense line needs witnesses for the export's backing columns.
+    let output_geometry = (v.geometry.kind == "line").then(|| {
+        v.chart
+            .geometry_at_canvas_dpr(v.width, v.layout_ratio, &v.hidden, v.layout_zoom, scale)
+    });
+    let geometry = output_geometry.as_ref().unwrap_or(&v.geometry);
     let (w, h) = (
         (v.width * scale).round() as u32,
-        (v.geometry.height * scale).round() as u32,
+        (geometry.height * scale).round() as u32,
     );
     let state = State::default();
-    let mesh = mesh::build(&v.geometry, &state, scale);
+    let mesh = mesh::build(geometry, &state, scale);
     let canvas: HtmlCanvasElement = el("canvas", "").unchecked_into();
     canvas.set_width(w);
     canvas.set_height(h);
@@ -5582,11 +5900,11 @@ fn png_download(view: &Rc<RefCell<View>>) {
             None => r.upload(&mesh, &[], Vec::new(), None),
         };
         let Ok(up) = up else { return false };
-        r.begin(w, h, v.geometry.background.0);
+        r.begin(w, h, geometry.background.0);
         r.draw(
             &mesh,
             &up,
-            [v.width, v.geometry.height],
+            [v.width, geometry.height],
             scale,
             Clock::settled(),
         );
@@ -5614,9 +5932,12 @@ fn png_download(view: &Rc<RefCell<View>>) {
         );
         return;
     }
+    let target = download_target(&view.borrow().figure);
     let callback = Closure::once_into_js(move |blob: JsValue| {
-        if let Ok(blob) = blob.dyn_into::<web_sys::Blob>() {
-            download(&name, &blob);
+        if let Ok(blob) = blob.dyn_into::<web_sys::Blob>()
+            && let Some(target) = target.as_ref().filter(|element| element.is_connected())
+        {
+            download_into(target, &name, &blob);
         }
     });
     let _ = canvas.to_blob(callback.unchecked_ref());
@@ -5707,23 +6028,37 @@ fn open_expanded(view: &Rc<RefCell<View>>, pointer: bool) {
     if let Some(label) = label {
         let _ = frame.set_attribute("aria-label", &label);
     }
-    let payload = el("script", "");
-    let _ = payload.set_attribute("type", "application/json");
-    let _ = payload.set_attribute("data-rv-payload", "");
-    payload.set_text_content(Some(
-        &serde_json::to_string(&view.borrow().chart.payload).unwrap_or_default(),
-    ));
     let _ = figure.append_child(&frame);
-    let _ = figure.append_child(&payload);
     let _ = dialog.append_child(&header);
     let _ = dialog.append_child(&figure);
-    let _ = document().body().map(|b| b.append_child(&dialog));
+    let inline = view.borrow().figure.clone();
+    let chart = if let Some(actions) = inline.get_attribute("data-rv-standalone") {
+        let Ok(chart) = view.borrow().chart.for_expanded_view() else {
+            return;
+        };
+        let _ = figure.set_attribute("data-rv-standalone", &actions);
+        let Some(parent) = inline.parent_element() else {
+            return;
+        };
+        let _ = parent.append_child(&dialog);
+        Some(chart)
+    } else {
+        let payload = el("script", "");
+        let _ = payload.set_attribute("type", "application/json");
+        let _ = payload.set_attribute("data-rv-payload", "");
+        payload.set_text_content(Some(
+            &serde_json::to_string(&view.borrow().chart.payload).unwrap_or_default(),
+        ));
+        let _ = figure.append_child(&payload);
+        if let Some(body) = document().body() {
+            let _ = body.append_child(&dialog);
+            let _ = body.class_list().add_1("rv-scroll-locked");
+        }
+        None
+    };
     let _ = dialog.show_modal();
-    let _ = document()
-        .body()
-        .map(|b| b.class_list().add_1("rv-scroll-locked"));
     // The expanded view belongs to its inline chart, not to the page's list of charts.
-    let expanded = mount(&figure).ok().flatten();
+    let expanded = mount_chart(&figure, false, chart).ok().flatten();
     if let Some(e) = &expanded {
         VIEWS.with(|v| v.borrow_mut().retain(|x| !Rc::ptr_eq(x, e)));
         {
@@ -5819,6 +6154,10 @@ fn close_expanded(view: &Rc<RefCell<View>>) {
             }
             keep_reset_place(&v);
         }
+        #[cfg(feature = "chart")]
+        if let Some((observer, _callback)) = e.borrow_mut().observer.take() {
+            observer.disconnect();
+        }
         if let Some(up) = e.borrow_mut().uploaded.take() {
             with_renderer(|r| r.release(up));
         }
@@ -5828,9 +6167,11 @@ fn close_expanded(view: &Rc<RefCell<View>>) {
         d.close();
         d.remove();
     }
-    let _ = document()
-        .body()
-        .map(|b| b.class_list().remove_1("rv-scroll-locked"));
+    if !view.borrow().figure.has_attribute("data-rv-standalone")
+        && let Some(body) = document().body()
+    {
+        let _ = body.class_list().remove_1("rv-scroll-locked");
+    }
     if let Ok(Some(b)) = view
         .borrow()
         .figure
@@ -5849,61 +6190,8 @@ fn face_family(theme: &richview_chart::layout::ChartTheme, face: Face) -> String
 mod hover_cue_tests {
     use super::*;
     use richview_chart::block::ChartBlock;
-    use richview_chart::geometry::Cmd;
     use richview_chart::layout::{ChartTheme, Options, layout};
     use serde_json::json;
-
-    #[test]
-    fn crosshair_snaps_its_leading_edge_without_changing_css_width() {
-        let soft = Rgba([0.2, 0.3, 0.4, 1.0]);
-        for plot in [
-            Rect::new(10.0, 20.0, 100.0, 80.0),
-            Rect::new(10.3, 20.0, 100.2, 80.0),
-            Rect::new(10.8, 20.0, 100.1, 80.0),
-        ] {
-            for dpr in [1.0, 1.5, 2.0, 3.0] {
-                for target in [plot.x, plot.x + plot.w * 0.41, plot.right()] {
-                    let Some(Item::Line { path, stroke, .. }) =
-                        crosshair_line(plot, target, dpr, soft)
-                    else {
-                        panic!("normal plot has a crosshair line");
-                    };
-                    assert_eq!(stroke.width, 1.0);
-                    assert_eq!(stroke.dash, [3.0, 3.0]);
-                    assert!((stroke.color.0[3] - 0.7).abs() < 1e-6);
-                    assert_eq!(&stroke.color.0[..3], &soft.0[..3]);
-                    let [Cmd::M { p: start }, Cmd::L { p: end }] = path.cmds.as_slice() else {
-                        panic!("crosshair spans the plot");
-                    };
-                    assert_eq!(start[1], plot.y);
-                    assert_eq!(end[1], plot.bottom());
-                    assert_eq!(start[0], end[0]);
-                    let leading = (start[0] - stroke.width / 2.0) * dpr;
-                    let trailing = (start[0] + stroke.width / 2.0) * dpr;
-                    let scissor_left = (plot.x * dpr).floor();
-                    let scissor_right = scissor_left + (plot.w * dpr).ceil();
-                    assert!((leading - leading.round()).abs() < 1e-9);
-                    assert!(leading + 1e-9 >= plot.x * dpr);
-                    assert!(trailing <= plot.right() * dpr + 1e-9);
-                    assert!(leading + 1e-9 >= scissor_left);
-                    assert!(trailing <= scissor_right + 1e-9);
-                    let desired = (target * dpr - dpr / 2.0).round();
-                    let first = (plot.x * dpr).ceil();
-                    let last = (plot.right() * dpr).min(scissor_right) - dpr;
-                    let expected = desired.max(first).min(last.floor());
-                    assert!((leading - expected).abs() < 1e-9);
-                }
-            }
-        }
-        let plot = Rect::new(10.0, 20.0, 100.0, 80.0);
-        assert_eq!(crosshair_x(plot, 110.0, 1.0), Some(109.5));
-        assert_eq!(crosshair_x(plot, 10.0, 1.0), Some(10.5));
-        assert!((crosshair_x(plot, 110.0, 1.5).unwrap() - (163.0 / 1.5 + 0.5)).abs() < 1e-9);
-        for dpr in [1.0, 1.5, 2.0, 3.0] {
-            assert!(crosshair_line(Rect::new(10.0, 20.0, 0.5, 80.0), 10.0, dpr, soft).is_none());
-            assert!(crosshair_line(Rect::new(10.3, 20.0, 1.0, 80.0), 10.3, dpr, soft).is_none());
-        }
-    }
 
     #[test]
     fn crosshair_does_not_change_the_selected_observation_or_feedback() {
@@ -5929,7 +6217,7 @@ mod hover_cue_tests {
                 .first()
                 .map_or(observation.at, |dot| dot.at);
             let ink = Rgba([0.2, 0.3, 0.4, 1.0]);
-            let dots = [contour::dot(at, 1.0, ink)];
+            let dots = [outline::dot(at, 1.0, ink)];
             assert!(
                 dots.iter()
                     .all(|item| matches!(item, Item::Point { center, .. } if *center == at))
@@ -5938,7 +6226,7 @@ mod hover_cue_tests {
             assert!(
                 crosshair_line(Rect::new(10.0, 20.0, 0.5, 80.0), observation.x, 1.5, ink).is_none()
             );
-            let dots_after = [contour::dot(at, 1.0, ink)];
+            let dots_after = [outline::dot(at, 1.0, ink)];
             assert_eq!(dots, dots_after, "the dot keeps its original coordinates");
             assert_eq!(
                 geometry, original,
@@ -6056,7 +6344,7 @@ mod hover_cue_tests {
     #[test]
     fn line_hover_dot_has_only_the_filled_mark() {
         let color = Rgba([0.1, 0.3, 0.7, 1.0]);
-        let dot = contour::dot([20.0, 30.0], 1.0, color);
+        let dot = outline::dot([20.0, 30.0], 1.0, color);
         assert!(
             matches!(dot, Item::Point { center: [20.0, 30.0], radius: 6.0, fill: Some(fill), stroke: None, .. }
             if fill.color == color)

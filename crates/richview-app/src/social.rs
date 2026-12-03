@@ -302,6 +302,8 @@ pub enum Intent {
     Connect { person: String },
     /// Someone accepts an invitation with the provider; `token` is the invitation's link token.
     Invite { token: String },
+    /// Recheck the identity already connected to this browser's account.
+    VerifyDeletion { person: String, session: String },
 }
 
 /// A flow waiting for its provider's answer.
@@ -348,10 +350,17 @@ pub struct Profile {
     /// An address the provider itself checked, normalized. `None` when it vouched for none, and
     /// then no account is made or joined on an address.
     pub email: Option<String>,
+    /// Authentication time vouched for by the provider, when present.
+    pub auth_time: Option<u64>,
 }
 
 /// What a provider's answer is kept for until the person decides.
 pub enum Held {
+    VerifyDeletion {
+        person: String,
+        session: String,
+        profile: Profile,
+    },
     /// A new account the person may create with this address.
     NewAccount {
         profile: Profile,
@@ -512,7 +521,7 @@ impl Social {
         let nonce = random_text(24)?;
         let browser = random_text(32)?;
         let challenge = pkce_challenge(&verifier);
-        let location = match provider {
+        let mut location = match provider {
             Provider::GitHub => reqwest::Url::parse_with_params(
                 &self.endpoints.github_authorize,
                 [
@@ -553,6 +562,12 @@ impl Social {
             ),
         }
         .map_err(|_| Refused::Unavailable)?;
+        if matches!(&intent, Intent::VerifyDeletion { .. }) && provider != Provider::GitHub {
+            location
+                .query_pairs_mut()
+                .append_pair("prompt", "login")
+                .append_pair("max_age", "0");
+        }
         let mut store = self.store();
         store.pending.retain(|_, flow| flow.until > at);
         store.held.retain(|_, waiting| waiting.until > at);
@@ -773,6 +788,7 @@ impl Social {
             label: login,
             name: user["name"].as_str().and_then(person_name),
             email: emails,
+            auth_time: None,
         })
     }
 
@@ -957,6 +973,7 @@ pub fn microsoft_identity(id_token: &str, expect: &Expect<'_>) -> Result<Profile
         label,
         name: claims["name"].as_str().and_then(person_name),
         email: claimed.filter(|_| vouched),
+        auth_time: claims["auth_time"].as_u64(),
     })
 }
 
@@ -1004,6 +1021,7 @@ pub fn google_identity(id_token: &str, expect: &Expect<'_>) -> Result<Profile, &
             .unwrap_or_else(|| "Google account".to_owned()),
         name: claims["name"].as_str().and_then(person_name),
         email: claimed.filter(|_| vouched),
+        auth_time: claims["auth_time"].as_u64(),
     })
 }
 
@@ -1088,6 +1106,34 @@ mod tests {
             }
         }
         claims
+    }
+
+    #[test]
+    fn deletion_verification_requests_fresh_provider_authentication() {
+        let social = social(None, None).unwrap().unwrap();
+        for provider in [Provider::Google, Provider::Microsoft] {
+            let begun = social
+                .begin_at(
+                    provider,
+                    Intent::VerifyDeletion {
+                        person: "person".into(),
+                        session: "session-digest".into(),
+                    },
+                    None,
+                    "http://127.0.0.1/callback",
+                    None,
+                    AT,
+                )
+                .unwrap();
+            let url = reqwest::Url::parse(&begun.location).unwrap();
+            let params: std::collections::HashMap<_, _> = url.query_pairs().into_owned().collect();
+            assert_eq!(params.get("prompt").map(String::as_str), Some("login"));
+            assert_eq!(params.get("max_age").map(String::as_str), Some("0"));
+        }
+        let mut claims = google_claims();
+        assert_eq!(google(&claims).unwrap().auth_time, None);
+        claims["auth_time"] = serde_json::json!(AT - 10);
+        assert_eq!(google(&claims).unwrap().auth_time, Some(AT - 10));
     }
 
     #[test]
@@ -1665,6 +1711,7 @@ mod tests {
             label: "ada".into(),
             name: None,
             email: Some("ada@example.test".into()),
+            auth_time: None,
         };
         let held = || Held::NewAccount {
             profile: profile(),

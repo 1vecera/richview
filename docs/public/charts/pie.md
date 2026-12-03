@@ -8,14 +8,17 @@ Use a pie chart for the share each of a few categories contributes to a whole.
 
 ```chart
 type: pie
-title: Where the engineering hour goes
+title: Showers and toilets use more than half of a household's water
+subtitle: Share of indoor and garden use in an average home
 data:
   inline:
-    - { activity: coding, hours: 3.1 }
-    - { activity: review, hours: 1.4 }
-    - { activity: meetings, hours: 1.8 }
-    - { activity: ops, hours: 0.9 }
-encoding: { x: activity, y: hours }
+    - { use: Showers, litres: 34 }
+    - { use: Toilets, litres: 24 }
+    - { use: Laundry, litres: 17 }
+    - { use: Kitchen, litres: 13 }
+    - { use: Garden, litres: 12 }
+encoding: { x: use, y: litres }
+style: { inner: 0.55 }
 ```
 
 ## Source
@@ -23,14 +26,17 @@ encoding: { x: activity, y: hours }
 ````rmd
 ```chart
 type: pie
-title: Where the engineering hour goes
+title: Showers and toilets use more than half of a household's water
+subtitle: Share of indoor and garden use in an average home
 data:
   inline:
-    - { activity: coding, hours: 3.1 }
-    - { activity: review, hours: 1.4 }
-    - { activity: meetings, hours: 1.8 }
-    - { activity: ops, hours: 0.9 }
-encoding: { x: activity, y: hours }
+    - { use: Showers, litres: 34 }
+    - { use: Toilets, litres: 24 }
+    - { use: Laundry, litres: 17 }
+    - { use: Kitchen, litres: 13 }
+    - { use: Garden, litres: 12 }
+encoding: { x: use, y: litres }
+style: { inner: 0.55 }
 ```
 ````
 

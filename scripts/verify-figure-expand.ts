@@ -1063,7 +1063,7 @@ try {
     await page.goto(`${inputs.base}/every-block/report.html`);
     await settle(page, 45_000, { models: false });
     // The dialog has its own layout, so the inline model's dot coordinates do not apply.
-    // Find each selected line dot by its newly painted fill and sample the two bands around it.
+    // Find each selected line dot by its newly painted fill and sample the paper and ink lines around it.
     const ringOf = () => page.evaluate(async palette => {
       await window.__richview!.settled();
       const frame = document.querySelector('dialog.rv-chart-dialog[open] .rv-chart__frame');
@@ -1084,12 +1084,19 @@ try {
       if (base?.canvas !== canvas || base.pixels.length !== pixels.length) return state;
       const rgb = (hex: string) => hex.slice(1).match(/../g)!.map((pair: string) => parseInt(pair, 16));
       const paper = rgb(palette.paper);
+      // The outline's ink line: the style's text ink at 85% over the paper line (FEA-CH-53 as DRAFT-37 amends it).
+      const probe = document.createElement('canvas');
+      probe.width = probe.height = 1;
+      const probeContext = probe.getContext('2d')!;
+      probeContext.fillStyle = JSON.parse(document.querySelector('script[data-rv-payload]')!.textContent!).theme.ink;
+      probeContext.fillRect(0, 0, 1, 1);
+      const inkPixel = [...probeContext.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v, k) => Math.round(0.85 * v + 0.15 * paper[k]));
       const near = (data: ImageDataArray, offset: number, colour: number[], tolerance: number) =>
         colour.every((value, k) => Math.abs(data[offset + k] - value) <= tolerance);
       const scale = width / canvas!.clientWidth;
       // Every-block's first line has two series. Each gains a filled 6 px dot on ArrowRight.
       for (const slot of [0, 1]) {
-        const fill = rgb(palette.marks[slot]), ink = rgb(palette.rings[slot]);
+        const fill = rgb(palette.marks[slot]), ink = inkPixel;
         let left = width, right = -1, top = height, bottom = -1;
         for (let offset = 0; offset < pixels.length; offset += 4) {
           if (!near(pixels, offset, fill, 2) || near(base.pixels, offset, fill, 8)) continue;
@@ -1104,9 +1111,9 @@ try {
           const angle = (ray + 0.5) * Math.PI / 8;
           const at = (radius: number) => 4 * (Math.floor(cy + Math.sin(angle) * radius * scale) * width
             + Math.floor(cx + Math.cos(angle) * radius * scale));
-          // Sample the middle of the 1.5 px paper gap and the 1.25 px band at 2×.
-          const band = at(8.125);
-          if (near(pixels, at(6.75), paper, 3) && near(pixels, band, ink, 4) && !near(base.pixels, band, ink, 8))
+          // Sample the middle of the paper line between the dot and the ink ring, and the middle of the 1.5 px ink ring at 2×.
+          const band = at(9.25);
+          if (near(pixels, at(7.5), paper, 3) && near(pixels, band, ink, 4) && !near(base.pixels, band, ink, 8))
             hits[Math.floor(ray / 4)]++;
         }
         state.rings.push({ slot, dot, hits });
@@ -1130,7 +1137,7 @@ try {
     const ringed = keyed.rings.length === 2 && keyed.rings.every(({ dot, hits }) =>
       dot && hits.every((count: number) => count >= 2) && hits.reduce((sum: number, count: number) => sum + count, 0) >= 12);
     if (!keyed.focused || keyed.framed || !keyed.selected || !ringed)
-      failures.push(`${label}: expected a series-coloured selection ring around each dialog dot: ${JSON.stringify(keyed)}`);
+      failures.push(`${label}: expected the dark outline round each dialog dot, the same on both series: ${JSON.stringify(keyed)}`);
     await closeAll();
     await expand.focus();
     await page.keyboard.press('Enter');

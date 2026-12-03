@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { disclosures, finerCsv, finerJson, finerReport, refinedPositions } from "../disclosure-probe.mts";
+import { deflateSync } from "node:zlib";
+import { readFileSync } from "node:fs";
+import { disclosures, finerCsv, finerJson, finerReport, plantPrivate, refinedPositions } from "../disclosure-probe.mts";
+import { expandedColumns } from "../compact-columns.mts";
 
 test("finerReport writes a block's inline rows and a metric's value finer, never its settings", () => {
 	const source = [
@@ -66,6 +69,45 @@ test("disclosures finds a finer value in an attribute or a payload and ignores m
 			["69.1085", "embedded chart data"],
 		],
 	);
+});
+
+test("compact data is expanded for precision and private-field scans and invalid data fails closed", () => {
+	const u32 = (n: number) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
+	const number = (n: number) => { const b = Buffer.alloc(8); b.writeDoubleLE(n); return Buffer.concat([Buffer.from([3]), b]); };
+	const fixture = (values: number[], dictionary: string[]) => {
+		const strings = dictionary.flatMap((s) => [u32(Buffer.byteLength(s)), Buffer.from(s)]);
+		const raw = Buffer.concat([Buffer.from("RVC1"), u32(values.length), u32(2), Buffer.from([1]), ...values.map(number), Buffer.from([2]), u32(dictionary.length), ...strings, ...values.map((_, i) => u32(i + 1))]);
+		return { columns: ["value", "detail"], compact: { version: 1, bytes: raw.length, data: deflateSync(raw).toString("base64") } };
+	};
+	const html = (payload: unknown) => `<script type="application/json" data-rv-payload>${JSON.stringify(payload)}</script>`;
+	assert.deepEqual(disclosures(html(fixture([61.7, 9.2], ["safe", "also safe"])), [61.7076173], ["private-secret", "unprojected-value"]), []);
+	const found = disclosures(html(fixture([61.7076173, 9.2], ["private-secret", "unprojected-value"])), [61.7076173], ["private-secret", "unprojected-value"]);
+	assert.ok(found.some((f) => f.raw === "61.7076173"));
+	assert.ok(found.some((f) => f.raw === "private-secret"));
+	assert.ok(found.some((f) => f.raw === "unprojected-value"));
+	const mixedRaw = Buffer.concat([Buffer.from("RVC1"), u32(2), u32(1), Buffer.from([4]), u32(1), u32(0), number(61.7076173), Buffer.from([4]), u32(0)]);
+	const mixed = { columns: ["value"], compact: { version: 1, bytes: mixedRaw.length, data: deflateSync(mixedRaw).toString("base64") } };
+	assert.ok(disclosures(html(mixed), [61.7076173]).some((f) => f.raw === "61.7076173"));
+	const bad = fixture([1], ["safe"]);
+	bad.compact.version = 2;
+	assert.ok(disclosures(html(bad), []).some((f) => "kind" in f && f.kind === "decode"));
+	bad.compact.version = 1;
+	bad.compact.bytes = 129 * 1024 * 1024;
+	assert.ok(disclosures(html(bad), []).some((f) => "kind" in f && f.kind === "decode"));
+	bad.compact.bytes = 12;
+	bad.compact.data = "invalid";
+	assert.ok(disclosures(html(bad), []).some((f) => "kind" in f && f.kind === "decode"));
+	const trailing = fixture([1], ["safe"]);
+	trailing.compact.data = Buffer.concat([Buffer.from(trailing.compact.data, "base64"), Buffer.from([0])]).toString("base64");
+	assert.ok(disclosures(html(trailing), []).some((f) => "kind" in f && f.kind === "decode"));
+	const planted = plantPrivate("```chart\ndata:\n  inline:\n  - {x: 1, y: 2}\n  - {x: 2, y: 3}\n```");
+	assert.equal(planted.planted, true);
+	assert.equal((planted.text.match(/rv_private_disclosure_probe_8c49/g) ?? []).length, 1);
+});
+
+test("the offline decoder matches the fixture written and checked by the Rust codec", () => {
+	const fixture = JSON.parse(readFileSync(new URL("../fixtures/compact-columns.json", import.meta.url), "utf8"));
+	assert.deepEqual(expandedColumns(fixture).rows, fixture.expectedRows);
 });
 
 test("refinedPositions takes a refined grid's row positions at their shown value or a base step, never finer", () => {

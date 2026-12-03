@@ -84,6 +84,19 @@ fn days_fill_week_columns_with_monday_on_top() {
 }
 
 #[test]
+fn a_few_weeks_in_a_wide_column_get_larger_cells_and_stand_in_the_middle_of_it() {
+    let (spec, rows) = fixture();
+    let g = draw_at(&spec, &rows, 640.0);
+    let (mon, tue) = (day(&g, "Mar 3, 2025"), day(&g, "Mar 4, 2025"));
+    let pitch = tue.at[1] - mon.at[1];
+    assert!(pitch > 26.0 && pitch <= 40.0 + 1e-9, "cells are {pitch} px apart");
+    let panel = &g.panels[0];
+    // The block does not stand against the column's right edge: the room is shared left and right.
+    let right = panel.frame.right() - panel.plot.right();
+    assert!(right > 20.0, "{right} px of room on the right");
+}
+
+#[test]
 fn months_and_weekdays_are_labelled() {
     let (spec, rows) = fixture();
     let g = draw(&spec, &rows);

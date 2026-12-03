@@ -19,6 +19,18 @@ const RING_STROKE: f64 = 1.5;
 /// How far two texts' line boxes may share space before they read as colliding: the label
 /// check's own allowance (`layout/checks.rs`).
 const TEXT_OVERLAP: f64 = 1.0;
+/// The least room between two names that stand side by side on one line, as a share of the
+/// line's height: about an em, so they never read as one name ("SaladFish", or a category name
+/// running into a rule's note).
+const NAME_SPACE: f64 = 0.75;
+
+/// Whether text box `a` touches text box `b`, or stands so close beside it on its line that the
+/// two read as one phrase: lines one above the other keep [`CLEAR`], neighbours on a line keep
+/// [`NAME_SPACE`] of a line's height.
+pub(super) fn crowds(a: &Rect, b: &Rect) -> bool {
+    let space = (NAME_SPACE * a.h.min(b.h)).max(CLEAR);
+    Rect::new(a.x - space, a.y - CLEAR, a.w + 2.0 * space, a.h + 2.0 * CLEAR).overlaps(b, 0.0)
+}
 
 /// Automatic values use an explicit family measure; other families keep their existing policy.
 #[derive(Clone, Copy)]
@@ -2064,17 +2076,18 @@ fn search(
     search_among(
         &candidates(anchor, radius, size[0], size[1]),
         bounds,
-        taken,
+        (taken, &[]),
         marks,
         blocked,
     )
 }
 
-/// The first clear place of `places` inside `bounds`, or why there is none.
+/// The first clear place of `places` inside `bounds`, or why there is none: clear of the text
+/// in `texts` as [`crowds`] has it, and of the `solids` (bars, rings, rules) by [`CLEAR`].
 fn search_among(
     places: &[Rect],
     bounds: Rect,
-    taken: &[Rect],
+    (texts, solids): (&[Rect], &[Rect]),
     (marks, own): (Marks, usize),
     blocked: &dyn Fn(Rect) -> bool,
 ) -> Result<Rect, DropReason> {
@@ -2084,7 +2097,8 @@ fn search_among(
             continue;
         }
         inside_any = true;
-        let hits_label = taken.iter().any(|t| c.inflate(CLEAR).overlaps(t, 0.0));
+        let hits_label =
+            texts.iter().any(|t| crowds(&c, t)) || solids.iter().any(|t| c.inflate(CLEAR).overlaps(t, 0.0));
         let hits_mark = marks.iter().any(|(row, p, r)| {
             *row != own
                 && c.inflate(CLEAR)
@@ -2185,7 +2199,7 @@ pub(super) fn point_labels(
     let mut leading = highlighted.clone();
     // With mute on, the highlights are the chart's only names: muted points get no automatic
     // pick (TYP-78).
-    let automatic = block.auto_annotations && ctx.emphasis.is_none();
+    let automatic = block.auto_annotations && !ctx.mutes_rest();
     if automatic && label_field.is_some() && !anchors.is_empty() && !kept.is_empty() {
         // A playback names the points its opening frame named, in every frame (FEA-BR-31).
         let limit = if plot.w < 480.0 { 3 } else { 5 };
@@ -2543,6 +2557,45 @@ pub(super) fn annotations(
     taken: &mut Vec<Rect>,
     points: &[[f64; 2]],
 ) -> Drawn {
+    let x_field = ctx.block.encoding.x.clone().unwrap_or_default();
+    let y_field = ctx.block.encoding.y.clone().unwrap_or_default();
+    annotations_along(
+        ctx,
+        plot,
+        Along {
+            keys: &["x", &x_field],
+            map: xmap,
+        },
+        Along {
+            keys: &["y", &y_field],
+            map: &|value| numeric_anchor(value).map(ymap),
+        },
+        items,
+        taken,
+        points,
+    )
+}
+
+/// One direction of an annotated plot: the anchor keys that name a coordinate along it, and the
+/// map from that coordinate to pixels, `None` for a value the direction has no place for.
+pub(super) struct Along<'a> {
+    pub keys: &'a [&'a str],
+    pub map: &'a dyn Fn(&Value) -> Option<f64>,
+}
+
+/// [`annotations`] for a plot whose directions are not the upright chart's: `across` runs along
+/// the page's width and `down` along its height. Lying bars pass the value axis across and the
+/// categories down, so an anchor written for the upright chart (`x` a category, `y` a value)
+/// marks the same data when the chart lies on its side.
+pub(super) fn annotations_along(
+    ctx: &mut Ctx,
+    plot: Rect,
+    across: Along,
+    down: Along,
+    items: &mut Vec<Item>,
+    taken: &mut Vec<Rect>,
+    points: &[[f64; 2]],
+) -> Drawn {
     let block = ctx.block;
     // Drawn bars are marks the text keeps clear of, like the data points.
     let bars: Vec<Rect> = items
@@ -2554,8 +2607,6 @@ pub(super) fn annotations(
             _ => None,
         })
         .collect();
-    let x_field = block.encoding.x.clone().unwrap_or_default();
-    let y_field = block.encoding.y.clone().unwrap_or_default();
     let ink = ctx.style.ink;
     let soft = Style::rgba(ctx.style.ink_soft);
     let marks: Vec<(usize, [f64; 2], f64)> = points.iter().map(|p| (usize::MAX - 1, *p, 2.0)).collect();
@@ -2582,18 +2633,13 @@ pub(super) fn annotations(
     let mut drawn = Drawn::default();
     let mut band_texts: Vec<(&str, Rect)> = Vec::new();
     let find = |anchor: &[(String, Value)], axis: char| -> Option<Value> {
+        let keys = if axis == 'x' { across.keys } else { down.keys };
         anchor
             .iter()
-            .find(|(k, _)| {
-                if axis == 'x' {
-                    k == "x" || *k == x_field
-                } else {
-                    k == "y" || *k == y_field
-                }
-            })
+            .find(|(k, _)| keys.contains(&k.as_str()))
             .map(|(_, v)| v.clone())
     };
-    let y_of = |v: &Value| numeric_anchor(v).map(ymap);
+    let (xmap, y_of) = (across.map, down.map);
     // A position outside the plot matches nothing on this chart.
     let inside_x = |x: f64| (plot.x - 0.5..=plot.right() + 0.5).contains(&x);
     let inside_y = |y: f64| (plot.y - 0.5..=plot.bottom() + 0.5).contains(&y);
@@ -2681,8 +2727,9 @@ pub(super) fn annotations(
                     .filter(move |(of, _, rule)| *of != index && *rule == rules)
                     .map(|(_, mark, _)| *mark)
             };
-            let solid: Vec<Rect> = taken.iter().chain(&bars).copied().chain(others(false)).collect();
+            let solid: Vec<Rect> = bars.iter().copied().chain(others(false)).collect();
             let avoid: Vec<Rect> = solid.iter().copied().chain(others(true)).collect();
+            let texts: &[Rect] = taken;
             let on_line = |c: Rect| {
                 let near = c.inflate(CLEAR);
                 strokes.iter().any(|(line, half)| {
@@ -2695,9 +2742,9 @@ pub(super) fn annotations(
             // other rules leave none either, it stands across a rule: a note struck by a thin
             // rule reads, and a note left out does not (the lead, 19 Nov 2026).
             let marks = (&marks[..], usize::MAX);
-            let place = search_among(&places, plot, &avoid, marks, &on_line)
-                .or_else(|_| search_among(&places, plot, &avoid, marks, &|_| false))
-                .or_else(|_| search_among(&places, plot, &solid, marks, &|_| false));
+            let place = search_among(&places, plot, (texts, &avoid), marks, &on_line)
+                .or_else(|_| search_among(&places, plot, (texts, &avoid), marks, &|_| false))
+                .or_else(|_| search_among(&places, plot, (texts, &solid), marks, &|_| false));
             match place {
                 Ok(rect) => {
                     let t = ctx.text_mid(
