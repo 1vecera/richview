@@ -13,6 +13,7 @@ test("the parts run in their fixed order, prepare and checks before any deploy, 
 	const states = await run(h);
 	assert.deepEqual(h.calls, [
 		"shared:prepare:00-bind-full full-20261125T152308Z-2c220f5929",
+		"shared:prepare:00-check-version",
 		"shared:prepare:01-select-parts windows,prod,site,hosted,public 2026-11-26",
 		"windows:prepare:02-select-route",
 		"windows:prepare:10-cut B",
@@ -40,6 +41,7 @@ test("the parts run in their fixed order, prepare and checks before any deploy, 
 		"public:deploy:32-installers",
 		"public:deploy:32w-public-walk",
 		"public:deploy:33-windows",
+		"public:deploy:34-update-manifest",
 		"hosted:closing:reopen-signup-after-privacy",
 	]);
 	assert.deepEqual(status(states), { shared: "passed", windows: "passed", prod: "passed", build: "passed", site: "passed", hosted: "passed", public: "passed" });
@@ -59,7 +61,7 @@ test("nothing is spent or deployed before a go covers the part", async () => {
 	const h = harness({ go: false });
 	const states = await run(h);
 	// With no go in the journal the recovery sentences carry today's date (UTC), the date the first go would fix.
-	assert.deepEqual(h.calls, ["shared:prepare:00-bind-full full-20261125T152308Z-2c220f5929", `shared:prepare:01-select-parts windows,prod,site,hosted,public ${new Date().toISOString().slice(0, 10)}`]);
+	assert.deepEqual(h.calls, ["shared:prepare:00-bind-full full-20261125T152308Z-2c220f5929", "shared:prepare:00-check-version", `shared:prepare:01-select-parts windows,prod,site,hosted,public ${new Date().toISOString().slice(0, 10)}`]);
 	assert.equal(states.get("windows")!.status, "failed-unchanged");
 	assert.match(states.get("windows")!.reason, /No go covers the windows part/);
 	assert.equal(states.get("site")!.status, "skipped");

@@ -35,15 +35,14 @@ richview --help</code></pre></figure>
           <h2>Windows x64</h2>
           <p>It has everything the macOS and Linux command has: the local preview, the MCP server, PDF output and SQL data sources. PDF output prints through Microsoft Edge, which comes with Windows. Each release is walked end to end on a fresh Windows Server 2025 machine before it ships; Windows 10 and 11 on x64 should behave the same but are untested. The programs are not signed yet. In PowerShell:</p>
           <figure class="docs-code"><figcaption><span>PowerShell</span><button type="button" data-copy-code aria-label="Copy PowerShell example">Copy</button></figcaption><pre class="shell" tabindex="0" aria-label="PowerShell example"><code>irm https://github.com/1vecera/richview/releases/latest/download/install.ps1 | iex</code></pre></figure>
-          <p>The installer verifies the archive and installs into a new <code>.richview</code> folder in your home folder. It does not change your PATH or the registry and starts no service. Run the commands below with <code>&amp; "$HOME\.richview\bin\richview.exe"</code> in place of <code>richview</code>, or add <code>$HOME\.richview\bin</code> to your PATH yourself. To update, uninstall and run the command above again. To uninstall, which keeps your reports:</p>
+          <p>The installer verifies the archive and installs into a new <code>.richview</code> folder in your home folder. It does not change your PATH or the registry and starts no service. Run the commands below with <code>&amp; "$HOME\.richview\bin\richview.exe"</code> in place of <code>richview</code>, or add <code>$HOME\.richview\bin</code> to your PATH yourself. Run <code>richview update</code> to update the installation. To uninstall, which keeps your reports:</p>
           <figure class="docs-code"><figcaption><span>PowerShell</span><button type="button" data-copy-code aria-label="Copy PowerShell example">Copy</button></figcaption><pre class="shell" tabindex="0" aria-label="PowerShell example"><code>powershell -ExecutionPolicy Bypass -File "$HOME\.richview\uninstall.ps1" -Uninstall</code></pre></figure>
         </section>
         <!-- windows-preview:end -->
         <section>
           <h2>Update</h2>
-          <p>To move an existing <code>~/.richview</code> to the latest release, uninstall it and install again. Your reports and RichView state are kept.</p>
-          <figure class="docs-code"><figcaption><span>Shell</span><button type="button" data-copy-code aria-label="Copy Shell example">Copy</button></figcaption><pre class="shell" tabindex="0" aria-label="Shell example"><code>sh "$HOME/.richview/uninstall.sh" --uninstall --prefix "$HOME/.richview"
-curl -fsSL https://github.com/1vecera/richview/releases/latest/download/install.sh | sh</code></pre></figure>
+          <p>Install the latest verified release. For automatic updates, rollback and older installations, see <a href="/docs/updating">updating the CLI</a>.</p>
+          <figure class="docs-code"><figcaption><span>Shell</span><button type="button" data-copy-code aria-label="Copy Shell example">Copy</button></figcaption><pre class="shell" tabindex="0" aria-label="Shell example"><code>richview update</code></pre></figure>
         </section>
         <section>
           <h2>Uninstall</h2>

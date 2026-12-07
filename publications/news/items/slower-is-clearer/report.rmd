@@ -14,7 +14,7 @@ publish:
   updated: "2026-10-18T09:00:00Z"
   state: "published"
   audience: "public"
-  figure: {value: "19 s", label: "Fastest interpretation time, design C", as_of: "Fictional study"}
+  figure: {value: "19 s", label: "Fastest interpretation time, design C", as_of: "Fictional study · Oct 2026"}
   kind: "report"
   aliases: []
   corrections: []
@@ -22,7 +22,7 @@ publish:
   cover_alt: "A typographic illustration of time spent drawing and understanding."
 ---
 
-**Example material · Synthetic observations · 18 October 2026**
+**Fictional example · Invented data · 18 October 2026**
 
 ## Fast enough for thought
 
@@ -32,20 +32,20 @@ The example below imagines four versions of the same analytical page. These are 
 
 ```chart
 type: bar
-title: "Interpretation time (seconds)"
+title: "Design C is read fastest"
 data:
   inline:
-    - {category: "A", value: 36}
-    - {category: "B", value: 28}
-    - {category: "C", value: 19}
-    - {category: "D", value: 23}
-encoding: {x: category, y: value}
+    - {design: "Design A", seconds: 36}
+    - {design: "Design B", seconds: 28}
+    - {design: "Design C", seconds: 19}
+    - {design: "Design D", seconds: 23}
+encoding: {x: design, y: seconds}
 axes:
-  x: {label: Category}
-  y: {label: "Interpretation time (seconds)"}
+  y: {label: "Seconds to a correct answer"}
+highlight: {by: design, include: ["Design C"]}
 ```
 
-*Source: Fictional observations from an imaginary reading exercise; lower values are not a universal design objective.*
+*Source: Fictional data. Invented observations from an imaginary reading exercise; lower values are not a universal design objective.*
 
 ## What to take away
 

@@ -22,5 +22,10 @@ mkdir -p "$HERE/gate-browser"
 { printf '%s\n' 'import {createRequire} from "node:module"; import {join} from "node:path"; const BASE="https://richview.ai"; const insist=(ok,m)=>{if(!ok)throw Error(m)};'; { git show "$FINAL:tools/rv-gate/deploy-site.mts" 2>/dev/null || git show "$FINAL:tools/rv-gate/deploy-site.mjs"; } | sed -n '/^const SMOKE_PATHS = /,/^function loadHotfix(/{ /^function loadHotfix(/!p; }'; printf '%s\n' 'console.log(JSON.stringify(verifyBrowserSmoke(await browserSmoke({cwd:process.argv[2],out:process.argv[3]}))))'; } | node --input-type=module-typescript - "$SITEWT" "$HERE/gate-browser" > "$HERE/gate-browser.json"
 jq -e '.status=="pass"' "$HERE/gate-browser.json" >/dev/null
 
-read -r -p 'After reviewing live desktop/mobile captures, type the deployed Worker version: ' w; test "$w" = "$(get NEW_WORKER)"
+if promoted_release; then
+  # The go reviewed these staged captures. A changed live capture enters the normal site failure/rollback path.
+  for image in "$HERE/staged-captures/"*.png; do cmp "$image" "$HERE/site-smoke/${image##*/}"; done
+else
+  read -r -p 'After reviewing live desktop/mobile captures, type the deployed Worker version: ' w; test "$w" = "$(get NEW_WORKER)"
+fi
 finish

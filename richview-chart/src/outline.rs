@@ -1,11 +1,14 @@
-//! The outline a highlighted mark takes (FEA-CH-53 as DRAFT-37 amends it): one paper line under
-//! one ink line, the same on every chart type and every style, for the pointer, the touch and the
-//! keyboard alike. The engine's `interaction::outline` rule names its widths; this module follows
-//! the marks' own paths with it and draws nothing else: no ring in the mark's colour, band, edge
-//! or border.
+//! The outline a highlighted mark takes (FEA-CH-53 as DRAFT-37 amends it): one ink line from the
+//! mark's visible edge outward over one paper line that shows past it, the same on every chart type
+//! and every style, for the pointer, the touch and the keyboard alike. The engine's
+//! `interaction::outline` rule names its widths; this module follows the marks' own shapes with it,
+//! a bar's box grown, a point's ring widened, a line's casing and a filled shape's edge offset
+//! outward, and draws nothing else: no ring in the mark's colour, band, edge or border. Every
+//! highlighted mark shares one outline: every paper line is drawn before any ink line, and the
+//! highlighted lines and points come back over the ink, so two outlines never cross.
 
 use crate::color::parse;
-use crate::geometry::{Cmd, Fill, Geometry, Item, Panel, Path, Rect, Rgba, Role, Shape, Stroke};
+use crate::geometry::{Cap, Cmd, Fill, Geometry, Item, Panel, Path, Rect, Rgba, Role, Shape, Stroke};
 use crate::interaction::outline as rule;
 use crate::layout::ChartTheme;
 
@@ -87,29 +90,30 @@ fn inradius(shape: Shape) -> f64 {
 /// The gap at which the ink ring round a point of `shape` starts. The rings are the mark's shape
 /// scaled out from its centre, so at a corner the ink ring's round join reaches further than the
 /// paper ring's unless the ink ring's circumradius is no more than one step (the distance between
-/// the two lines' middles) outside the paper ring's. For a circle this is `DOT_INK_GAP`.
+/// the two lines' middles) outside the paper ring's. For a circle it is 0: the ink starts at the
+/// dot's edge.
 fn ink_gap(shape: Shape) -> f64 {
-    let paper_middle = rule::DOT_PAPER_GAP + rule::PAPER_WIDTH / 2.0;
-    let ink_middle = rule::DOT_INK_GAP + rule::INK_WIDTH / 2.0;
-    paper_middle - rule::INK_WIDTH / 2.0 + (ink_middle - paper_middle) * inradius(shape)
+    rule::PAPER_MIDDLE - rule::INK_MIDDLE + (rule::INK_MIDDLE - rule::PAPER_MIDDLE) * inradius(shape)
 }
 
-/// Where the paper between a hollow mark's own outline and the dark line ends.
-const SEPARATOR: f64 = 1.75;
+/// Whether `color` is the paper, or nothing on it.
+fn is_paper(color: Rgba, paper: Rgba) -> bool {
+    color.alpha() < 0.05 || (0..3).all(|k| (color.0[k] - paper.0[k]).abs() < 0.02)
+}
 
-/// How far outside its edge a hollow mark takes its lines and band: a bar that is an outline
-/// in its colour round a fill of paper, as a rising candle's body is. That outline is all the
-/// colour the mark has, so the dark line goes round it, a paper line apart, and not over it.
-fn hollow(mark: &Item, paper: Rgba) -> f64 {
-    match mark {
-        Item::Rect {
-            fill,
-            stroke: Some(stroke),
-            ..
-        } if fill.color.alpha() < 0.05 || (0..3).all(|k| (fill.color.0[k] - paper.0[k]).abs() < 0.02) => {
-            stroke.width / 2.0 + SEPARATOR
-        }
-        _ => 0.0,
+/// How far outside its shape a filled mark's visible edge lies, by its own stroke: a stroke in a
+/// colour, as a hollow candle's body or a bubble's rim, is part of the mark, so the outline starts
+/// past it; a stroke in the paper colour, as the thin gap between treemap tiles, is not, so the
+/// outline starts where the fill shows, inside it.
+fn edge_shift(mark: &Item, paper: Rgba) -> f64 {
+    let stroke = match mark {
+        Item::Rect { stroke, .. } | Item::Point { stroke, .. } => stroke.as_ref(),
+        _ => None,
+    };
+    match stroke {
+        Some(stroke) if is_paper(stroke.color, paper) => -stroke.width / 2.0,
+        Some(stroke) => stroke.width / 2.0,
+        None => 0.0,
     }
 }
 
@@ -192,7 +196,40 @@ fn stand_in(panel: &Panel, observation: usize) -> Option<Item> {
 /// it a paper line apart. `None` only for an observation with no place on the chart, as a word
 /// that found no room has none.
 pub fn emphasised(kind: &str, panel: &Panel, observation: usize, inks: &OutlineInks, level: f64) -> Option<Vec<Item>> {
-    dark_outline(kind, marks_of(kind, panel, observation)?, inks, level)
+    traced(
+        kind,
+        marks_of(kind, panel, observation)?,
+        inks,
+        level,
+        true,
+        Some(panel.plot),
+    )
+}
+
+/// The sides of a box, top, right, bottom and left, that something holds: here the ones
+/// [`within_sides`] moves in.
+type Sides = [bool; 4];
+
+/// `line`, the middle of a line `half` wide on each side, moved in where it would cross `plot`'s
+/// edge; as it was where the plot leaves it no room. And the sides it moved in: the ones that lie
+/// on the plot's edge.
+fn within_sides(line: Rect, plot: Rect, half: f64) -> (Rect, Sides) {
+    let (left, top) = (line.x.max(plot.x + half), line.y.max(plot.y + half));
+    let (right, bottom) = (
+        line.right().min(plot.right() - half),
+        line.bottom().min(plot.bottom() - half),
+    );
+    let sides = [
+        top != line.y,
+        right != line.right(),
+        bottom != line.bottom(),
+        left != line.x,
+    ];
+    if sides.contains(&true) && right > left && bottom > top {
+        (Rect::new(left, top, right - left, bottom - top), sides)
+    } else {
+        (line, [false; 4])
+    }
 }
 
 /// The marks the outline of `observation` follows: the tiles or marks it owns, or a stand-in.
@@ -232,7 +269,7 @@ pub fn series_outlined(panel: &Panel, series: usize, inks: &OutlineInks, level: 
     if marks.is_empty() || marks.len() > SERIES_MARKS {
         return None;
     }
-    dark_outline("", marks, inks, level)
+    traced("", marks, inks, level, true, Some(panel.plot))
 }
 
 /// The most marks a legend pick outlines; beyond it the series stands out by the others dimming.
@@ -245,8 +282,56 @@ pub fn ring(mark: &Item, inks: &OutlineInks, level: f64, items: &mut Vec<Item>) 
     }
 }
 
+/// The one outline round several dots the host draws, at `level`, and the dots themselves, such as
+/// the hover dots of every series at one x: every paper ring, then every ink ring, then the dots
+/// over them, so where two dots touch or overlap their rings join round both instead of crossing.
+pub fn rings(marks: &[Item], inks: &OutlineInks, level: f64, items: &mut Vec<Item>) {
+    if let Some(drawn) = traced("", marks.to_vec(), inks, level, false, None) {
+        items.extend(drawn);
+        items.extend(marks.iter().cloned());
+    }
+}
+
+/// How far from its centre the outline round a point mark reaches, its strokes included: the
+/// edge text beside a highlighted point keeps its gap from, since the outline is what the reader
+/// sees as the point's ring. `None` for a mark that is not a point.
+pub fn point_reach(mark: &Item) -> Option<f64> {
+    let Item::Point { center, .. } = mark else {
+        return None;
+    };
+    let inks = OutlineInks::of(Rgba([1.0; 4]), Rgba([0.0, 0.0, 0.0, 1.0]));
+    dark_outline("", vec![mark.clone()], &inks, 1.0)?
+        .iter()
+        .filter_map(Item::bounds)
+        .map(|b| {
+            (b.right() - center[0])
+                .max(center[0] - b.x)
+                .max(b.bottom() - center[1])
+                .max(center[1] - b.y)
+        })
+        .reduce(f64::max)
+}
+
 /// The paper line, then the ink line, along each of `marks` at `level`, in drawing order.
 fn dark_outline(kind: &str, marks: Vec<Item>, inks: &OutlineInks, level: f64) -> Option<Vec<Item>> {
+    traced(kind, marks, inks, level, true, None)
+}
+
+/// [`dark_outline`], with the points of several marks drawn again over the ink only when
+/// `points_over` holds; a host that draws its own dots over the outline passes false.
+/// `plot`, where given, is the clip the outline is drawn in. Where a box meets the plot's edge, as
+/// a treemap's outer tiles do, the clip would cut away the lines along that side and leave the
+/// outline open there: the ink line runs just inside the edge instead, over the box, and closes
+/// the outline. The paper line is left out along that side where the ink reads on the box; for a
+/// box nearly the ink's colour it runs just inside the ink, so the paper still shows between them.
+fn traced(
+    kind: &str,
+    marks: Vec<Item>,
+    inks: &OutlineInks,
+    level: f64,
+    points_over: bool,
+    plot: Option<Rect>,
+) -> Option<Vec<Item>> {
     if marks.is_empty() {
         return None;
     }
@@ -256,26 +341,48 @@ fn dark_outline(kind: &str, marks: Vec<Item>, inks: &OutlineInks, level: f64) ->
     let (baked, paper) = (baked_ink(inks), inks.paper);
     let boxes = boxes(&marks);
     // A line inside the mark's own box, as a box plot's median is, takes nothing: its lines
-    // would stripe the box's fill.
-    let parts: Vec<(&Item, f64)> = marks
+    // would stripe the box's fill. A line so near the box that its casing would meet the box's
+    // outline, as a short box plot's whiskers and caps are, takes none either: the two would fill
+    // the gap to the box with ink. The box is outlined round it instead, as one box with its whiskers.
+    let held: Vec<&Item> = marks
         .iter()
-        .filter(|mark| !inside_box(kind, &boxes, mark))
-        .map(|mark| (mark, hollow(mark, paper)))
+        .filter(|mark| !inside_box(kind, &boxes, mark) && inside_box(kind, &reach(&boxes), mark))
+        .collect();
+    let originals: Vec<&Item> = marks
+        .iter()
+        .filter(|mark| !inside_box(kind, &reach(&boxes), mark))
+        .collect();
+    let joined: Vec<Item> = originals.iter().map(|mark| with_held(mark, &held)).collect();
+    let parts: Vec<(&Item, f64)> = originals
+        .iter()
+        .zip(&joined)
+        .map(|(mark, outlined)| (outlined, edge_shift(mark, paper)))
         .collect();
     let mut items = Vec::new();
     // Paint each line across the whole mark before the next, so one part's paper line cannot
     // erase the ink line of the part it joins.
     for ink_line in [false, true] {
-        let (color, dot_gap) = if ink_line {
-            (baked.with_alpha(level), rule::DOT_INK_GAP)
+        let color = if ink_line {
+            baked.with_alpha(level)
         } else {
-            (paper.with_alpha(level), rule::DOT_PAPER_GAP)
+            paper.with_alpha(level)
         };
         if one_path(kind, &parts) {
-            let width = if ink_line { rule::INK_WIDTH } else { rule::PAPER_WIDTH };
+            let lines = Lines::of(parts.first().map_or(0.0, |(mark, _)| dark_gap(mark, inks)));
+            let (middle, width) = lines.line(ink_line);
+            let (path, open) = squares(
+                &parts,
+                middle,
+                held_in(ink_line, lines.gap, width),
+                plot,
+                leaves_the_edge(ink_line, lines.gap),
+            );
             items.push(Item::Line {
-                path: squares(&parts),
-                stroke: Stroke::solid(color, width),
+                path,
+                stroke: Stroke {
+                    cap: if open { Cap::Round } else { Cap::Butt },
+                    ..Stroke::solid(color, width)
+                },
                 role: Role::Annotation,
                 series: None,
                 obs: None,
@@ -283,27 +390,42 @@ fn dark_outline(kind: &str, marks: Vec<Item>, inks: &OutlineInks, level: f64) ->
             continue;
         }
         for (mark, shift) in &parts {
-            let width = match (mark, ink_line) {
-                (Item::Line { stroke, .. }, true) => stroke.width + rule::LINE_INK_EXTRA,
-                (Item::Line { stroke, .. }, false) => stroke.width + rule::LINE_PAPER_EXTRA,
-                (_, true) => rule::INK_WIDTH,
-                (_, false) => rule::PAPER_WIDTH,
+            let lines = Lines::of(dark_gap(mark, inks));
+            let (middle, width) = lines.line(ink_line);
+            let width = match mark {
+                // A casing reaches as far past each side of the line as the outline does past an edge.
+                Item::Line { stroke, .. } => stroke.width + 2.0 * (middle + width / 2.0),
+                _ => width,
             };
             let stroke = Stroke::solid(color, width);
             let gap = match mark {
-                Item::Point { shape, .. } if ink_line => ink_gap(*shape),
-                _ => dot_gap,
+                Item::Point { shape, .. } if ink_line => ink_gap(*shape) + lines.gap,
+                _ => middle - width / 2.0,
             };
-            let mut drawn = match mark {
-                Item::Rect { rect, .. } if *shift > 0.0 => {
-                    let mut round = (*mark).clone();
-                    if let Item::Rect { rect: moved, .. } = &mut round {
-                        *moved = rect.inflate(*shift);
+            let mut drawn = outline(mark, stroke, *shift, middle, gap);
+            if let (Some(plot), Item::Rect { rect, radius, .. }) = (plot, &mut drawn) {
+                let (moved, sides) = within_sides(*rect, plot, held_in(ink_line, lines.gap, width));
+                *rect = moved;
+                // Where the ink line reads on the mark, the paper line is left out along a side that does not
+                // fit inside the plot: moved in, it would lie across the mark's fill, a white line inside the ink.
+                // The other sides keep theirs, and the ends of the open line are round, as the corner they leave.
+                if leaves_the_edge(ink_line, lines.gap) && sides.contains(&true) {
+                    let path = rounded_sides(moved, *radius, sides);
+                    if !path.is_empty() {
+                        items.push(Item::Line {
+                            path,
+                            stroke: Stroke {
+                                cap: Cap::Round,
+                                ..Stroke::solid(color, width)
+                            },
+                            role: Role::Annotation,
+                            series: None,
+                            obs: None,
+                        });
                     }
-                    outline(&round, stroke, gap)
+                    continue;
                 }
-                _ => outline(mark, stroke, gap),
-            };
+            }
             // A casing is solid, whatever pattern the line it holds is drawn in: only the line's
             // own colour, drawn again over it, keeps the pattern.
             if let Item::Line { stroke, .. } = &mut drawn {
@@ -312,20 +434,235 @@ fn dark_outline(kind: &str, marks: Vec<Item>, inks: &OutlineInks, level: f64) ->
             items.push(drawn);
         }
     }
-    // A line part comes back in its own colour and width over its two lines.
-    for (mark, _) in &parts {
-        if let Item::Line { stroke, .. } = mark {
-            items.push(outline(
-                mark,
-                Stroke {
+    // A line part comes back in its own colour and width over its two lines, and where the marks
+    // are several, each point and each box's own coloured outline comes back too, in their order: where two highlighted marks touch
+    // or overlap, as an estimate's dot on its interval or two dots of a legend pick do, their
+    // outlines join round both and no ink crosses either.
+    let several = points_over && parts.len() > 1;
+    for mark in &originals {
+        match mark {
+            Item::Line { stroke, .. } => {
+                // A line nearly the ink's colour keeps its paper gap: a paper casing as wide as
+                // the gap on each side goes over the ink casing, under the line.
+                let gap = dark_gap(mark, inks);
+                if gap > 0.0 {
+                    let mut casing = outline(
+                        mark,
+                        Stroke::solid(paper.with_alpha(level), stroke.width + 2.0 * gap),
+                        0.0,
+                        0.0,
+                        0.0,
+                    );
+                    if let Item::Line { stroke, .. } = &mut casing {
+                        stroke.dash.clear();
+                    }
+                    items.push(casing);
+                }
+                items.push(outline(
+                    mark,
+                    Stroke {
+                        color: stroke.color.with_alpha(stroke.color.alpha() * level),
+                        ..stroke.clone()
+                    },
+                    0.0,
+                    0.0,
+                    0.0,
+                ));
+            }
+            Item::Point {
+                center,
+                radius,
+                fill,
+                stroke,
+                ..
+            } if several => {
+                // A translucent point stands on a disc of paper, so the ink under it does not show
+                // through.
+                if fill.is_some_and(|f| f.color.alpha() < 1.0) {
+                    items.push(Item::Point {
+                        center: *center,
+                        radius: *radius + stroke.as_ref().map_or(0.0, |s| s.width / 2.0),
+                        shape: Shape::Circle,
+                        fill: Some(Fill::solid(paper.with_alpha(level))),
+                        stroke: None,
+                        role: Role::Annotation,
+                        series: None,
+                        obs: None,
+                    });
+                }
+                let mut copy = (*mark).clone();
+                if let Item::Point { role, fill, stroke, .. } = &mut copy {
+                    *role = Role::Annotation;
+                    if let Some(f) = fill {
+                        f.color = f.color.with_alpha(f.color.alpha() * level);
+                    }
+                    if let Some(s) = stroke {
+                        s.color = s.color.with_alpha(s.color.alpha() * level);
+                    }
+                }
+                items.push(copy);
+            }
+            // A box's own outline in its colour comes back too, so the casing of a whisker that
+            // meets it does not cut it; its fill stays as it is under the lines.
+            Item::Rect {
+                rect,
+                stroke: Some(stroke),
+                radius,
+                ..
+            } if several && !is_paper(stroke.color, paper) => items.push(Item::Rect {
+                rect: *rect,
+                fill: Fill::solid(Rgba([0.0; 4])),
+                stroke: Some(Stroke {
                     color: stroke.color.with_alpha(stroke.color.alpha() * level),
                     ..stroke.clone()
-                },
-                0.0,
-            ));
+                }),
+                radius: *radius,
+                role: Role::Annotation,
+                series: None,
+                obs: None,
+            }),
+            _ => {}
         }
     }
     Some(items)
+}
+
+/// The boxes of `boxes` grown by where a line's casing would meet their outline: twice the reach
+/// of an outline (the paper line's outer edge, past the widest gap a nearly ink-coloured mark
+/// keeps), once for the box's and once for the line's.
+fn reach(boxes: &[Rect]) -> Vec<Rect> {
+    boxes
+        .iter()
+        .map(|b| b.inflate(2.0 * (rule::DARK_GAP + rule::PAPER_GAP + rule::PAPER_WIDTH)))
+        .collect()
+}
+
+/// How far inside the plot's edge the middle of a box's line lies where the box meets the edge:
+/// half its width for the ink line, at the edge; for the paper line, the ink line's width more, so
+/// it lies just inside the ink.
+fn inset(ink_line: bool, width: f64) -> f64 {
+    if ink_line {
+        width / 2.0
+    } else {
+        width / 2.0 + rule::INK_WIDTH
+    }
+}
+
+/// Whether a box's line is left out along a side that does not fit inside the plot, not moved in:
+/// the paper line, where the ink line reads on the mark (`gap`, the paper between the mark and the
+/// ink, is none). Moved in, that paper would lie across the mark's own fill, inside the ink line.
+/// A mark so dark that the ink alone would not show keeps its paper line there, moved in under the
+/// ink line, since the paper on its fill is the gap the design gives it.
+fn leaves_the_edge(ink_line: bool, gap: f64) -> bool {
+    !ink_line && gap == 0.0
+}
+
+/// How far inside the plot's edge the middle of a box's line must lie to stay: [`inset`] for a line
+/// that is moved in; for the paper line that is left out instead, only its own half width, so a line
+/// that fits where it is stays there.
+fn held_in(ink_line: bool, gap: f64, width: f64) -> f64 {
+    if leaves_the_edge(ink_line, gap) {
+        width / 2.0
+    } else {
+        inset(ink_line, width)
+    }
+}
+
+/// `mark`, a box grown to take in the lines of `held` within the reach of its outline, so its
+/// outline goes round the box and those lines as one; any other mark as it is.
+fn with_held(mark: &Item, held: &[&Item]) -> Item {
+    let mut joined = mark.clone();
+    if let Item::Rect { rect, .. } = &mut joined {
+        let reach = reach(&[rect.inflate(0.5)]);
+        for line in held {
+            if let Item::Line { path, stroke, .. } = line
+                && let Some(bounds) = path.bounds()
+                && reach[0].contains([bounds.x, bounds.y])
+                && reach[0].contains([bounds.right(), bounds.bottom()])
+            {
+                *rect = rect.union(&bounds.inflate(stroke.width / 2.0));
+            }
+        }
+    }
+    joined
+}
+
+/// Where the two lines of one mark's outline lie past its edge: with no gap the ink starts at the
+/// edge and the paper half a pixel out, under it; with a gap (a mark nearly the ink's colour) the
+/// paper starts at the edge and the ink `gap` out, so the paper shows between them.
+struct Lines {
+    gap: f64,
+}
+
+impl Lines {
+    fn of(gap: f64) -> Self {
+        Self { gap }
+    }
+
+    /// The middle and the width of the ink line or the paper line, past the mark's edge.
+    fn line(&self, ink_line: bool) -> (f64, f64) {
+        if ink_line {
+            (self.gap + rule::INK_MIDDLE, rule::INK_WIDTH)
+        } else {
+            let start = if self.gap > 0.0 { 0.0 } else { rule::PAPER_GAP };
+            let end = self.gap + rule::PAPER_GAP + rule::PAPER_WIDTH;
+            ((start + end) / 2.0, end - start)
+        }
+    }
+}
+
+/// The colour a mark shows on the paper: its fill, or the outline of a hollow mark, a translucent
+/// one blended over the paper.
+fn shown_colour(mark: &Item, paper: Rgba) -> Option<Rgba> {
+    let colour = match mark {
+        Item::Rect {
+            fill, stroke: Some(s), ..
+        } if is_paper(fill.color, paper) => s.color,
+        Item::Rect { fill, .. } | Item::Area { fill, .. } => fill.color,
+        Item::Point { fill: Some(f), .. } if !is_paper(f.color, paper) => f.color,
+        Item::Point { stroke: Some(s), .. } => s.color,
+        Item::Point { fill: Some(f), .. } => f.color,
+        Item::Line { stroke, .. } => stroke.color,
+        _ => return None,
+    };
+    let a = colour.alpha() as f32;
+    let [r, g, b, _] = colour.0;
+    let [pr, pg, pb, _] = paper.0;
+    Some(Rgba([
+        r * a + pr * (1.0 - a),
+        g * a + pg * (1.0 - a),
+        b * a + pb * (1.0 - a),
+        1.0,
+    ]))
+}
+
+/// The relative luminance of an sRGB colour (WCAG 2).
+fn luminance(colour: Rgba) -> f64 {
+    let channel = |c: f32| {
+        let c = f64::from(c);
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let [r, g, b, _] = colour.0;
+    0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+}
+
+/// The contrast ratio of two colours (WCAG 2), 1 to 21.
+fn contrast(a: Rgba, b: Rgba) -> f64 {
+    let (la, lb) = (luminance(a), luminance(b));
+    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+}
+
+/// The paper gap between a mark and its ink line: `DARK_GAP` where the mark's colour is within
+/// `DARK_CONTRAST`:1 of the ink, so the outline still reads as an outline, and none elsewhere.
+fn dark_gap(mark: &Item, inks: &OutlineInks) -> f64 {
+    match shown_colour(mark, inks.paper) {
+        Some(colour) if contrast(colour, inks.ink) <= rule::DARK_CONTRAST => rule::DARK_GAP,
+        _ => 0.0,
+    }
 }
 
 /// Whether the outline of these marks is drawn as one path a line. A waffle's category owns up to
@@ -339,58 +676,120 @@ fn one_path(kind: &str, parts: &[(&Item, f64)]) -> bool {
             .all(|(mark, shift)| matches!(mark, Item::Rect { .. }) && *shift == 0.0)
 }
 
-/// The squares of `parts` as one path, a closed subpath to a square with its rounded corners.
-fn squares(parts: &[(&Item, f64)]) -> Path {
+/// The squares of `parts` as one path, a closed subpath to a square with its rounded corners, each
+/// grown by `middle` so the line lies past the square's edge. Along the plot's edge a square's line
+/// is moved in, or, with `leave`, left out there as `traced` does a box's paper line, so the square
+/// takes an open run of its other sides; the answer's second part says whether any square did.
+fn squares(parts: &[(&Item, f64)], middle: f64, half: f64, plot: Option<Rect>, leave: bool) -> (Path, bool) {
     let mut path = Path::new();
+    let mut open = false;
     for (mark, _) in parts {
         if let Item::Rect { rect, radius, .. } = mark {
-            path.extend(&rounded_rect(*rect, *radius));
+            let (grown, sides) = plot.map_or((rect.inflate(middle), [false; 4]), |plot| {
+                within_sides(rect.inflate(middle), plot, half)
+            });
+            let radius = grown_radius(*radius, middle);
+            if leave && sides.contains(&true) {
+                path.extend(&rounded_sides(grown, radius, sides));
+                open = true;
+            } else {
+                path.extend(&rounded_rect(grown, radius));
+            }
         }
     }
-    path
+    (path, open)
+}
+
+/// A box's corner radii when the box grows by `by`: a rounded corner stays concentric, a square
+/// one stays square.
+fn grown_radius(radius: [f64; 4], by: f64) -> [f64; 4] {
+    radius.map(|r| if r > 0.0 { (r + by).max(0.0) } else { 0.0 })
 }
 
 /// The closed path round `rect`, its corners rounded by `radius`: top left, top right, bottom
 /// right, bottom left.
-fn rounded_rect(rect: Rect, [top_left, top_right, bottom_right, bottom_left]: [f64; 4]) -> Path {
+fn rounded_rect(rect: Rect, radius: [f64; 4]) -> Path {
+    rounded_sides(rect, radius, [false; 4])
+}
+
+/// A side of a rounded box, from where the corner before it ends to where the one after begins,
+/// and the quarter circle that turns into the next side, as two control points and its end, where
+/// the corner is rounded.
+struct Side {
+    from: [f64; 2],
+    to: [f64; 2],
+    corner: Option<[[f64; 2]; 3]>,
+}
+
+/// The path round `rect`, its corners rounded by `radius` as [`rounded_rect`] says, without the
+/// sides `left_out` names and the corners that join one of them: a run of the sides that stay for
+/// each stretch of them, open, ending where its last side does. Empty when every side is left out.
+fn rounded_sides(rect: Rect, [top_left, top_right, bottom_right, bottom_left]: [f64; 4], left_out: Sides) -> Path {
     // How far a quarter circle's control points lie from its corner, as a share of its radius.
     const CONTROL: f64 = 1.0 - 0.552_284_749_830_793_4;
     let (left, top, right, bottom) = (rect.x, rect.y, rect.right(), rect.bottom());
-    let mut path = Path::new();
-    path.move_to([left + top_left, top]);
-    path.line_to([right - top_right, top]);
-    if top_right > 0.0 {
-        path.curve_to(
+    let side = |from: [f64; 2], to: [f64; 2], radius: f64, c1: [f64; 2], c2: [f64; 2], end: [f64; 2]| Side {
+        from,
+        to,
+        corner: (radius > 0.0).then_some([c1, c2, end]),
+    };
+    let sides = [
+        side(
+            [left + top_left, top],
+            [right - top_right, top],
+            top_right,
             [right - CONTROL * top_right, top],
             [right, top + CONTROL * top_right],
             [right, top + top_right],
-        );
-    }
-    path.line_to([right, bottom - bottom_right]);
-    if bottom_right > 0.0 {
-        path.curve_to(
+        ),
+        side(
+            [right, top + top_right],
+            [right, bottom - bottom_right],
+            bottom_right,
             [right, bottom - CONTROL * bottom_right],
             [right - CONTROL * bottom_right, bottom],
             [right - bottom_right, bottom],
-        );
-    }
-    path.line_to([left + bottom_left, bottom]);
-    if bottom_left > 0.0 {
-        path.curve_to(
+        ),
+        side(
+            [right - bottom_right, bottom],
+            [left + bottom_left, bottom],
+            bottom_left,
             [left + CONTROL * bottom_left, bottom],
             [left, bottom - CONTROL * bottom_left],
             [left, bottom - bottom_left],
-        );
-    }
-    path.line_to([left, top + top_left]);
-    if top_left > 0.0 {
-        path.curve_to(
+        ),
+        side(
+            [left, bottom - bottom_left],
+            [left, top + top_left],
+            top_left,
             [left, top + CONTROL * top_left],
             [left + CONTROL * top_left, top],
             [left + top_left, top],
-        );
+        ),
+    ];
+    let mut path = Path::new();
+    // Start at the side after a left-out one, so no run wraps past the start; at the top where none is.
+    let start = left_out.iter().position(|out| *out).map_or(0, |first| first + 1);
+    let mut joined = false;
+    for k in 0..4 {
+        let at = (start + k) % 4;
+        if left_out[at] {
+            joined = false;
+            continue;
+        }
+        let Side { from, to, corner } = &sides[at];
+        if !joined {
+            path.move_to(*from);
+        }
+        path.line_to(*to);
+        joined = !left_out[(at + 1) % 4];
+        if let (true, Some([c1, c2, end])) = (joined, corner) {
+            path.curve_to(*c1, *c2, *end);
+        }
     }
-    path.close();
+    if !left_out.contains(&true) {
+        path.close();
+    }
     path
 }
 
@@ -592,14 +991,17 @@ fn exposed_wick(path: &Path, body: Rect) -> Path {
     result
 }
 
-/// Trace a mark’s shape, keeping point contours beyond the original marker.
-fn outline(mark: &Item, mut stroke: Stroke, point_gap: f64) -> Item {
+/// One line of the outline along `mark`, its middle `middle` past the mark's visible edge, which
+/// lies `shift` outside the mark's shape (`edge_shift`): a box grown, a filled shape's edge offset
+/// outward, a point's ring widened (from `point_gap` past its edge, as `ink_gap` corrects a
+/// corner), or a line's own path, which `stroke` is wider than for a casing.
+fn outline(mark: &Item, mut stroke: Stroke, shift: f64, middle: f64, point_gap: f64) -> Item {
     match mark {
         Item::Rect { rect, radius, .. } => Item::Rect {
-            rect: *rect,
+            rect: rect.inflate(shift + middle),
             fill: Fill::solid(Rgba([0.0; 4])),
             stroke: Some(stroke),
-            radius: *radius,
+            radius: grown_radius(*radius, shift + middle),
             role: Role::Annotation,
             series: None,
             obs: None,
@@ -618,28 +1020,23 @@ fn outline(mark: &Item, mut stroke: Stroke, point_gap: f64) -> Item {
             }
         }
         Item::Area { path, .. } => Item::Line {
-            path: path.clone(),
+            path: offset(path, middle),
             stroke,
             role: Role::Annotation,
             series: None,
             obs: None,
         },
         Item::Point {
-            center,
-            radius,
-            shape,
-            stroke: original,
-            ..
+            center, radius, shape, ..
         } => {
-            let original_half = original.as_ref().map_or(0.0, |s| s.width / 2.0);
             // Leave the original mark and its stroke untouched.
             if matches!(shape, Shape::Plus | Shape::Cross) {
-                return cross_ring(*center, *radius, *shape, original_half, point_gap, stroke);
+                return cross_ring(*center, *radius, *shape, shift, point_gap, stroke);
             }
             let inradius = inradius(*shape);
             Item::Point {
                 center: *center,
-                radius: radius + (original_half + point_gap + stroke.width / 2.0) / inradius,
+                radius: radius + (shift + point_gap + stroke.width / 2.0) / inradius,
                 shape: *shape,
                 fill: None,
                 stroke: Some(stroke),
@@ -650,6 +1047,109 @@ fn outline(mark: &Item, mut stroke: Stroke, point_gap: f64) -> Item {
         }
         Item::Text(_) => unreachable!("only owned marks have contours"),
     }
+}
+
+/// The edge of a filled path moved `by` pixels outward: each closed ring flattened, each vertex
+/// moved along its edges' outward normals, a convex corner rounded and a concave one mitred (cut
+/// back where it would reach far into a narrow notch). A ring inside an odd number of the path's
+/// others is a hole, and moves into the hole. A ring of fewer than three points stays as it is.
+fn offset(path: &Path, by: f64) -> Path {
+    let rings: Vec<Vec<[f64; 2]>> = path
+        .flatten(0.25)
+        .into_iter()
+        .map(|mut ring| {
+            ring.dedup_by(|b, a| (b[0] - a[0]).hypot(b[1] - a[1]) < 1e-6);
+            if ring.len() > 1
+                && (ring[0][0] - ring[ring.len() - 1][0]).hypot(ring[0][1] - ring[ring.len() - 1][1]) < 1e-6
+            {
+                ring.pop();
+            }
+            ring
+        })
+        .collect();
+    let mut out = Path::new();
+    for (k, ring) in rings.iter().enumerate() {
+        let n = ring.len();
+        if n < 3 {
+            if let Some((first, rest)) = ring.split_first() {
+                out.move_to(*first);
+                for p in rest {
+                    out.line_to(*p);
+                }
+            }
+            continue;
+        }
+        let area: f64 = (0..n)
+            .map(|i| {
+                let (a, b) = (ring[i], ring[(i + 1) % n]);
+                a[0] * b[1] - b[0] * a[1]
+            })
+            .sum();
+        let holes = rings
+            .iter()
+            .enumerate()
+            .filter(|(j, other)| *j != k && other.len() > 2 && encloses(other, ring[0]))
+            .count();
+        // The side a ring's normals point to: outward from a ring, into a hole.
+        let side = area.signum() * if holes % 2 == 1 { -1.0 } else { 1.0 };
+        let normal = |a: [f64; 2], b: [f64; 2]| {
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            let length = dx.hypot(dy).max(1e-12);
+            [side * dy / length, -side * dx / length]
+        };
+        let mut points: Vec<[f64; 2]> = Vec::with_capacity(n * 2);
+        for i in 0..n {
+            let (before, at, after) = (ring[(i + n - 1) % n], ring[i], ring[(i + 1) % n]);
+            let (n0, n1) = (normal(before, at), normal(at, after));
+            let turn = (at[0] - before[0]) * (after[1] - at[1]) - (at[1] - before[1]) * (after[0] - at[0]);
+            if turn * side >= 0.0 {
+                // Convex: round the corner in steps of at most 45 degrees.
+                let (a0, a1) = (n0[1].atan2(n0[0]), n1[1].atan2(n1[0]));
+                let mut sweep = a1 - a0;
+                while sweep > std::f64::consts::PI {
+                    sweep -= 2.0 * std::f64::consts::PI;
+                }
+                while sweep < -std::f64::consts::PI {
+                    sweep += 2.0 * std::f64::consts::PI;
+                }
+                let steps = (sweep.abs() / std::f64::consts::FRAC_PI_4).ceil().max(1.0) as usize;
+                for s in 0..=steps {
+                    let angle = a0 + sweep * s as f64 / steps as f64;
+                    points.push([at[0] + by * angle.cos(), at[1] + by * angle.sin()]);
+                }
+            } else {
+                // Concave: the mitre, no further than twice the offset from the corner.
+                let (mx, my) = (n0[0] + n1[0], n0[1] + n1[1]);
+                let length = mx.hypot(my);
+                if length < 1e-9 {
+                    points.push(at);
+                    continue;
+                }
+                let (ux, uy) = (mx / length, my / length);
+                let reach = (by / (ux * n0[0] + uy * n0[1]).max(1e-9)).min(2.0 * by);
+                points.push([at[0] + ux * reach, at[1] + uy * reach]);
+            }
+        }
+        out.move_to(points[0]);
+        for p in &points[1..] {
+            out.line_to(*p);
+        }
+        out.close();
+    }
+    out
+}
+
+/// Whether `point` lies inside the closed ring `ring`, by the even-odd rule.
+fn encloses(ring: &[[f64; 2]], point: [f64; 2]) -> bool {
+    let mut inside = false;
+    for i in 0..ring.len() {
+        let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+        if (a[1] > point[1]) != (b[1] > point[1]) && point[0] < (b[0] - a[0]) * (point[1] - a[1]) / (b[1] - a[1]) + a[0]
+        {
+            inside = !inside;
+        }
+    }
+    inside
 }
 
 /// Draw the outside of a stroked plus or cross without painting either original bar.
@@ -809,7 +1309,7 @@ mod tests {
             Item::Rect { stroke: Some(s), .. } | Item::Point { stroke: Some(s), .. } | Item::Line { stroke: s, .. } => {
                 s.color
             }
-            Item::Area { fill, .. } => fill.color,
+            Item::Area { fill, .. } | Item::Point { fill: Some(fill), .. } => fill.color,
             other => panic!("an outline draws strokes and fills only: {other:?}"),
         }
     }
@@ -826,13 +1326,21 @@ mod tests {
                     let drawn = emphasised(kind, panel, index, &inks, 1.0)
                         .unwrap_or_else(|| panic!("{kind} observation {index} has no outline"));
                     assert!(!drawn.is_empty(), "{kind} observation {index}");
-                    // A line comes back in its own colour between its lines; nothing else is
-                    // in a colour of the mark's: no ring, band, edge or glow.
-                    let own: Vec<Rgba> = owned_marks(kind, panel, index)
+                    // A line comes back in its own colour between its lines, and the points of a
+                    // mark of several parts over the ink; nothing else is in a colour of the
+                    // mark's: no ring, band, edge or glow.
+                    let marks = owned_marks(kind, panel, index);
+                    let several = marks.len() > 1;
+                    let own: Vec<Rgba> = marks
                         .iter()
-                        .filter_map(|mark| match mark {
-                            Item::Line { stroke, .. } => Some(stroke.color),
-                            _ => None,
+                        .flat_map(|mark| match mark {
+                            Item::Line { stroke, .. } => vec![stroke.color],
+                            Item::Point { fill, stroke, .. } if several => fill
+                                .iter()
+                                .map(|f| f.color)
+                                .chain(stroke.iter().map(|s| s.color))
+                                .collect(),
+                            _ => vec![],
                         })
                         .collect();
                     for item in &drawn {
@@ -866,12 +1374,13 @@ mod tests {
         let [paper, ink] = lined.as_slice() else {
             panic!("a paper line and an ink line: {lined:?}")
         };
-        for (line, stroke) in [
-            (paper, Stroke::solid(inks.paper, rule::PAPER_WIDTH)),
-            (ink, Stroke::solid(baked_ink(&inks), rule::INK_WIDTH)),
+        // The ink line starts at the stage's edge and the paper line half a pixel out, under it.
+        for (line, stroke, middle) in [
+            (paper, Stroke::solid(inks.paper, rule::PAPER_WIDTH), rule::PAPER_MIDDLE),
+            (ink, Stroke::solid(baked_ink(&inks), rule::INK_WIDTH), rule::INK_MIDDLE),
         ] {
             assert!(
-                matches!(line, Item::Rect { rect: r, stroke: Some(s), .. } if r == rect && *s == stroke),
+                matches!(line, Item::Rect { rect: r, stroke: Some(s), .. } if *r == rect.inflate(middle) && *s == stroke),
                 "{line:?}"
             );
         }
@@ -904,16 +1413,33 @@ mod tests {
                 let Item::Line { path, stroke: s, .. } = line else {
                     panic!("a path: {line:?}")
                 };
-                assert_eq!(*s, stroke, "observation {index}");
-                // A closed subpath to a square, and every square within the path's reach.
+                // Where a square lies on the plot's edge the paper line is open there, and its ends are round.
+                let ends = if std::ptr::eq(line, paper) {
+                    [Cap::Butt, Cap::Round]
+                } else {
+                    [Cap::Butt; 2]
+                };
+                assert!(ends.contains(&s.cap), "observation {index}: {s:?}");
+                assert_eq!(
+                    Stroke {
+                        cap: stroke.cap,
+                        ..s.clone()
+                    },
+                    stroke,
+                    "observation {index}"
+                );
+                // A subpath to a square, closed or, along the plot's edge, a run of its sides, and every
+                // square within the ink line's reach.
                 let subpaths = path.cmds.iter().filter(|c| matches!(c, Cmd::M { .. })).count();
                 assert_eq!(subpaths, squares.len(), "observation {index}");
-                let reach = path.bounds().unwrap();
-                for square in &squares {
-                    let Item::Rect { rect, .. } = square else {
-                        panic!("a square: {square:?}")
-                    };
-                    assert!(reach.contains([rect.x, rect.y]) && reach.contains([rect.right(), rect.bottom()]));
+                if std::ptr::eq(line, ink) {
+                    let reach = path.bounds().unwrap();
+                    for square in &squares {
+                        let Item::Rect { rect, .. } = square else {
+                            panic!("a square: {square:?}")
+                        };
+                        assert!(reach.contains([rect.x, rect.y]) && reach.contains([rect.right(), rect.bottom()]));
+                    }
                 }
             }
             checked += 1;
@@ -922,7 +1448,7 @@ mod tests {
     }
 
     #[test]
-    fn a_dot_keeps_a_paper_gap_inside_its_ink_ring() {
+    fn a_dots_ink_ring_starts_at_its_edge_over_the_paper_ring() {
         let geometry = laid_out(SCATTER);
         let inks = OutlineInks::new(&ChartTheme::default(), &geometry);
         let mut items = Vec::new();
@@ -945,15 +1471,362 @@ mod tests {
         };
         let (paper_gap, paper_width) = reach(paper);
         let (ink_gap, ink_width) = reach(ink);
-        assert_eq!((paper_gap, paper_width), (rule::DOT_PAPER_GAP, rule::PAPER_WIDTH));
-        assert_eq!((ink_gap, ink_width), (rule::DOT_INK_GAP, rule::INK_WIDTH));
-        // The ink ring lies on the paper line's outer part, with a paper gap to the dot.
-        assert!(ink_gap > paper_gap && ink_gap + ink_width <= paper_gap + paper_width + 1e-9);
+        assert_eq!((paper_gap, paper_width), (rule::PAPER_GAP, rule::PAPER_WIDTH));
+        assert_eq!((ink_gap, ink_width), (0.0, rule::INK_WIDTH));
+        // The ink ring touches the dot; the paper ring starts under it and shows past it.
+        assert!(paper_gap > ink_gap && paper_gap < ink_width && ink_width < paper_gap + paper_width);
+    }
+
+    #[test]
+    fn a_mark_nearly_the_inks_colour_keeps_a_paper_gap_before_its_ink_line() {
+        let inks = OutlineInks::of(Rgba([0.98, 0.97, 0.95, 1.0]), Rgba([0.12, 0.11, 0.10, 1.0]));
+        let bar = |color: Rgba| Item::Rect {
+            rect: Rect::new(10.0, 10.0, 40.0, 20.0),
+            fill: Fill::solid(color),
+            stroke: None,
+            radius: [0.0; 4],
+            role: Role::Mark,
+            series: None,
+            obs: Some(0),
+        };
+        let lines = |mark: Item| -> Vec<Rect> {
+            dark_outline("", vec![mark], &inks, 1.0)
+                .unwrap()
+                .iter()
+                .filter_map(|item| match item {
+                    Item::Rect { rect, .. } => Some(*rect),
+                    _ => None,
+                })
+                .collect()
+        };
+        let edge = Rect::new(10.0, 10.0, 40.0, 20.0);
+        // A blue bar: the ink from its edge, the paper half a pixel out.
+        assert_eq!(
+            lines(bar(Rgba([0.1, 0.4, 0.8, 1.0]))),
+            [edge.inflate(rule::PAPER_MIDDLE), edge.inflate(rule::INK_MIDDLE)]
+        );
+        // A bar in nearly the ink: the paper from its edge, the ink a pixel out.
+        let dark = lines(bar(Rgba([0.2, 0.19, 0.18, 1.0])));
+        let paper_end = rule::DARK_GAP + rule::PAPER_GAP + rule::PAPER_WIDTH;
+        assert_eq!(
+            dark,
+            [
+                edge.inflate(paper_end / 2.0),
+                edge.inflate(rule::DARK_GAP + rule::INK_MIDDLE)
+            ]
+        );
+        // A dot in nearly the ink: its ink ring starts a pixel past it.
+        let mut items = Vec::new();
+        ring(
+            &dot([40.0, 50.0], 1.0, Rgba([0.15, 0.15, 0.15, 1.0])),
+            &inks,
+            1.0,
+            &mut items,
+        );
+        let Item::Point {
+            radius,
+            stroke: Some(s),
+            ..
+        } = &items[1]
+        else {
+            panic!("a paper ring then an ink ring: {items:?}")
+        };
+        assert!((radius - s.width / 2.0 - 6.0 - rule::DARK_GAP).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_box_outline_stays_inside_its_plot_where_the_tile_meets_the_plot_edge() {
+        let mut clamped = 0;
+        for (kind, fixture) in every_fixture() {
+            let geometry = laid_out(fixture);
+            let inks = OutlineInks::new(&ChartTheme::default(), &geometry);
+            for panel in &geometry.panels {
+                let plot = panel.plot.inflate(1e-9);
+                for index in 0..panel.observations.len() {
+                    for item in &emphasised(kind, panel, index, &inks, 1.0).unwrap_or_default() {
+                        if let Item::Rect {
+                            rect,
+                            stroke: Some(s),
+                            role: Role::Annotation,
+                            ..
+                        } = item
+                        {
+                            let reach = rect.inflate(s.width / 2.0);
+                            assert!(
+                                reach.x >= plot.x
+                                    && reach.y >= plot.y
+                                    && reach.right() <= plot.right()
+                                    && reach.bottom() <= plot.bottom(),
+                                "{kind} observation {index}: {reach:?} leaves {plot:?}"
+                            );
+                            clamped += usize::from(
+                                (reach.x - panel.plot.x).abs() < 1e-6
+                                    || (reach.right() - panel.plot.right()).abs() < 1e-6
+                                    || (reach.y - panel.plot.y).abs() < 1e-6
+                                    || (reach.bottom() - panel.plot.bottom()).abs() < 1e-6,
+                            );
+                        }
+                        // A box's paper line open along the plot's edge, round ends included, stays inside it too.
+                        if let Item::Line {
+                            path,
+                            stroke: s,
+                            role: Role::Annotation,
+                            ..
+                        } = item
+                            && s.color == inks.paper
+                            && s.width == rule::PAPER_WIDTH
+                            && s.cap == Cap::Round
+                            && let Some(bounds) = path.bounds()
+                        {
+                            let reach = bounds.inflate(s.width / 2.0);
+                            assert!(
+                                reach.x >= plot.x
+                                    && reach.y >= plot.y
+                                    && reach.right() <= plot.right()
+                                    && reach.bottom() <= plot.bottom(),
+                                "{kind} observation {index}: {reach:?} leaves {plot:?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        assert!(clamped > 0, "some fixture has a tile at the plot's edge");
+    }
+
+    /// The straight pieces of every paper line of `width` among `items`, as two ends and the line's width: a
+    /// box's four sides, or the segments of a path. A line's casing is wider than the paper line
+    /// of a box, so only the box's width counts.
+    fn paper_pieces(items: &[Item], paper: Rgba, width: f64) -> Vec<([f64; 2], [f64; 2], f64)> {
+        let mut pieces = Vec::new();
+        for item in items {
+            match item {
+                Item::Rect {
+                    rect, stroke: Some(s), ..
+                } if s.color == paper && s.width == width => {
+                    let [a, b, c, d] = [
+                        [rect.x, rect.y],
+                        [rect.right(), rect.y],
+                        [rect.right(), rect.bottom()],
+                        [rect.x, rect.bottom()],
+                    ];
+                    pieces.extend([(a, b, s.width), (b, c, s.width), (c, d, s.width), (d, a, s.width)]);
+                }
+                Item::Line { path, stroke: s, .. } if s.color == paper && s.width == width => {
+                    for ring in path.flatten(0.05) {
+                        pieces.extend(ring.windows(2).map(|w| (w[0], w[1], s.width)));
+                    }
+                }
+                _ => {}
+            }
+        }
+        pieces
+    }
+
+    /// Where `piece` lies over the inside of `fill`: its stroke's area is grown by half its width on
+    /// every side, round ends included.
+    fn lies_over(piece: ([f64; 2], [f64; 2], f64), fill: Rect) -> bool {
+        let (a, b, width) = piece;
+        let band = Rect::new(
+            a[0].min(b[0]) - width / 2.0,
+            a[1].min(b[1]) - width / 2.0,
+            (a[0] - b[0]).abs() + width,
+            (a[1] - b[1]).abs() + width,
+        );
+        let inner = fill.inflate(-1e-6);
+        band.x < inner.right() && inner.x < band.right() && band.y < inner.bottom() && inner.y < band.bottom()
+    }
+
+    #[test]
+    fn no_paper_line_lies_across_the_fill_of_a_mark_at_the_plots_edge() {
+        let inks = OutlineInks::of(Rgba([0.98, 0.97, 0.95, 1.0]), Rgba([0.12, 0.11, 0.10, 1.0]));
+        let paper = inks.paper;
+        let plot = Rect::new(20.0, 10.0, 200.0, 100.0);
+        // A bar on the plot's bottom edge, and another on its left edge, with the plot to spare above and aside.
+        let bars = [Rect::new(60.0, 40.0, 40.0, 70.0), Rect::new(20.0, 30.0, 70.0, 20.0)];
+        let bar = |rect: Rect, color: Rgba| Item::Rect {
+            rect,
+            fill: Fill::solid(color),
+            stroke: None,
+            radius: [0.0; 4],
+            role: Role::Mark,
+            series: None,
+            obs: Some(0),
+        };
+        for rect in bars {
+            // A blue bar: its ink line reads on it, so no paper line crosses its fill.
+            let blue = traced(
+                "",
+                vec![bar(rect, Rgba([0.1, 0.4, 0.8, 1.0]))],
+                &inks,
+                1.0,
+                true,
+                Some(plot),
+            )
+            .unwrap();
+            let pieces = paper_pieces(&blue, paper, rule::PAPER_WIDTH);
+            assert!(
+                pieces.len() >= 3,
+                "the paper line still goes round the other sides: {blue:?}"
+            );
+            for piece in &pieces {
+                assert!(
+                    !lies_over(*piece, rect),
+                    "{rect:?}: the paper lies over the fill: {piece:?}"
+                );
+            }
+            // The ink line closes the outline along the edge, inside the plot.
+            let ink = blue.last().expect("the ink line");
+            let Item::Rect {
+                rect: line,
+                stroke: Some(s),
+                ..
+            } = ink
+            else {
+                panic!("the ink line is a box: {ink:?}")
+            };
+            assert!(line.inflate(s.width / 2.0).bottom() <= plot.bottom() + 1e-9);
+            assert!(line.inflate(s.width / 2.0).x >= plot.x - 1e-9);
+            // A bar in nearly the ink: the ink alone would not show on it, so the paper line stays, between the ink and the bar.
+            let dark = traced(
+                "",
+                vec![bar(rect, Rgba([0.2, 0.19, 0.18, 1.0]))],
+                &inks,
+                1.0,
+                true,
+                Some(plot),
+            )
+            .unwrap();
+            assert!(
+                paper_pieces(&dark, paper, rule::DARK_GAP + rule::PAPER_GAP + rule::PAPER_WIDTH)
+                    .iter()
+                    .any(|piece| lies_over(*piece, rect)),
+                "{rect:?}: a dark bar keeps its paper line along the edge: {dark:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_marks_paper_line_leaves_the_fill_at_the_plots_edge_on_every_type() {
+        let mut touching = std::collections::BTreeMap::<&str, usize>::new();
+        for (kind, fixture) in every_fixture() {
+            let geometry = laid_out(fixture);
+            let inks = OutlineInks::new(&ChartTheme::default(), &geometry);
+            for panel in &geometry.panels {
+                let plot = panel.plot;
+                for index in 0..panel.observations.len() {
+                    let Some(marks) = marks_of(kind, panel, index) else {
+                        continue;
+                    };
+                    let drawn = emphasised(kind, panel, index, &inks, 1.0).unwrap_or_default();
+                    let pieces = paper_pieces(&drawn, inks.paper, rule::PAPER_WIDTH);
+                    for mark in &marks {
+                        let Item::Rect { rect: r, .. } = mark else { continue };
+                        if dark_gap(mark, &inks) > 0.0 {
+                            continue;
+                        }
+                        // Within the reach of the paper line of the plot's edge: a side the paper line cannot
+                        // lie past without leaving the plot, or lying across the fill.
+                        let near = |inside: f64, edge: f64| (-1e-6..4.0).contains(&(inside - edge));
+                        let same = |a: f64, b: f64| (a - b).abs() < 1e-6;
+                        // Each such side of the mark, with the strip of the fill along it and whether it runs up and
+                        // down: a neighbour's paper line may lie across the rest of the fill, as one waffle square's
+                        // does across the next, but none runs along this side.
+                        let (w, h) = (r.w.min(4.0), r.h.min(4.0));
+                        let sides = [
+                            (near(r.x, plot.x), Rect::new(r.x, r.y, w, r.h), true),
+                            (
+                                near(plot.right(), r.right()),
+                                Rect::new(r.right() - w, r.y, w, r.h),
+                                true,
+                            ),
+                            (near(r.y, plot.y), Rect::new(r.x, r.y, r.w, h), false),
+                            (
+                                near(plot.bottom(), r.bottom()),
+                                Rect::new(r.x, r.bottom() - h, r.w, h),
+                                false,
+                            ),
+                        ];
+                        for (at_edge, strip, vertical) in sides {
+                            if !at_edge {
+                                continue;
+                            }
+                            *touching.entry(kind).or_default() += 1;
+                            for piece in pieces
+                                .iter()
+                                .filter(|(a, b, _)| if vertical { same(a[0], b[0]) } else { same(a[1], b[1]) })
+                            {
+                                assert!(
+                                    !lies_over(*piece, strip),
+                                    "{kind} observation {index}: a paper line runs along the fill at the plot's edge: {piece:?} over {strip:?}"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for kind in ["bar", "pareto", "funnel", "treemap", "icicle", "waffle"] {
+            assert!(
+                touching.get(kind).copied().unwrap_or(0) > 0,
+                "{kind} has a mark at the plot's edge: {touching:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_short_box_plot_is_outlined_as_one_box_round_its_whiskers() {
+        let geometry = laid_out(
+            r#"{"spec":{"type":"boxplot","title":"T","encoding":{"x":"k","y":"v"}},"rows":[{"k":"a","v":10},{"k":"a","v":11},{"k":"a","v":12},{"k":"a","v":13},{"k":"a","v":14},{"k":"b","v":0},{"k":"b","v":25},{"k":"b","v":50},{"k":"b","v":75},{"k":"b","v":100}]}"#,
+        );
+        let inks = OutlineInks::new(&ChartTheme::default(), &geometry);
+        let panel = &geometry.panels[0];
+        let marks = owned_marks("boxplot", panel, 0);
+        let boxes = boxes(&marks);
+        let whiskers: Vec<&Item> = marks
+            .iter()
+            .filter(|mark| matches!(mark, Item::Line { .. }) && !inside_box("boxplot", &boxes, mark))
+            .collect();
+        assert!(!whiskers.is_empty(), "the short box plot draws whiskers");
+        assert!(
+            whiskers.iter().all(|mark| inside_box("boxplot", &reach(&boxes), mark)),
+            "its whiskers lie within the reach of the box's outline"
+        );
+        let lined = emphasised("boxplot", panel, 0, &inks, 1.0).unwrap();
+        // A paper line and an ink line, each one box: no casing along any whisker.
+        assert_eq!(lined.len(), 2, "{lined:?}");
+        let Item::Rect {
+            rect: ink,
+            stroke: Some(s),
+            ..
+        } = &lined[1]
+        else {
+            panic!("the ink line is a box: {lined:?}")
+        };
+        let inner = Rect::new(
+            ink.x + s.width / 2.0,
+            ink.y + s.width / 2.0,
+            ink.w - s.width,
+            ink.h - s.width,
+        );
+        for whisker in &whiskers {
+            let Item::Line { path, stroke, .. } = whisker else {
+                unreachable!()
+            };
+            let b = path.bounds().unwrap().inflate(stroke.width / 2.0 - 1e-9);
+            assert!(
+                inner.contains([b.x, b.y]) && inner.contains([b.right(), b.bottom()]),
+                "the ink goes round the whisker {b:?}, inside {inner:?}"
+            );
+        }
     }
 
     #[test]
     fn a_whisker_comes_back_in_its_own_colour_and_the_median_takes_nothing() {
-        let geometry = laid_out(BOXPLOT);
+        // Whiskers long enough that their casings stay clear of the box's outline.
+        let geometry = laid_out(
+            r#"{"spec":{"type":"boxplot","title":"T","encoding":{"x":"k","y":"v"}},"rows":[{"k":"a","v":0},{"k":"a","v":25},{"k":"a","v":50},{"k":"a","v":75},{"k":"a","v":100},{"k":"b","v":10},{"k":"b","v":30},{"k":"b","v":50},{"k":"b","v":70},{"k":"b","v":90}]}"#,
+        );
         let inks = OutlineInks::new(&ChartTheme::default(), &geometry);
         let panel = &geometry.panels[0];
         let marks = owned_marks("boxplot", panel, 0);
@@ -971,7 +1844,12 @@ mod tests {
             .collect();
         let whiskers = parts.iter().filter(|mark| matches!(mark, Item::Line { .. })).count();
         let lined = emphasised("boxplot", panel, 0, &inks, 1.0).unwrap();
-        assert_eq!(lined.len(), 2 * parts.len() + whiskers);
+        // The box's own coloured outline comes back over the lines, as the whiskers do.
+        let stroked_boxes = parts
+            .iter()
+            .filter(|mark| matches!(mark, Item::Rect { stroke: Some(s), .. } if !is_paper(s.color, inks.paper)))
+            .count();
+        assert_eq!(lined.len(), 2 * parts.len() + whiskers + stroked_boxes);
         assert!(
             !lined
                 .iter()
@@ -1013,7 +1891,7 @@ mod tests {
     }
 
     #[test]
-    fn a_hollow_candle_keeps_its_own_outline_inside_the_ink_line() {
+    fn a_hollow_candles_ink_line_starts_at_its_own_outline() {
         let geometry = laid_out(include_str!("../tests/fixtures/types/candlestick.json"));
         let inks = OutlineInks::new(&ChartTheme::default(), &geometry);
         let panel = &geometry.panels[0];
@@ -1026,24 +1904,34 @@ mod tests {
             let Item::Rect { rect, stroke, .. } = body else {
                 unreachable!()
             };
-            let shift = hollow(body, inks.paper);
-            // A rising candle is an outline round paper; a falling one is filled.
+            let shift = edge_shift(body, inks.paper);
+            // A rising candle is an outline in its colour round paper, and the outline starts at
+            // that outline's outer edge, with no paper between; a falling one is filled.
             assert_eq!(shift > 0.0, stroke.is_some(), "candle {index}");
             if let Some(own) = stroke {
-                assert!((shift - own.width / 2.0 - SEPARATOR).abs() < 1e-9);
+                assert!((shift - own.width / 2.0).abs() < 1e-9);
             }
             seen[usize::from(shift > 0.0)] = true;
             let drawn = emphasised("candlestick", panel, index, &inks, 1.0).unwrap();
-            let lines: Vec<&Rect> = drawn
+            let lines: Vec<Rect> = drawn
                 .iter()
                 .filter_map(|item| match item {
                     Item::Rect {
                         rect, stroke: Some(_), ..
-                    } => Some(rect),
+                    } => Some(*rect),
                     _ => None,
                 })
                 .collect();
-            assert_eq!(lines, [&rect.inflate(shift), &rect.inflate(shift)]);
+            // The paper line, the ink line, then a hollow body's own outline again over the wick's
+            // casing, on the body itself.
+            let mut want = vec![
+                rect.inflate(shift + rule::PAPER_MIDDLE),
+                rect.inflate(shift + rule::INK_MIDDLE),
+            ];
+            if stroke.is_some() {
+                want.push(*rect);
+            }
+            assert_eq!(lines, want, "candle {index}");
         }
         assert_eq!(seen, [true, true], "the fixture has a candle of each kind");
     }
@@ -1074,19 +1962,37 @@ mod tests {
             let own = tiles("heatmap", panel, index).expect("a heatmap cell is a tile");
             let drawn = emphasised("heatmap", panel, index, &inks, 1.0).unwrap();
             assert_eq!(drawn.len(), 2 * own.len(), "cell {index}");
-            let rects: Vec<&Rect> = own
+            // Each line is the cell's own box, grown to put the line just past its edge.
+            let rects: Vec<Rect> = own
                 .iter()
-                .map(|tile| match tile {
-                    Item::Rect { rect, .. } => rect,
+                .flat_map(|tile| match tile {
+                    // Along the plot's edge, a line runs just inside it.
+                    Item::Rect { rect, .. } => [
+                        within_sides(rect.inflate(rule::PAPER_MIDDLE), panel.plot, rule::PAPER_WIDTH / 2.0).0,
+                        within_sides(rect.inflate(rule::INK_MIDDLE), panel.plot, inset(true, rule::INK_WIDTH)).0,
+                    ],
                     other => panic!("a cell is a rectangle: {other:?}"),
                 })
                 .collect();
             for item in &drawn {
                 assert!(
-                    matches!(item, Item::Rect { rect, .. } if rects.contains(&rect)),
+                    rects.iter().any(|rect| runs_along(item, *rect)),
                     "cell {index} outlines only itself: {item:?}"
                 );
             }
+        }
+    }
+
+    /// Whether `item` is the line `line` of a box, whole, or, where the box meets the plot's edge,
+    /// its paper line's open run of the sides that stay inside it.
+    fn runs_along(item: &Item, line: Rect) -> bool {
+        match item {
+            Item::Rect { rect, .. } => *rect == line,
+            Item::Line { path, .. } => path.bounds().is_some_and(|b| {
+                let line = line.inflate(1e-6);
+                line.contains([b.x, b.y]) && line.contains([b.right(), b.bottom()])
+            }),
+            _ => false,
         }
     }
 
@@ -1104,7 +2010,10 @@ mod tests {
                 let drawn = emphasised(kind, panel, index, &inks, 1.0).unwrap();
                 match panel.observations[index].area {
                     Some(area) => assert!(
-                        matches!(&drawn[0], Item::Rect { rect, .. } if *rect == area),
+                        runs_along(
+                            &drawn[0],
+                            within_sides(area.inflate(rule::PAPER_MIDDLE), panel.plot, rule::PAPER_WIDTH / 2.0).0
+                        ),
                         "{kind} {index}"
                     ),
                     None => assert!(matches!(&drawn[0], Item::Point { .. }), "{kind} {index}"),
@@ -1146,8 +2055,17 @@ mod tests {
     /// Whether the ink line `ink` lies inside the paper line `paper` drawn under it, edges included:
     /// the same path, and no wider (a rectangle or a line), or, round a point, a ring whose corners
     /// and sides are no further out and no further in.
+    /// Whether the paper line `paper` starts under the ink line `ink`, no nearer the mark than the
+    /// ink starts, and reaches past it: so the ink touches the mark and the paper shows only
+    /// beyond it.
     fn inside(paper: &Item, ink: &Item) -> bool {
         const EPS: f64 = 1e-9;
+        // How far past the ink line's middle the paper line starts and ends, against the ink's half width.
+        // (Under a mark nearly the ink's colour the paper starts at the edge, before the ink.)
+        let bands = |offset: f64, p: f64, i: f64| {
+            let (start, end) = (offset - p / 2.0, offset + p / 2.0);
+            start < i / 2.0 && end >= i / 2.0 - EPS
+        };
         match (paper, ink) {
             (
                 Item::Rect {
@@ -1160,9 +2078,22 @@ mod tests {
                     stroke: Some(i),
                     ..
                 },
-            ) => a == b && i.width <= p.width + EPS,
+            ) => bands(b.x - a.x, p.width, i.width) && (b.y - a.y - (b.x - a.x)).abs() < 1e-6,
+            (Item::Line { path: a, stroke: p, .. }, Item::Line { path: b, stroke: i, .. }) if a == b => {
+                i.width <= p.width + EPS
+            }
+            // A filled shape's edge is offset outward for each line, the paper's further.
             (Item::Line { path: a, stroke: p, .. }, Item::Line { path: b, stroke: i, .. }) => {
-                a == b && i.width <= p.width + EPS
+                match (a.bounds(), b.bounds()) {
+                    // A concave corner's mitre can reach a little further than the offset, so the
+                    // paper's edge is checked by its nominal offset and its box by containment.
+                    (Some(a), Some(b)) => {
+                        a.inflate(EPS).contains([b.x, b.y])
+                            && a.inflate(EPS).contains([b.right(), b.bottom()])
+                            && bands(rule::PAPER_MIDDLE - rule::INK_MIDDLE, p.width, i.width)
+                    }
+                    _ => false,
+                }
             }
             (
                 Item::Point {
@@ -1184,7 +2115,7 @@ mod tests {
                 ca == cb
                     && sa == sb
                     && rb + i.width / 2.0 <= ra + p.width / 2.0 + EPS
-                    && rb * side - i.width / 2.0 >= ra * side - p.width / 2.0 - EPS
+                    && bands((ra - rb) * side, p.width, i.width)
             }
             // A plus or a cross is traced as a band between two offsets of its outline, by the same constants.
             (Item::Area { .. }, Item::Area { .. }) => true,
@@ -1194,12 +2125,12 @@ mod tests {
 
     #[test]
     fn the_ink_line_lies_inside_its_paper_line_on_every_mark_of_every_type() {
-        // The baked ink colour holds only where the opaque paper line is under every pixel of the ink line.
+        // The ink line touches the mark and the opaque paper line lies under the rest of it and past it.
         const {
             assert!(rule::INK_WIDTH <= rule::PAPER_WIDTH);
             assert!(rule::LINE_INK_EXTRA <= rule::LINE_PAPER_EXTRA);
-            assert!(rule::DOT_INK_GAP >= rule::DOT_PAPER_GAP);
-            assert!(rule::DOT_INK_GAP + rule::INK_WIDTH <= rule::DOT_PAPER_GAP + rule::PAPER_WIDTH);
+            assert!(rule::PAPER_GAP < rule::INK_WIDTH);
+            assert!(rule::INK_WIDTH <= rule::PAPER_GAP + rule::PAPER_WIDTH);
         }
         let mut checked = 0;
         for (kind, fixture) in every_fixture() {
@@ -1211,7 +2142,10 @@ mod tests {
                         continue;
                     };
                     let boxes = boxes(&marks);
-                    let parts = marks.iter().filter(|mark| !inside_box(kind, &boxes, mark)).count();
+                    let parts = marks
+                        .iter()
+                        .filter(|mark| !inside_box(kind, &reach(&boxes), mark))
+                        .count();
                     let drawn = dark_outline(kind, marks, &inks, 1.0).unwrap();
                     // A waffle category's squares come as one path a line, not one stroke a square.
                     let lines = if kind == "waffle" && parts > 1 { 1 } else { parts };
@@ -1247,12 +2181,12 @@ mod tests {
                     series: None,
                     obs: None,
                 };
-                outline(&mark, Stroke::solid(Rgba([0.0, 0.0, 0.0, 1.0]), width), gap)
+                outline(&mark, Stroke::solid(Rgba([0.0, 0.0, 0.0, 1.0]), width), 0.0, 0.0, gap)
             };
             if matches!(shape, Shape::Plus | Shape::Cross) {
                 continue;
             }
-            let paper = ring(rule::DOT_PAPER_GAP, rule::PAPER_WIDTH);
+            let paper = ring(rule::PAPER_GAP, rule::PAPER_WIDTH);
             let ink = ring(ink_gap(shape), rule::INK_WIDTH);
             assert!(inside(&paper, &ink), "{shape:?}: {ink:?} is not inside {paper:?}");
         }
@@ -1384,7 +2318,7 @@ mod tests {
             assert!(
                 matches!((bands[expected], outlines.as_slice()),
                     (Item::Area { path, .. }, [Item::Line { path: paper, .. }, Item::Line { path: ink, .. }])
-                        if path == paper && path == ink),
+                        if *paper == offset(path, rule::PAPER_MIDDLE) && *ink == offset(path, rule::INK_MIDDLE)),
                 "{value}: {outlines:?}"
             );
         }

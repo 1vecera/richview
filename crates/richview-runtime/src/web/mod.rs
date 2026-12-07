@@ -11,6 +11,8 @@ mod entrance;
 mod gl;
 mod host;
 #[cfg(feature = "report")]
+mod pin;
+#[cfg(feature = "report")]
 mod preview;
 #[cfg(feature = "report")]
 mod preview_fit;
@@ -187,6 +189,7 @@ pub fn start() -> Result<(), JsValue> {
     slides::start();
     scrolly::start();
     reading::start();
+    pin::start();
     entrance::start();
     host::start();
     preview::start();

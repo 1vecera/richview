@@ -687,6 +687,51 @@ body.docs-page .rv-report__body > .rv-keep > .rv-source {
 @media screen and (max-width: 599px) {
 	#charts-live-demo { --demo-frame-trim: .5rem; }
 }
+/* The half-million-points demo: a stage that holds the button until the chart is drawn. Design review pending. */
+#half-million-demo {
+	position: relative;
+	margin-block: 1.5rem;
+}
+#half-million-stage {
+	display: grid;
+	place-content: center;
+	justify-items: center;
+	gap: 1rem;
+	box-sizing: border-box;
+	min-block-size: 12rem;
+	padding: 1rem;
+	text-align: center;
+	border-radius: var(--r-panel);
+	background: var(--paper-2);
+}
+@media screen and (min-width: 600px) {
+	#half-million-stage {
+		aspect-ratio: 16 / 9;
+	}
+}
+#half-million-stage[hidden] {
+	display: none;
+}
+#half-million-stage > p {
+	margin: 0;
+	max-inline-size: 34rem;
+}
+#half-million-chart[data-state="waiting"] {
+	display: none;
+}
+#half-million-chart[data-state="loading"] {
+	/* The chart measures its width while it draws, so it stays laid out but out of sight. */
+	position: absolute;
+	inset: 0 0 auto;
+	visibility: hidden;
+}
+#half-million-time {
+	margin: 0.75rem 0 0;
+	font-variant-numeric: tabular-nums;
+}
+#half-million-time:empty {
+	display: none;
+}
 body.docs-page .rv-report__body blockquote {
 	padding: 1.1rem 1.35rem;
 	border: 0;

@@ -3,7 +3,9 @@ use crate::{Diagnostic, Output, RenderOptions, RichBlock, escape, json_script, t
 use regex_lite::Regex;
 use richview_chart::numbers;
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+mod dense;
 use std::{borrow::Cow, cell::OnceCell, cmp::Ordering, sync::OnceLock};
 
 /// Field names in source order, and the decimal scales the source declared for its columns.
@@ -1077,6 +1079,56 @@ struct Column {
     numeric: bool,
     /// The scale the column's cells are shaded on, when the author asked for one (FEA-RP-69).
     heat: Option<Heat>,
+    /// The column-group labels over the heading, outermost first (`columns[n].group`, a pivot's
+    /// outer column members).
+    group: Vec<String>,
+    /// A stub column: its repeated values print once per group of rows (`columns[n].stub`).
+    stub: bool,
+    /// A `+` before a positive number (`sign: always`).
+    sign: bool,
+    /// An arrow by the shown value's sign: `Some(true)` when up is good, `Some(false)` when down
+    /// is (`arrows: true | inverse`).
+    arrows: Option<bool>,
+    /// The named entity the heading stands for, coloured as charts colour it (`entities`).
+    entity: Option<String>,
+    /// What the column is besides a data column.
+    role: Role,
+    /// How its heat shows: a shade, a bar or coloured numbers (`heat_style`).
+    heat_style: HeatStyle,
+    /// The small chart each of its cells draws, for a sparkline column.
+    spark: Option<Spark>,
+}
+
+/// A column the table adds to its data's.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+enum Role {
+    #[default]
+    Data,
+    /// The section of each row, out of sight unless a reader flattens the sections.
+    Section,
+    /// A pivot's total across its column members.
+    Total,
+}
+
+/// How a heat column shows its scale (`heat_style`): a shade behind the number, a data bar behind
+/// it, or the number's own colour.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+enum HeatStyle {
+    #[default]
+    Background,
+    Bar,
+    Text,
+}
+
+/// A column that draws each row's values as a small chart (`columns[n].spark`).
+#[derive(Clone)]
+struct Spark {
+    /// The data columns whose values it draws, in order.
+    from: Vec<String>,
+    /// A bar for each value instead of one line.
+    bars: bool,
+    /// The points it marks with a dot: `min`, `max` and `last`.
+    dots: Vec<String>,
 }
 
 /// How a heat column maps its values to a shade (FEA-RP-69).
@@ -1165,73 +1217,159 @@ fn table_columns(table: &Value, rows: &[&Value], csv: bool) -> Vec<Column> {
                 .map(|key| (key, None))
                 .collect()
         };
+    let entities = table.get("entities");
     keys.into_iter()
         .map(|(key, spec)| {
-            let text = |name: &str| spec.and_then(|c| c.get(name)).and_then(Value::as_str);
-            let declared = table["_decimalScales"][&key]
-                .as_u64()
-                .map(|v| v.min(38) as usize);
-            let numeric_text = csv || declared.is_some();
-            let author = spec
-                .and_then(|c| c["decimals"].as_u64())
-                .map(|n| n.min(6) as usize);
-            let kind = text("format")
-                .and_then(numbers::Kind::parse)
-                .unwrap_or_default();
-            let digits = spec.and_then(|c| ValueFormat::of(c, None).digits);
-            // A declared scale keeps every digit a cell has. `number_compact` is the author's own
-            // choice of words, which reads at the default digits whatever the source declared.
-            let keeps_digits =
-                author.is_some() || (declared.is_some() && kind != numbers::Kind::NumberCompact);
-            let format = numbers::Format {
-                kind,
-                unit: text("unit").map(str::to_owned),
-                digits: digits.unwrap_or(if keeps_digits {
-                    numbers::MAX_DIGITS
-                } else {
-                    numbers::DEFAULT_DIGITS
-                }),
-                locale: table["_lang"]
-                    .as_str()
-                    .map(numbers::Locale::from_tag)
-                    .unwrap_or_default(),
-            };
-            let mut values = Vec::new();
-            let mut numeric = false;
-            for row in rows {
-                let value = &row[&key];
-                if richview_chart::rows::is_missing(value) {
-                    continue;
-                }
-                let Some(n) = table_number(value, numeric_text) else {
-                    numeric = false;
-                    values.clear();
-                    break;
-                };
-                numeric = true;
-                values.push(n);
+            let mut column = column_of(table, key, spec, rows, csv);
+            // `entities: true` reads each number column's heading as an entity's name; a pivot
+            // names its own.
+            if entities == Some(&Value::Bool(true))
+                && !column.stub
+                && column.entity.is_none()
+                && column_class(&column) == "num"
+            {
+                column.entity = Some(column.label.clone());
             }
-            let scale =
-                numbers::ColumnScale::of(&values, &format, author, declared, digits.is_some());
-            Column {
-                label: text("label").unwrap_or(&key).to_owned(),
-                format,
-                scale,
-                numeric_text,
-                align: text("align")
-                    .filter(|s| matches!(*s, "left" | "right" | "center"))
-                    .map(str::to_owned),
-                numeric,
-                heat: match spec.and_then(|c| c.get("heat")) {
-                    Some(Value::Bool(true)) => Some(Heat::Sequential),
-                    Some(Value::String(scale)) if scale == "sequential" => Some(Heat::Sequential),
-                    Some(Value::String(scale)) if scale == "diverging" => Some(Heat::Diverging),
-                    _ => None,
-                },
-                key,
-            }
+            column
         })
         .collect()
+}
+
+/// One column from its key, its `columns` entry and the rows whose values it formats: a column's
+/// own rows, or for a row rule (`rows[n]`) the rows the rule matches.
+fn column_of(
+    table: &Value,
+    key: String,
+    spec: Option<&Value>,
+    rows: &[&Value],
+    csv: bool,
+) -> Column {
+    let text = |name: &str| spec.and_then(|c| c.get(name)).and_then(Value::as_str);
+    let declared = table["_decimalScales"][&key]
+        .as_u64()
+        .map(|v| v.min(38) as usize);
+    let numeric_text = csv || declared.is_some();
+    let author = spec
+        .and_then(|c| c["decimals"].as_u64())
+        .map(|n| n.min(6) as usize);
+    let kind = text("format")
+        .and_then(numbers::Kind::parse)
+        .unwrap_or_default();
+    let digits = spec.and_then(|c| ValueFormat::of(c, None).digits);
+    // A declared scale keeps every digit a cell has. `number_compact` is the author's own
+    // choice of words, which reads at the default digits whatever the source declared.
+    let keeps_digits =
+        author.is_some() || (declared.is_some() && kind != numbers::Kind::NumberCompact);
+    let format = numbers::Format {
+        kind,
+        unit: text("unit").map(str::to_owned),
+        digits: digits.unwrap_or(if keeps_digits {
+            numbers::MAX_DIGITS
+        } else {
+            numbers::DEFAULT_DIGITS
+        }),
+        locale: table["_lang"]
+            .as_str()
+            .map(numbers::Locale::from_tag)
+            .unwrap_or_default(),
+    };
+    let spark = spec.and_then(|c| c.get("spark")).and_then(spark_of);
+    // A sparkline column reads its numbers, and with them its scale, from the columns it draws.
+    let read: Vec<String> = spark
+        .as_ref()
+        .map_or_else(|| vec![key.clone()], |spark| spark.from.clone());
+    let mut values = Vec::new();
+    let mut numeric = false;
+    'rows: for row in rows {
+        for key in &read {
+            let value = &row[key];
+            if richview_chart::rows::is_missing(value) {
+                continue;
+            }
+            let Some(n) = table_number(value, numeric_text) else {
+                numeric = false;
+                values.clear();
+                break 'rows;
+            };
+            numeric = true;
+            values.push(n);
+        }
+    }
+    let scale = numbers::ColumnScale::of(&values, &format, author, declared, digits.is_some());
+    let group = match spec.and_then(|c| c.get("_groups").or_else(|| c.get("group"))) {
+        Some(Value::String(label)) => vec![label.clone()],
+        Some(Value::Array(labels)) => labels
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect(),
+        _ => Vec::new(),
+    };
+    Column {
+        label: text("label").unwrap_or(&key).to_owned(),
+        format,
+        scale,
+        numeric_text,
+        align: text("align")
+            .filter(|s| matches!(*s, "left" | "right" | "center"))
+            .map(str::to_owned),
+        numeric,
+        heat: heat_of(spec.and_then(|c| c.get("heat"))),
+        group,
+        stub: spec.and_then(|c| c["stub"].as_bool()).unwrap_or(false),
+        sign: text("sign") == Some("always"),
+        arrows: match spec.and_then(|c| c.get("arrows")) {
+            Some(Value::Bool(true)) => Some(true),
+            Some(Value::String(way)) if way == "inverse" => Some(false),
+            _ => None,
+        },
+        entity: text("_entity").map(str::to_owned),
+        role: match text("_role") {
+            Some("section") => Role::Section,
+            Some("total") => Role::Total,
+            _ => Role::Data,
+        },
+        heat_style: match text("heat_style").or_else(|| table["heat_style"].as_str()) {
+            Some("bar") => HeatStyle::Bar,
+            Some("text") => HeatStyle::Text,
+            _ => HeatStyle::Background,
+        },
+        spark,
+        key,
+    }
+}
+
+/// A `spark` mapping as the chart its cells draw; none without the columns to draw.
+fn spark_of(value: &Value) -> Option<Spark> {
+    let from: Vec<String> = value["from"]
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect();
+    (!from.is_empty()).then(|| Spark {
+        from,
+        bars: value["type"].as_str() == Some("bar"),
+        dots: match value.get("dots") {
+            Some(Value::Array(dots)) => dots
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect(),
+            Some(Value::String(dot)) => vec![dot.clone()],
+            _ => vec!["last".into()],
+        },
+    })
+}
+
+/// A `heat` value as a scale: `true` or `sequential`, `diverging`, or none.
+fn heat_of(value: Option<&Value>) -> Option<Heat> {
+    match value {
+        Some(Value::Bool(true)) => Some(Heat::Sequential),
+        Some(Value::String(scale)) if scale == "sequential" => Some(Heat::Sequential),
+        Some(Value::String(scale)) if scale == "diverging" => Some(Heat::Diverging),
+        _ => None,
+    }
 }
 
 /// The characters a column needs, so a table split into parts keeps its columns aligned.
@@ -1476,13 +1614,20 @@ fn total_row(
 
 /// One semantic table (FEA-RP-19): header cells with `scope="col"`, values formatted per column,
 /// rows beyond `max_rows` in a native disclosure directly below, and the total row after all
-/// rows. Print sets every row in one table.
+/// rows. Print sets every row in one table. A dense table adds its column groups above the
+/// headings, its sections as bands between the rows, its stubs printed once per group, formats
+/// per row, marks, icons and the legend under it; a pivot is laid out first (`dense::pivot`).
 fn table_html(
     table: &Value,
     mode: TableMode,
     diagnostics: &mut Vec<Diagnostic>,
     line: usize,
 ) -> String {
+    let pivoted = table
+        .get("pivot")
+        .filter(|p| p.is_object())
+        .map(|_| dense::pivot(table, diagnostics, line));
+    let table = pivoted.as_ref().unwrap_or(table);
     let print = mode == TableMode::Print;
     let csv = table["_csvNumericText"].as_bool().unwrap_or(false);
     let mut rows: Vec<_> = table
@@ -1492,6 +1637,42 @@ fn table_html(
         .flatten()
         .collect();
     let mut columns = table_columns(table, &rows, csv);
+    // The column that names the sections leaves the headings: its values become bands, and a
+    // section cell, out of sight until a reader flattens the sections, opens each row.
+    let section_key = table.get("sections").and_then(Value::as_str);
+    if let Some(key) = section_key {
+        let label = columns
+            .iter()
+            .find(|c| c.key == key)
+            .map_or_else(|| key.to_owned(), |c| c.label.clone());
+        columns.retain(|c| c.key != key);
+        let mut section = column_of(table, key.to_owned(), None, &rows, csv);
+        section.label = label;
+        section.role = Role::Section;
+        section.align = Some("left".into());
+        columns.insert(0, section);
+    }
+    // `heat` on the table shades every numeric value column that sets none of its own.
+    if let Some(kind) = heat_of(table.get("heat")) {
+        let own: Vec<&str> = table
+            .get("columns")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter(|c| c.get("heat").is_some())
+            .filter_map(|c| c["key"].as_str())
+            .collect();
+        for c in columns.iter_mut() {
+            if c.numeric
+                && c.role == Role::Data
+                && !c.stub
+                && c.heat.is_none()
+                && !own.contains(&c.key.as_str())
+            {
+                c.heat = Some(kind);
+            }
+        }
+    }
     let unshaded: Vec<String> = columns
         .iter_mut()
         .filter(|c| c.heat.is_some() && !c.numeric)
@@ -1515,7 +1696,33 @@ fn table_html(
             .at(line, "table"),
         );
     }
-    let heat = heat_ranges(table, &columns, &rows);
+    let stubs: Vec<usize> = (0..columns.len()).filter(|&k| columns[k].stub).collect();
+    // A row's group for sorting: its section and its stubs but the innermost.
+    let mut group_ids: Vec<String> = Vec::new();
+    let mut section_ids: Vec<String> = Vec::new();
+    let place_of = |ids: &mut Vec<String>, id: String| match ids.iter().position(|g| *g == id) {
+        Some(at) => at,
+        None => {
+            ids.push(id);
+            ids.len() - 1
+        }
+    };
+    let grouped = section_key.is_some() || stubs.len() > 1;
+    let mut keys: HashMap<*const Value, (Option<usize>, usize)> = HashMap::new();
+    for row in &rows {
+        let section = section_key.map(|key| place_of(&mut section_ids, text(&row[key])));
+        let outer: Vec<String> = stubs[..stubs.len().saturating_sub(1)]
+            .iter()
+            .map(|&k| text(&row[&columns[k].key]))
+            .collect();
+        let group = place_of(
+            &mut group_ids,
+            format!("{}\u{1f}{}", section.unwrap_or(0), outer.join("\u{1f}")),
+        );
+        keys.insert(*row as *const Value, (section, group));
+    }
+    let keep_groups = table.pointer("/sort/sections").and_then(Value::as_str) != Some("flatten");
+    let subtotal = |row: &Value| row["_subtotal"].as_bool() == Some(true);
     let sortable = table.get("sortable").and_then(Value::as_bool) != Some(false);
     let sorted_by = table.pointer("/sort/key").and_then(Value::as_str);
     if let Some(key) = sorted_by {
@@ -1532,16 +1739,94 @@ fn table_html(
         rows.clear();
         rows.extend(present.into_iter().chain(missing).map(|(row, _)| row));
     }
-    let limit = if print {
+    // Sections and stub groups stay together: the author's sort runs within each, and a pivot's
+    // subtotal stays last in its group.
+    if grouped || rows.iter().any(|r| subtotal(r)) {
+        let flatten = sorted_by.is_some() && !keep_groups;
+        rows.sort_by_key(|row| {
+            let (section, group) = keys[&(*row as *const Value)];
+            if flatten {
+                (0, 0, subtotal(row))
+            } else if sorted_by.is_some() {
+                (section.unwrap_or(0), group, subtotal(row))
+            } else {
+                (section.unwrap_or(0), 0, false)
+            }
+        });
+    }
+    // A sort across the sections shows each row's section beside it instead of the bands.
+    let flattened = section_key.is_some() && sorted_by.is_some() && !keep_groups;
+    let banded = section_key.is_some() || rows.iter().any(|r| subtotal(r));
+    let limit = if print || banded {
         rows.len()
     } else {
         table.get("max_rows").and_then(Value::as_u64).unwrap_or(20) as usize
     };
+    if banded
+        && !print
+        && table
+            .get("max_rows")
+            .and_then(Value::as_u64)
+            .is_some_and(|n| (n as usize) < rows.len())
+    {
+        diagnostics.push(
+            Diagnostic::new(
+                "warning",
+                "table.sections-fold",
+                "max_rows does not fold a table with sections or subtotals; every row shows"
+                    .to_owned(),
+                "table.max_rows",
+            )
+            .fix("Remove max_rows, or split the table")
+            .at(line, "table"),
+        );
+    }
     let folded = rows.len() > limit;
+    let meta: Vec<dense::RowMeta> = rows
+        .iter()
+        .map(|row| {
+            let (section, group) = keys[&(*row as *const Value)];
+            dense::RowMeta {
+                section,
+                group,
+                subtotal: subtotal(row),
+            }
+        })
+        .collect();
+    let rules = dense::RowRules::new(table, &columns, &rows, csv, diagnostics, line);
+    let cells: Vec<Vec<dense::Shown>> = rows
+        .iter()
+        .enumerate()
+        .map(|(r, row)| {
+            columns
+                .iter()
+                .enumerate()
+                .map(|(k, c)| {
+                    let formatter = rules.column(r, k).unwrap_or(c);
+                    let (mut text, value) = formatter.cell(&row[&c.key]);
+                    if formatter.sign && value.is_some_and(|v| v > 0.0) && !text.starts_with('+') {
+                        text.insert(0, '+');
+                    }
+                    dense::Shown {
+                        text,
+                        value,
+                        arrows: formatter.arrows,
+                    }
+                })
+                .collect()
+        })
+        .collect();
+    let shades = dense::shades(table, &columns, &cells, &meta);
+    let (marked, mark_rules) =
+        dense::marks(table, &columns, &rows, &cells, &meta, diagnostics, line);
+    let (band_columns, band_rows, band_rules) = dense::bands(table, &columns, &rows, section_key);
+    let entities = dense::entity_slots(&columns);
+    let aggregate = table["_pivot"].as_str();
     let head = |hidden: bool| {
         let cells = columns
             .iter()
-            .map(|c| {
+            .enumerate()
+            .map(|(k, c)| {
                 let active = sorted_by == Some(c.key.as_str());
                 let direction = if !active {
                     "none"
@@ -1550,19 +1835,53 @@ fn table_html(
                 } else {
                     "ascending"
                 };
-                let class = column_class(c);
+                let mut class = column_class(c).to_owned();
+                let mut extra = String::new();
+                if c.role == Role::Section {
+                    return format!(
+                        "<th scope=\"col\" class=\"rv-table__sec\">{}</th>",
+                        escape(&c.label)
+                    );
+                }
+                if dense::group_start(&columns, k) {
+                    class.push_str(" rv-table__gs");
+                }
+                if c.stub {
+                    class.push_str(" rv-table__stubhead");
+                    if dense::outer_stub(&columns, c) {
+                        class.push_str(" rv-table__outer");
+                    }
+                }
+                if band_columns[k] {
+                    class.push_str(" rv-table__hl");
+                }
+                if let Some(slot) = entities[k] {
+                    class.push_str(" rv-table__entity");
+                    extra.push_str(&format!(" style=\"--rv-entity:var(--rv-entity-{})\"", slot % 8));
+                }
+                if !c.group.is_empty() {
+                    let name = c.group.iter().chain([&c.label]).cloned().collect::<Vec<_>>();
+                    extra.push_str(&format!(" data-rv-name=\"{}\"", escape(&name.join(" · "))));
+                }
+                let class = class.trim_start().to_owned();
                 let label = escape(&c.label);
+                // A sub-column's button names its group too: "Sort by hit rate · top 100".
+                let named = if c.group.is_empty() {
+                    label.clone()
+                } else {
+                    escape(&format!("{} · {}", c.group.join(" · "), c.label))
+                };
                 if mode == TableMode::Browser && sortable {
-                    format!("<th scope=\"col\" class=\"{class}\" aria-sort=\"{direction}\"><button type=\"button\" data-rv-sort=\"{}\" aria-label=\"Sort by {label}\">{label}</button></th>", escape(&c.key))
+                    format!("<th scope=\"col\" class=\"{class}\"{extra} aria-sort=\"{direction}\"><button type=\"button\" data-rv-sort=\"{}\" aria-label=\"Sort by {named}\">{label}</button></th>", escape(&c.key))
                 } else if print || hidden || !sortable {
-                    format!("<th scope=\"col\" class=\"{class}\">{label}</th>")
+                    format!("<th scope=\"col\" class=\"{class}\"{extra}>{label}</th>")
                 } else {
                     let aria = if active {
                         format!(" aria-sort=\"{direction}\"")
                     } else {
                         String::new()
                     };
-                    format!("<th scope=\"col\" class=\"{class}\" data-rv-key=\"{}\"{aria}>{label}</th>", escape(&c.key))
+                    format!("<th scope=\"col\" class=\"{class}\"{extra} data-rv-key=\"{}\"{aria}>{label}</th>", escape(&c.key))
                 }
             })
             .collect::<String>();
@@ -1571,15 +1890,127 @@ fn table_html(
         } else {
             ""
         };
-        format!("<thead{class}><tr>{cells}</tr></thead>")
+        let groups = dense::group_rows(&columns, &band_columns).concat();
+        format!("<thead{class}>{groups}<tr>{cells}</tr></thead>")
     };
-    let visible = table_rows(&rows[..rows.len().min(limit)], &columns, &heat, print);
-    let totals = total_row(table, &columns, &rows, diagnostics, line);
+    let body = |range: std::ops::Range<usize>, print: bool| -> String {
+        // A band spans the hidden section column too: browsers keep its slot in the grid.
+        let span = columns.len();
+        let mut out = String::new();
+        for r in range {
+            let row = rows[r];
+            let first_in_section = r == 0 || meta[r].section != meta[r - 1].section;
+            if let (Some(key), Some(section), true, false) =
+                (section_key, meta[r].section, first_in_section, flattened)
+            {
+                out.push_str(&format!(
+                    "<tr class=\"rv-table__band\" data-rv-band=\"{section}\"><th colspan=\"{span}\"><span>{}</span></th></tr>",
+                    escape(&text(&row[key]))
+                ));
+            }
+            // A stub prints when it, or a stub before it, differs from the row above.
+            let same_as_above = |depth: usize| {
+                r > 0
+                    && !first_in_section
+                    && stubs[..=depth].iter().all(|&k| {
+                        text(&rows[r - 1][&columns[k].key]) == text(&row[&columns[k].key])
+                    })
+            };
+            let starts = stubs.len() > 1 && !same_as_above(0);
+            let mut attrs = String::new();
+            if grouped || meta[r].subtotal {
+                attrs.push_str(&format!(" data-rv-g=\"{}\"", meta[r].group));
+            }
+            if starts {
+                attrs.push_str(" data-rv-start");
+            }
+            let row_class = match (meta[r].subtotal, band_rows[r]) {
+                (true, true) => " class=\"rv-table__subtotal rv-table__hl-row\" data-rv-fixed",
+                (true, false) => " class=\"rv-table__subtotal\" data-rv-fixed",
+                (false, true) => " class=\"rv-table__hl-row\"",
+                (false, false) => "",
+            };
+            attrs.push_str(row_class);
+            let mut cells_html = String::new();
+            for (k, c) in columns.iter().enumerate() {
+                if c.spark.is_some() {
+                    let mut spark = dense::spark_cell(row, c);
+                    if band_columns[k] {
+                        spark =
+                            spark.replacen("rv-table__spark", "rv-table__spark rv-table__hl", 1);
+                    }
+                    cells_html.push_str(&spark);
+                    continue;
+                }
+                let cell = &cells[r][k];
+                let sort = cell.value.map(|n| n.to_string());
+                let mut extra = dense_cell(c, k, &columns, &marked[r][k], &mark_rules, cell);
+                if band_columns[k] {
+                    extra.class.push_str(" rv-table__hl");
+                }
+                if let Some(depth) = stubs.iter().position(|&s| s == k) {
+                    extra.stub = Some(same_as_above(depth));
+                    if depth + 1 < stubs.len() {
+                        extra.class.push_str(" rv-table__outer");
+                    }
+                    if depth + 1 == stubs.len() && stubs.len() > 1 {
+                        let outer: Vec<String> = stubs[..depth]
+                            .iter()
+                            .map(|&s| text(&row[&columns[s].key]))
+                            .collect();
+                        extra.label = Some(outer.join(" · "));
+                    }
+                }
+                if let (Some(aggregate), Some(stats)) = (aggregate, row["_stats"].get(&c.key)) {
+                    extra.tip = dense::tip(aggregate, stats, rules.column(r, k).unwrap_or(c));
+                }
+                cells_html.push_str(&table_cell(
+                    &cell.text,
+                    c,
+                    print,
+                    sort.as_deref(),
+                    if meta[r].subtotal { None } else { shades[r][k] },
+                    &extra,
+                ));
+            }
+            out.push_str(&format!("<tr{attrs}>{cells_html}</tr>"));
+        }
+        out
+    };
+    let visible = body(0..rows.len().min(limit), print);
+    let totals = match table.get("_pivotTotal") {
+        Some(grand) => {
+            let cells_html = columns
+                .iter()
+                .map(|c| {
+                    let (shown, _) = c.cell(&grand[&c.key]);
+                    table_cell(&shown, c, print, None, None, &CellExtra::default())
+                })
+                .collect::<String>();
+            Some(format!("<tr>{cells_html}</tr>"))
+        }
+        None => total_row(table, &columns, &rows, diagnostics, line),
+    };
+    let description = table
+        .get("description")
+        .and_then(Value::as_str)
+        .filter(|t| !t.trim().is_empty())
+        .map(|t| format!("<span class=\"rv-table__desc\">{}</span>", escape(t)))
+        .unwrap_or_default();
     let caption = table
         .get("title")
         .and_then(Value::as_str)
         .filter(|t| !t.trim().is_empty())
-        .map(|t| format!("<caption class=\"rv-table__title\">{}</caption>", escape(t)))
+        .map(|t| {
+            format!(
+                "<caption class=\"rv-table__title\">{}{description}</caption>",
+                escape(t)
+            )
+        })
+        .or_else(|| {
+            (!description.is_empty())
+                .then(|| format!("<caption class=\"rv-table__title\">{description}</caption>"))
+        })
         .unwrap_or_default();
     // A typed table's cells carry their sort values, so the runtime reads no type from text.
     let typed = if print { "" } else { " data-rv-typed" };
@@ -1600,13 +2031,60 @@ fn table_html(
             _ => rows.len() > FILTER_ROWS,
         };
     let filter = if filtered { " data-rv-filter" } else { "" };
+    let dense = columns.iter().any(|c| !c.group.is_empty() || c.stub)
+        || section_key.is_some()
+        || pivoted.is_some();
+    let compact = match table.get("density").and_then(Value::as_str) {
+        Some("compact") => true,
+        Some("regular") => false,
+        _ => dense,
+    };
+    let mut wrap_class = wide(table, "rv-table--full");
+    if compact {
+        wrap_class.push_str(" rv-table--compact");
+    }
+    if stubs.len() > 1 {
+        wrap_class.push_str(" rv-table--stubs");
+    }
+    let mut wrap_attrs = String::new();
+    if flattened {
+        wrap_attrs.push_str(" data-rv-flat data-rv-author-flat");
+    }
+    if grouped && !print && sortable {
+        wrap_attrs.push_str(&format!(
+            " data-rv-groups=\"{}\" data-rv-group-words=\"{}\"",
+            if keep_groups { "keep" } else { "flatten" },
+            if section_key.is_some() {
+                "sections"
+            } else {
+                "groups"
+            }
+        ));
+    }
+    // The filter box's marker ends the attributes: the report reads `data-rv-filter>` to bring
+    // its rules.
+    wrap_attrs.push_str(filter);
+    let legend = dense::legend(table, &columns, &mark_rules, &band_rules);
+    let uses_dense = dense
+        || compact
+        || !legend.is_empty()
+        || !description.is_empty()
+        || !mark_rules.is_empty()
+        || !band_rules.is_empty()
+        || columns.iter().any(|c| {
+            c.spark.is_some() || (c.heat.is_some() && c.heat_style != HeatStyle::Background)
+        })
+        || entities.iter().any(Option::is_some)
+        || cells.iter().flatten().any(|c| c.arrows.is_some());
+    if uses_dense {
+        wrap_class.push_str(" rv-table--dense");
+    }
     if !folded {
         let foot = totals
             .map(|row| format!("<tfoot>{row}</tfoot>"))
             .unwrap_or_default();
         return format!(
-            "<div class=\"rv-table{}\"{filter}><table{typed}>{caption}{}<tbody>{visible}</tbody>{foot}</table>{payload}</div>",
-            wide(table, "rv-table--full"),
+            "<div class=\"rv-table{wrap_class}\"{wrap_attrs}><table{typed}>{caption}{}<tbody>{visible}</tbody>{foot}</table>{legend}{payload}</div>",
             head(false)
         );
     }
@@ -1636,19 +2114,87 @@ fn table_html(
         sum + 2 * columns.len(),
         room.css()
     );
-    let rest = table_rows(&rows[limit..], &columns, &heat, false);
+    let rest = body(limit..rows.len(), false);
     let total = totals
         .map(|row| {
             format!("<table class=\"rv-table__part rv-table__total\"{min}><colgroup>{cols}</colgroup><tbody>{row}</tbody></table>")
         })
         .unwrap_or_default();
     format!(
-        "<div class=\"rv-table{}\"{filter}><table class=\"rv-table__part\"{typed}{min}>{caption}<colgroup>{cols}</colgroup>{}<tbody>{visible}</tbody></table><details class=\"rv-table__overflow\"><summary>Showing {limit} of {} rows</summary><table class=\"rv-table__part\" data-rv-typed{min}><colgroup>{cols}</colgroup>{}<tbody>{rest}</tbody></table></details>{total}{payload}</div>",
-        wide(table, "rv-table--full"),
+        "<div class=\"rv-table{wrap_class}\"{wrap_attrs}><table class=\"rv-table__part\"{typed}{min}>{caption}<colgroup>{cols}</colgroup>{}<tbody>{visible}</tbody></table><details class=\"rv-table__overflow\"><summary>Showing {limit} of {} rows</summary><table class=\"rv-table__part\" data-rv-typed{min}><colgroup>{cols}</colgroup>{}<tbody>{rest}</tbody></table></details>{total}{legend}{payload}</div>",
         head(false),
         rows.len(),
         head(true)
     )
+}
+
+/// What a dense table adds to a cell: its stub state, the inner stub's outer labels for the
+/// phone layout, a pivot readout, marks, an arrow and the start of a column group.
+#[derive(Default)]
+struct CellExtra {
+    /// A stub cell, and whether it repeats the row above (and prints out of sight).
+    stub: Option<bool>,
+    /// The outer stubs' labels, which a phone shows above the inner stub.
+    label: Option<String>,
+    tip: Option<String>,
+    class: String,
+    /// What goes before the value: an arrow or a mark's icon.
+    before: String,
+    /// The marks' labels, said after the value.
+    said: String,
+}
+
+fn dense_cell(
+    c: &Column,
+    k: usize,
+    columns: &[Column],
+    marks: &[usize],
+    rules: &[dense::Mark],
+    cell: &dense::Shown,
+) -> CellExtra {
+    let mut extra = CellExtra::default();
+    if c.role == Role::Section {
+        extra.class.push_str(" rv-table__sec");
+        return extra;
+    }
+    if c.role == Role::Total {
+        extra.class.push_str(" rv-table__totalcol");
+    }
+    if dense::group_start(columns, k) {
+        extra.class.push_str(" rv-table__gs");
+    }
+    if let Some(up_is_good) = cell.arrows {
+        extra.before.push_str(&dense::arrow(cell.value, up_is_good));
+    }
+    let mut said = Vec::new();
+    for &m in marks {
+        let rule = &rules[m];
+        if !extra.class.contains("rv-table__mark") {
+            extra.class.push_str(" rv-table__mark");
+        }
+        for (on, class) in [
+            (rule.background, " rv-table__em--background"),
+            (rule.bold, " rv-table__em--bold"),
+            (rule.italic, " rv-table__em--italic"),
+        ] {
+            if on && !extra.class.contains(class) {
+                extra.class.push_str(class);
+            }
+        }
+        if let Some(name) = &rule.icon {
+            extra
+                .before
+                .push_str(&dense::icon(name, "rv-table__icon--mark", ""));
+        }
+        said.push(rule.label.as_str());
+    }
+    if !said.is_empty() {
+        extra.said = format!(
+            "<span class=\"rv-visually-hidden\">, {}</span>",
+            escape(&said.join(", "))
+        );
+    }
+    extra
 }
 
 /// ` <class>` when the block asked to take the report's full width (TYP-89).
@@ -1774,68 +2320,6 @@ fn column_class(c: &Column) -> &'static str {
         None => "",
     }
 }
-/// The range each heat column's shades span, from the values its cells show; with
-/// `heat_scale: table` the columns of one kind share a range, so the table reads as a matrix.
-fn heat_ranges(table: &Value, columns: &[Column], rows: &[&Value]) -> Vec<Option<HeatRange>> {
-    let range = |c: &Column| -> Option<HeatRange> {
-        let kind = c.heat?;
-        let shown = rows
-            .iter()
-            .filter_map(|row| c.number(&row[&c.key])?.source_value());
-        let (low, high) = shown.fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), v| {
-            (low.min(v), high.max(v))
-        });
-        low.is_finite().then_some(match kind {
-            Heat::Sequential => HeatRange { kind, low, high },
-            Heat::Diverging => HeatRange {
-                kind,
-                low: 0.0,
-                high: low.abs().max(high.abs()),
-            },
-        })
-    };
-    let mut ranges: Vec<Option<HeatRange>> = columns.iter().map(range).collect();
-    if table.get("heat_scale").and_then(Value::as_str) == Some("table") {
-        for kind in [Heat::Sequential, Heat::Diverging] {
-            let of_kind = || ranges.iter().flatten().filter(move |r| r.kind == kind);
-            let low = of_kind().map(|r| r.low).fold(f64::INFINITY, f64::min);
-            let high = of_kind().map(|r| r.high).fold(f64::NEG_INFINITY, f64::max);
-            for range in ranges.iter_mut().flatten().filter(|r| r.kind == kind) {
-                (range.low, range.high) = (low, high);
-            }
-        }
-    }
-    ranges
-}
-
-fn table_rows(
-    rows: &[&Value],
-    columns: &[Column],
-    heat: &[Option<HeatRange>],
-    print: bool,
-) -> String {
-    rows.iter()
-        .map(|row| {
-            format!(
-                "<tr>{}</tr>",
-                columns
-                    .iter()
-                    .zip(heat)
-                    .map(|(c, heat)| {
-                        let value = &row[&c.key];
-                        // Numbers take the format and the three-digit rule; text, identifiers
-                        // such as `001` and inline strings are shown as written (TYP-23).
-                        let (shown, sort) = c.cell(value);
-                        let shade = heat.and_then(|range| range.of(sort?));
-                        let sort = sort.map(|n| n.to_string());
-                        table_cell(&shown, c, print, sort.as_deref(), shade)
-                    })
-                    .collect::<String>()
-            )
-        })
-        .collect()
-}
-
 /// One body cell. A value that is a whole web address links with its host as the text, and the
 /// address stays in `href` and `title`; on paper the whole address is the text (`address`), so
 /// the reference survives printing. ISO dates and identifiers never break, and a short label of
@@ -1846,19 +2330,38 @@ fn table_cell(
     column: &Column,
     print: bool,
     sort: Option<&str>,
-    shade: Option<(u8, bool)>,
+    shade: Option<(u8, bool, u8)>,
+    extra: &CellExtra,
 ) -> String {
     let class = column_class(column);
     let (heat_class, heat_style) = match shade {
-        Some((percent, negative)) => (
-            if negative {
-                " rv-heat rv-heat--neg"
+        Some((percent, negative, axis)) => (
+            format!(
+                "{}{}",
+                if negative {
+                    " rv-heat rv-heat--neg"
+                } else {
+                    " rv-heat"
+                },
+                match column.heat_style {
+                    HeatStyle::Background => "",
+                    HeatStyle::Bar => " rv-heat--bar",
+                    HeatStyle::Text => " rv-heat--text",
+                }
+            ),
+            if column.heat_style == HeatStyle::Bar {
+                // The bar's two ends, either side of zero's place in the cell.
+                let (from, to) = if negative {
+                    (axis.saturating_sub(percent), axis)
+                } else {
+                    (axis, axis.saturating_add(percent).min(100))
+                };
+                format!(" style=\"--rv-heat:{percent}%;--rv-bar-from:{from}%;--rv-bar-to:{to}%\"")
             } else {
-                " rv-heat"
+                format!(" style=\"--rv-heat:{percent}%\"")
             },
-            format!(" style=\"--rv-heat:{percent}%\""),
         ),
-        None => ("", String::new()),
+        None => (String::new(), String::new()),
     };
     let sort = sort
         .filter(|_| !print)
@@ -1893,10 +2396,24 @@ fn table_cell(
         ""
     };
     let class = if token.is_empty() { class } else { token };
+    let mut attrs = String::new();
+    if let Some(label) = extra.label.as_deref().filter(|l| !l.is_empty()) {
+        attrs.push_str(&format!(" data-rv-label=\"{}\"", escape(label)));
+    }
+    if let Some(tip) = &extra.tip {
+        attrs.push_str(&format!(" data-rv-tip=\"{}\"", escape(tip)));
+    }
+    let inner = format!("{}{}{}", extra.before, escape(value), extra.said);
+    if let Some(repeat) = extra.stub {
+        let repeat = if repeat { " rv-table__repeat" } else { "" };
+        return format!(
+            "<th scope=\"row\" class=\"{}\"{attrs}>{inner}</th>",
+            format!("{class} rv-table__stub{repeat}{}", extra.class).trim_start()
+        );
+    }
     format!(
-        "<td class=\"{}\"{heat_style}{sort}>{}</td>",
-        format!("{class}{heat_class}").trim_start(),
-        escape(value)
+        "<td class=\"{}\"{heat_style}{sort}{attrs}>{inner}</td>",
+        format!("{class}{heat_class}{}", extra.class).trim_start()
     )
 }
 

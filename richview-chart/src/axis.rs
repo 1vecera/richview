@@ -511,6 +511,10 @@ pub fn calendar_axis(
     };
     let mut fallback: Option<CalendarAxis> = None;
     let mut single: Option<CalendarAxis> = None;
+    // A round interval that clears but leaves the axis nearly bare: two weekly labels across a
+    // fortnight of days at 800 px. A stride of the finer interval that gives at least twice as
+    // many labels is taken before it.
+    let mut sparse: Option<CalendarAxis> = None;
     for interval in time::INTERVALS.into_iter().filter(finest_ok) {
         let ticks = interval.ticks(from, to);
         if ticks.is_empty() {
@@ -532,11 +536,15 @@ pub fn calendar_axis(
             continue;
         }
         if clear(&axis) {
+            if axis.ticks.len() == 2 && fallback.is_some() {
+                sparse = Some(axis);
+                break;
+            }
             return axis;
         }
     }
-    // No round interval gives two labels that clear each other: every k-th tick of the finest
-    // interval, from the first, ending on the last tick when k divides the gaps evenly, so a week
+    // No round interval gives two labels that clear each other, or the one that does gives only
+    // two: every k-th tick of the finest interval, from the first, ending on the last tick when k divides the gaps evenly, so a week
     // of days reads 1, 3, 5 and 7 (never a lone label).
     if let Some(base) = &fallback {
         let n = base.ticks.len();
@@ -544,6 +552,9 @@ pub fn calendar_axis(
         for k in strides(true).chain(strides(false)) {
             let ticks: Vec<i64> = base.ticks.iter().step_by(k).copied().collect();
             if ticks.len() < 2 || ticks.len() > target {
+                continue;
+            }
+            if sparse.as_ref().is_some_and(|s| ticks.len() < 2 * s.ticks.len()) {
                 continue;
             }
             let labels = calendar_labels(&ticks, base.interval, locale);
@@ -556,6 +567,9 @@ pub fn calendar_axis(
                 return axis;
             }
         }
+    }
+    if let Some(axis) = sparse {
+        return axis;
     }
     // Even the coarsest interval is too dense: keep the coarsest, thinned to fit.
     let mut axis = single.or(fallback).unwrap_or(CalendarAxis {
@@ -1108,6 +1122,25 @@ mod tests {
         assert!(narrow.ticks.len() <= 4, "{narrow:?}");
         let again = calendar_axis(from, to, monthly, Precision::Month, 300.0, &font(), 12.0, Locale::EnUs);
         assert_eq!(narrow, again, "same data and width, same ticks");
+    }
+
+    #[test]
+    fn a_fortnight_of_days_is_not_left_with_two_weekly_labels() {
+        let from = time::ms_from_civil(2025, 4, 7);
+        let to = time::ms_from_civil(2025, 4, 20);
+        let axis = calendar_axis(
+            from,
+            to,
+            time::MS_DAY,
+            Precision::Day,
+            620.0,
+            &font(),
+            12.0,
+            Locale::EnUs,
+        );
+        assert!(axis.ticks.len() >= 4, "{axis:?}");
+        assert_eq!(axis.interval.unit, Unit::Day);
+        assert_eq!(axis.ticks[0], from);
     }
 
     #[test]

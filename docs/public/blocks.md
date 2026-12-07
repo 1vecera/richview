@@ -8,7 +8,7 @@ Open the [live block tour](https://richview.ai/docs/gallery/blocks/) to try ever
 
 ## Evidence in charts, tables and metrics
 
-A chart maps source columns to marks; choose a form in the [chart gallery](https://richview.ai/docs/charts). A table shows the observations and supports sorting, row limits and a total. `heat: true` on a numeric column shades its cells by value in the style's colours, `heat: diverging` on both sides of zero, and every cell still prints its number. A table of more than 10 rows gets a filter box that keeps the rows holding the typed text; `filter: true` or `false` decides, and `sortable: false` keeps the headings plain. A metric states one authored value: it does not calculate itself from a chart. Keep that value and its evidence consistent.
+A chart maps source columns to marks; choose a form in the [chart gallery](https://richview.ai/docs/charts). A table shows the observations and supports sorting, row limits and a total. `heat: true` on a numeric column shades its cells by value in the style's colours, `heat: diverging` on both sides of zero, and every cell still prints its number. A table of more than 10 rows gets a filter box that keeps the rows holding the typed text; `filter: true` or `false` decides, and `sortable: false` keeps the headings plain. For the compact tables analysis reports live on (column groups, row groups, sections, a format for each row, marked best values, icons, heat on any scale and pivots from long data) see [Dense tables](https://richview.ai/docs/tables). A metric states one authored value: it does not calculate itself from a chart. Keep that value and its evidence consistent.
 
 ````rmd
 ```metric

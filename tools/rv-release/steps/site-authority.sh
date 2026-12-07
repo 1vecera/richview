@@ -1,11 +1,16 @@
 site_packet() {
   local gate=$1 cover="$HERE/website-review.md"
-  local digest retained
+  local digest retained worker=
   retained=$(node "$S/packet-directory.mjs" retain "$gate" "$HERE") || return 1
   digest=$(hashfile "$retained")
+  # A Worker change Daniel's go covers is shown to him here, in full, once the kit has checked it against the two commits; a behaviour-neutral review or no change adds nothing.
+  if ! git diff --quiet "$BASE" "$FINAL" -- cloudflare/ wrangler.toml; then
+    worker=$(node "$KITROOT/release.mjs" review-check --release "$D" --key site-worker --old "$BASE" --paths cloudflare/,wrangler.toml --section) || return 1
+  fi
   {
     printf '# Website review for %s at %s\n\n' "$C" "$FINAL"
     cat "$L/visitor-table.md"
+    if [[ -n $worker ]]; then printf '\n%s\n' "$worker"; fi
     printf '\n\nGate visuals, Windows walk and verification: [%s](<%s>)\n\nSHA-256 %s\n' "$(get R)" "$retained" "$digest"
     printf '\nOriginal gate output: %s\n' "$gate"
   } > "$cover"

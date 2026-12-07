@@ -7,8 +7,12 @@ after 10-cut; kept=$KEPT
 if [[ $mode = bonus ]]; then test "$(get WINDOWS_site)" = yes; fi
 if [[ $mode != site ]]; then after 16-macos; fi
 require_aws
-# The spend needs the go (the windows part, or the public part for the public-only build) and the board's ceiling answer, which the cost guard below re-reads.
-if [[ $mode = bonus ]]; then go_text public prepare >/dev/null; else go_text windows prepare >/dev/null; fi
+# Bind AWS preparation to the promoted full and its recorded ceiling. Historical descriptors use a separate Windows go.
+if [[ $(jq -r '.preparation // ""' "$D") = promoted-full ]]; then
+  inputs; check_cut
+  jq -e --arg r "$R" --arg c "$FINAL" --arg t "$TREE" '.receipt==$r and .commit==$c and .tree==$t' "$E/receipts/$R.promotion.json" >/dev/null
+  test "$(ref pre-prod)" = "$FINAL"; test "$(ref prod)" = "$BASE"
+elif [[ $mode = bonus ]]; then go_text public prepare >/dev/null; else go_text windows prepare >/dev/null; fi
 export D_WINDOWS_MODE="$mode" D_ROOT="$L" D_TOOLS="$S/windows" D_FINAL="$FINAL" D_BIND="$HERE/bound-sha" D_SEED="$NEXT" D_TAG="$TAG" D_PREV_TAG="$PREV_TAG" AWS_REGION="$REGION" COPYFILE_DISABLE=1
 echo "$FINAL" > "$D_BIND"; source "$D_TOOLS/guard.sh"; check_release
 check_pack_slot

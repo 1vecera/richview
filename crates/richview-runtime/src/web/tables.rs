@@ -669,6 +669,14 @@ struct Row {
     /// The row's text as the filter compares it, folded the first time a filter needs it.
     text: Option<String>,
     hidden: bool,
+    /// A section's band row, by section.
+    band: Option<u32>,
+    /// The section the row stands in, after its band.
+    section: u32,
+    /// The row's group of a dense table (`data-rv-g`): its section and outer stubs.
+    group: Option<u32>,
+    /// A pivot's subtotal, which stays last in its group and leaves a flattened sort.
+    fixed: bool,
 }
 
 /// A table block's rows in the author's order, and where they stand now.
@@ -679,6 +687,8 @@ struct Rows {
     places: usize,
     /// The reader's sort that `order` was computed for, and the rows in that order.
     sorted: Option<(u32, bool)>,
+    /// Whether that order flattened the sections and groups.
+    flat: bool,
     order: Vec<usize>,
     /// The rows the main table and the folded part hold now, in order.
     body: Vec<usize>,
@@ -697,14 +707,29 @@ fn read_rows(main: &Element, body: &Element, rest: Option<&Element>) -> Rows {
     let mut places = 0;
     for (part, in_main) in std::iter::once((body, true)).chain(rest.map(|r| (r, false))) {
         let mut next = part.first_element_child();
+        let mut section = 0;
         while let Some(tr) = next {
             next = tr.next_element_sibling();
             // A table read again while it is filtered keeps what the page shows.
             let hidden = tr.has_attribute("hidden");
+            let band = tr
+                .get_attribute("data-rv-band")
+                .and_then(|b| b.parse::<u32>().ok());
+            if let Some(b) = band {
+                section = b;
+            }
+            let group = tr
+                .get_attribute("data-rv-g")
+                .and_then(|g| g.parse::<u32>().ok());
+            let fixed = tr.has_attribute("data-rv-fixed");
             rows.push(Row {
                 tr,
                 text: None,
                 hidden,
+                band,
+                section,
+                group,
+                fixed,
             });
             if in_main {
                 places += 1;
@@ -717,6 +742,7 @@ fn read_rows(main: &Element, body: &Element, rest: Option<&Element>) -> Rows {
         rows,
         places,
         sorted: None,
+        flat: false,
         order: (0..count).collect(),
         body: (0..places).collect(),
         rest: (places..count).collect(),
@@ -768,6 +794,9 @@ fn arrange(main: &Element) {
     });
     let typed = input.as_ref().map(|i| fold(&i.value())).unwrap_or_default();
     let needles: Vec<&str> = typed.split_whitespace().collect();
+    let flat = wrap
+        .as_ref()
+        .is_some_and(|w| w.get_attribute("data-rv-groups").as_deref() == Some("flatten"));
     let (all, places, matching) = TABLES.with(|tables| {
         let mut tables = tables.borrow_mut();
         // A table the page no longer holds (a re-render replaced it) is forgotten.
@@ -780,7 +809,7 @@ fn arrange(main: &Element) {
             }
         };
         let table = &mut tables[at];
-        if table.sorted != want {
+        if table.sorted != want || table.flat != flat {
             table.order = (0..table.rows.len()).collect();
             if let Some((column, descending)) = want {
                 let keys: Vec<Key> = table
@@ -788,7 +817,31 @@ fn arrange(main: &Element) {
                     .iter()
                     .map(|row| key(row.tr.children().item(column)))
                     .collect();
+                // A dense table keeps its sections and stub groups together, in the author's
+                // order of them, its subtotals last in each; flattened, every row competes.
+                let rows = &table.rows;
+                let first: Vec<usize> = {
+                    let mut seen: Vec<(u32, u32)> = Vec::new();
+                    rows.iter()
+                        .map(|r| {
+                            let id = (r.section, r.group.unwrap_or(0));
+                            seen.iter().position(|s| *s == id).unwrap_or_else(|| {
+                                seen.push(id);
+                                seen.len() - 1
+                            })
+                        })
+                        .collect()
+                };
+                let grouped = rows.iter().any(|r| r.group.is_some());
+                table.order.retain(|&i| rows[i].band.is_none());
                 table.order.sort_by(|&a, &b| {
+                    let by_group = if grouped && !flat {
+                        first[a]
+                            .cmp(&first[b])
+                            .then(rows[a].fixed.cmp(&rows[b].fixed))
+                    } else {
+                        Ordering::Equal
+                    };
                     let by_value = match (&keys[a], &keys[b]) {
                         // Empty cells stay last in both directions.
                         (Key::Empty, Key::Empty) => Ordering::Equal,
@@ -798,18 +851,58 @@ fn arrange(main: &Element) {
                         (x, y) => compare(x, y),
                     };
                     // Equal cells keep the author's order.
-                    by_value.then(a.cmp(&b))
+                    by_group.then(by_value).then(a.cmp(&b))
                 });
+                // Each band leads its section's rows again.
+                let mut placed = Vec::with_capacity(rows.len());
+                let mut last: Option<u32> = None;
+                for &i in &table.order {
+                    if last != Some(rows[i].section) {
+                        if let Some(band) =
+                            rows.iter().position(|r| r.band == Some(rows[i].section))
+                        {
+                            placed.push(band);
+                        }
+                        last = Some(rows[i].section);
+                    }
+                    placed.push(i);
+                }
+                table.order = placed;
             }
             table.sorted = want;
+            table.flat = flat;
         }
+        // While flattened, a sort sets bands and subtotals aside.
+        let aside = |row: &Row| flat && want.is_some() && (row.band.is_some() || row.fixed);
+        // A band stays while a row of its section does.
+        let sections_kept: Vec<u32> = if needles.is_empty() {
+            Vec::new()
+        } else {
+            table
+                .rows
+                .iter_mut()
+                .filter(|row| row.band.is_none())
+                .filter_map(|row| {
+                    let text = row.text.get_or_insert_with(|| row_text(&row.tr));
+                    needles
+                        .iter()
+                        .all(|needle| text.contains(needle))
+                        .then_some(row.section)
+                })
+                .collect()
+        };
         let (mut kept, mut dropped) = (Vec::new(), Vec::new());
         for &i in &table.order {
             let row = &mut table.rows[i];
-            let keep = needles.is_empty() || {
-                let text = row.text.get_or_insert_with(|| row_text(&row.tr));
-                needles.iter().all(|needle| text.contains(needle))
-            };
+            let keep = !aside(row)
+                && (needles.is_empty()
+                    || match row.band {
+                        Some(section) => sections_kept.contains(&section),
+                        None => {
+                            let text = row.text.get_or_insert_with(|| row_text(&row.tr));
+                            needles.iter().all(|needle| text.contains(needle))
+                        }
+                    });
             if row.hidden == keep {
                 if keep {
                     let _ = row.tr.remove_attribute("hidden");
@@ -820,7 +913,21 @@ fn arrange(main: &Element) {
             }
             (if keep { &mut kept } else { &mut dropped }).push(i);
         }
-        let matching = kept.len();
+        // Rows a sort set aside (bands of empty sections) still belong to the table.
+        for i in 0..table.rows.len() {
+            if !table.order.contains(&i) {
+                let row = &mut table.rows[i];
+                if !row.hidden {
+                    let _ = row.tr.set_attribute("hidden", "");
+                    row.hidden = true;
+                }
+                dropped.push(i);
+            }
+        }
+        let matching = kept
+            .iter()
+            .filter(|&&i| table.rows[i].band.is_none())
+            .count();
         // An expanded block is one table: every row in its main body, the fold empty and out of sight.
         let merged = wrap
             .as_ref()
@@ -831,7 +938,9 @@ fn arrange(main: &Element) {
             kept.truncate(split);
             (kept, folded)
         } else {
-            (table.order.clone(), Vec::new())
+            let mut all = table.order.clone();
+            all.extend(dropped.iter().filter(|i| !table.order.contains(i)));
+            (all, Vec::new())
         };
         if body_now != table.body {
             place(&body, &table.rows, &body_now);
@@ -843,11 +952,24 @@ fn arrange(main: &Element) {
             place(rest, &table.rows, &rest_now);
             table.rest = rest_now;
         }
-        (table.rows.len(), table.places, matching)
+        let all = table.rows.iter().filter(|r| r.band.is_none()).count();
+        (all, table.places, matching)
     });
     let Some(wrap) = wrap else {
         return;
     };
+    // The author's own flattened sort stays flat until a reader sorts.
+    let shown_flat = match want {
+        Some(_) => flat,
+        None => wrap.has_attribute("data-rv-author-flat"),
+    };
+    if shown_flat {
+        let _ = wrap.set_attribute("data-rv-flat", "");
+    } else {
+        let _ = wrap.remove_attribute("data-rv-flat");
+    }
+    restub(&wrap);
+    sort_line(&wrap, want);
     // Other rows or headings in the same box can fit differently: measure the labels again.
     refit(Changed::Table(&wrap));
     let filtering = !needles.is_empty();
@@ -1106,6 +1228,10 @@ fn actions_html(n: usize) -> String {
 /// The cell's value as the author's data has it: a number at the precision the cell shows, the
 /// address a link stands for, the text, or nothing for a missing value (TYP-91).
 fn cell_of(td: &Element, comma: bool) -> Cell {
+    // A sparkline cell carries every value it draws, as the author's precision shows them.
+    if let Some(values) = td.get_attribute("data-rv-csv") {
+        return Cell::Text(values);
+    }
     let text = td.text_content().unwrap_or_default();
     let shown = text.trim();
     if let Some(value) = td
@@ -1160,7 +1286,8 @@ fn author_rows(wrap: &Element, main: &Element) -> Vec<Element> {
 /// A table block as the sheet that both downloads are written from.
 fn sheet_of(wrap: &Element) -> Option<Sheet> {
     let main = wrap.query_selector(":scope > table").ok().flatten()?;
-    let head = main.query_selector("thead tr").ok().flatten()?;
+    // The headings row, under any row of column groups; a sub-column is named with its group.
+    let head = main.query_selector("thead tr:last-child").ok().flatten()?;
     let comma = decimal_comma();
     let name = wrap
         .query_selector(".rv-table__title")
@@ -1173,10 +1300,16 @@ fn sheet_of(wrap: &Element) -> Option<Sheet> {
         name,
         header: children(&head)
             .iter()
-            .map(|th| th.text_content().unwrap_or_default().trim().to_owned())
+            .map(|th| {
+                th.get_attribute("data-rv-name")
+                    .unwrap_or_else(|| th.text_content().unwrap_or_default())
+                    .trim()
+                    .to_owned()
+            })
             .collect(),
         rows: author_rows(wrap, &main)
             .iter()
+            .filter(|tr| !tr.has_attribute("data-rv-band"))
             .map(|tr| children(tr).iter().map(|td| cell_of(td, comma)).collect())
             .collect(),
     })
@@ -1433,6 +1566,198 @@ fn add_actions() {
     });
 }
 
+/// A dense table's stubs print once per group: after a sort or a filter, each stub prints where
+/// it or a stub before it differs from the row above in view, and a row whose outer stub
+/// changes starts a group (`data-rv-start`). A band starts again.
+fn restub(wrap: &Element) {
+    if wrap
+        .query_selector("th.rv-table__stub")
+        .ok()
+        .flatten()
+        .is_none()
+    {
+        return;
+    }
+    for body in query_all_in(wrap, "tbody") {
+        let mut above: Option<Vec<String>> = None;
+        for tr in children(&body) {
+            if tr.has_attribute("hidden") {
+                continue;
+            }
+            if tr.has_attribute("data-rv-band") {
+                above = None;
+                continue;
+            }
+            let stubs: Vec<Element> = children(&tr)
+                .into_iter()
+                .filter(|c| c.class_list().contains("rv-table__stub"))
+                .collect();
+            let texts: Vec<String> = stubs
+                .iter()
+                .map(|c| c.text_content().unwrap_or_default().trim().to_owned())
+                .collect();
+            for (depth, cell) in stubs.iter().enumerate() {
+                let repeat = above
+                    .as_ref()
+                    .is_some_and(|a| a.len() == texts.len() && a[..=depth] == texts[..=depth]);
+                let _ = cell
+                    .class_list()
+                    .toggle_with_force("rv-table__repeat", repeat);
+            }
+            let starts =
+                stubs.len() > 1 && !above.as_ref().is_some_and(|a| a.first() == texts.first());
+            if starts {
+                let _ = tr.set_attribute("data-rv-start", "");
+            } else {
+                let _ = tr.remove_attribute("data-rv-start");
+            }
+            above = Some(texts);
+        }
+    }
+}
+
+fn query_all_in(node: &Element, selector: &str) -> Vec<Element> {
+    node.query_selector_all(selector)
+        .map(|list| {
+            (0..list.length())
+                .filter_map(|i| list.item(i).and_then(|n| n.dyn_into::<Element>().ok()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The words of a dense table's sort line in the page's language.
+struct SortWords {
+    sorted: &'static str,
+    up: &'static str,
+    down: &'static str,
+    within_sections: &'static str,
+    within_groups: &'static str,
+    across: &'static str,
+    keep_sections: &'static str,
+    keep_groups: &'static str,
+}
+
+fn sort_words() -> SortWords {
+    match lang().split('-').next().unwrap_or("en") {
+        "cs" => SortWords {
+            sorted: "Seřazeno podle",
+            up: "od nejnižší",
+            down: "od nejvyšší",
+            within_sections: "v každém oddílu",
+            within_groups: "v každé skupině",
+            across: "napříč všemi řádky",
+            keep_sections: "Ponechat oddíly",
+            keep_groups: "Ponechat skupiny",
+        },
+        _ => SortWords {
+            sorted: "Sorted by",
+            up: "lowest first",
+            down: "highest first",
+            within_sections: "within each section",
+            within_groups: "within each group",
+            across: "across all rows",
+            keep_sections: "Keep sections",
+            keep_groups: "Keep groups",
+        },
+    }
+}
+
+/// A dense table with sections or stub groups gets a line under its tools while a reader sorts
+/// it: what it is sorted by, and a switch that keeps the sections and groups or sorts across
+/// them (FEA-RP-22). The author's order hides the line.
+fn add_sorting() {
+    let words = sort_words();
+    for wrap in query_all("div.rv-table[data-rv-groups]") {
+        if wrap
+            .query_selector(":scope > .rv-table__sorting")
+            .ok()
+            .flatten()
+            .is_some()
+        {
+            continue;
+        }
+        let Ok(Some(main)) = wrap.query_selector(":scope > table") else {
+            continue;
+        };
+        let sections = wrap.get_attribute("data-rv-group-words").as_deref() == Some("sections");
+        let keep = wrap.get_attribute("data-rv-groups").as_deref() != Some("flatten");
+        let line = el("p", "");
+        let _ = line.set_attribute("class", "rv-table__sorting");
+        let _ = line.set_attribute("hidden", "");
+        line.set_inner_html(&format!(
+            "<span class=\"rv-table__sorted\" role=\"status\" aria-live=\"polite\"></span><label><input type=\"checkbox\" class=\"rv-table__keep\"{}> {}</label>",
+            if keep { " checked" } else { "" },
+            if sections { words.keep_sections } else { words.keep_groups }
+        ));
+        let _ = wrap.insert_before(&line, Some(&main));
+    }
+    let target: web_sys::EventTarget = document().into();
+    on(&target, "change", |event| {
+        let Some(input) = event
+            .target()
+            .and_then(|t| t.dyn_into::<web_sys::HtmlInputElement>().ok())
+        else {
+            return;
+        };
+        if !input.class_list().contains("rv-table__keep") {
+            return;
+        }
+        let Ok(Some(wrap)) = input.closest(".rv-table") else {
+            return;
+        };
+        let _ = wrap.set_attribute(
+            "data-rv-groups",
+            if input.checked() { "keep" } else { "flatten" },
+        );
+        if let Ok(Some(main)) = wrap.query_selector(":scope > table") {
+            arrange(&main);
+        }
+    });
+}
+
+/// Say what the reader's sort is, or hide the line in the author's order.
+fn sort_line(wrap: &Element, want: Option<(u32, bool)>) {
+    let Ok(Some(line)) = wrap.query_selector(":scope > .rv-table__sorting") else {
+        return;
+    };
+    let Some((column, descending)) = want else {
+        let _ = line.set_attribute("hidden", "");
+        return;
+    };
+    let words = sort_words();
+    let name = wrap
+        .query_selector("thead tr:last-child")
+        .ok()
+        .flatten()
+        .and_then(|row| row.children().item(column))
+        .map(|th| {
+            th.get_attribute("data-rv-name")
+                .unwrap_or_else(|| th.text_content().unwrap_or_default())
+        })
+        .unwrap_or_default();
+    let sections = wrap.get_attribute("data-rv-group-words").as_deref() == Some("sections");
+    let flat = wrap.get_attribute("data-rv-groups").as_deref() == Some("flatten");
+    let scope = if flat {
+        words.across
+    } else if sections {
+        words.within_sections
+    } else {
+        words.within_groups
+    };
+    if let Ok(Some(said)) = line.query_selector(".rv-table__sorted") {
+        let holder = el("b", "");
+        holder.set_text_content(Some(name.trim()));
+        said.set_inner_html(&format!(
+            "{} {}, {}, {scope}",
+            words.sorted,
+            holder.outer_html(),
+            if descending { words.down } else { words.up }
+        ));
+    }
+    let _ = line.remove_attribute("hidden");
+}
+
 pub fn start() {
     fit_labels(&label_tables());
     mark_scrollers();
@@ -1454,6 +1779,7 @@ pub fn start() {
     upgrade_headers();
     add_filters();
     add_actions();
+    add_sorting();
     fit_folds(&query_all(FOLDED_TABLES));
     // Sort buttons, filter boxes and the tools' line change what fits.
     refit(Changed::Any);
@@ -1500,6 +1826,15 @@ pub fn start() {
                 let Some(head) = heads.item(i).and_then(|n| n.dyn_into::<Element>().ok()) else {
                     continue;
                 };
+                // Only the headings that sort: a row of column groups stays as it is.
+                if head
+                    .query_selector("[data-rv-sort]")
+                    .ok()
+                    .flatten()
+                    .is_none()
+                {
+                    continue;
+                }
                 for k in 0..head.children().length() {
                     if let Some(h) = head.children().item(k) {
                         // The author's sort state, to come back to.

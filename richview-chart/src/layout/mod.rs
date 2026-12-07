@@ -228,6 +228,11 @@ pub struct Options {
     pub aside: bool,
     /// Extents the scales cover beyond the rows drawn: a playback fits every frame (FEA-BR-31).
     pub fit: Option<Fit>,
+    /// The least room between each panel's frame and its plot: on a chart with reader controls,
+    /// the most any of its states needs, so switching a control never moves the plot
+    /// ([`Room::widest`]). `None` gives each layout the room it needs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub room: Option<Room>,
     /// Structures a layout from the exact rows derived; with these a layout from grid rows
     /// draws the same marks (TYP-36). The caller selects the records of the current author
     /// control state; legend toggles and zoom retain that structure.
@@ -245,6 +250,51 @@ pub fn canvas_draw_scale(css_width: f64, dpr: f64) -> f64 {
         f64::from(pixels) / css_width
     } else {
         1.0
+    }
+}
+
+/// The room between a panel's frame and its plot on each side, in CSS pixels: what the axis
+/// labels, axis titles and value labels take.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
+pub struct Room {
+    pub left: f64,
+    pub top: f64,
+    pub right: f64,
+    pub bottom: f64,
+}
+
+impl Room {
+    /// The room `geometry`'s panels take, the most on each side over its panels; `None` for a
+    /// chart without a panel.
+    pub fn of(geometry: &crate::geometry::Geometry) -> Option<Room> {
+        geometry
+            .panels
+            .iter()
+            .filter(|p| p.failure.is_none() && p.plot.w > 0.0 && p.plot.h > 0.0)
+            .map(|p| Room {
+                left: p.plot.x - p.frame.x,
+                top: p.plot.y - p.frame.y,
+                right: p.frame.right() - p.plot.right(),
+                bottom: p.frame.bottom() - p.plot.bottom(),
+            })
+            .reduce(Room::max)
+    }
+
+    /// The most room on each side of two.
+    pub fn max(self, other: Room) -> Room {
+        Room {
+            left: self.left.max(other.left),
+            top: self.top.max(other.top),
+            right: self.right.max(other.right),
+            bottom: self.bottom.max(other.bottom),
+        }
+    }
+
+    /// The most room on each side over the layouts of every state a reader can reach, so a
+    /// plot laid out with it stands in the same place in every one (Daniel, 4 December 2026:
+    /// "all of the charts should be constant").
+    pub fn widest(layouts: impl IntoIterator<Item = crate::geometry::Geometry>) -> Option<Room> {
+        layouts.into_iter().filter_map(|g| Room::of(&g)).reduce(Room::max)
     }
 }
 
@@ -772,6 +822,12 @@ impl<'a> Ctx<'a> {
     /// Whether the author's highlight mutes series `index` as a whole (TYP-78).
     pub fn mutes_series(&self, index: usize) -> bool {
         self.emphasis.as_ref().is_some_and(|e| e.mutes_series(index))
+    }
+
+    /// Whether the mark of `row` in series `index` is one the author highlights, and so takes the
+    /// outline at rest (FEA-CH-53, TYP-78).
+    pub fn outlines_mark(&self, row: usize, index: usize) -> bool {
+        self.emphasis.as_ref().is_some_and(|e| e.highlights(row, index))
     }
 
     /// Resolve the author's highlight against the drawn `(row, series)` pairs and give muted

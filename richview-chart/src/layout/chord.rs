@@ -62,6 +62,9 @@ struct Texts {
     links: Vec<String>,
 }
 
+/// How far a name stays inside the figure's edge when the ring grows to meet it.
+const NAME_EDGE: f64 = 4.0;
+
 pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
     let block = ctx.block;
     let rule = Rule {
@@ -206,13 +209,47 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
         }
         let plot = Rect::new(frame.x, frame.y + title_room, frame.w, frame.h - title_room);
         let c = plot.center();
+        // The ring as large as keeps every name, standing out from its arc's middle, inside the
+        // plot: each name needs room only on its own side, so the ring is not held in by the
+        // widest name on both. Where none fits, the ring keeps the size the widest name allows
+        // and the names that do not fit give way.
         let label_w = order
             .iter()
             .map(|&k| ctx.text_width(&g.names[k]))
             .fold(0.0, f64::max)
             .min(plot.w * 0.3);
         let room = (plot.w / 2.0 - label_w - 12.0).min(plot.h / 2.0 - lh - 12.0);
-        let r = (room / 1.1).max(plot.w.min(plot.h) * 0.2);
+        let least = (room / 1.1).max(plot.w.min(plot.h) * 0.2);
+        // A name keeps a few pixels from the figure's edge, so its last letter never touches it.
+        let room_for_names = plot.inflate(-NAME_EDGE);
+        let names_fit = |r: f64| {
+            order.iter().all(|&k| {
+                let mid = start[k] + size[k] / 2.0;
+                let dir = [(mid - FRAC_PI_2).cos(), (mid - FRAC_PI_2).sin()];
+                let w = ctx.text_width(&g.names[k]);
+                let x = c[0] + (r + 6.0) * dir[0];
+                let cy = c[1] + (r + 6.0) * dir[1] + dir[1] * lh / 2.0;
+                let x0 = if dir[0] > 0.25 {
+                    x
+                } else if dir[0] < -0.25 {
+                    x - w
+                } else {
+                    x - w / 2.0
+                };
+                Rect::new(x0, cy - lh / 2.0, w, lh).inside(&room_for_names, 0.0)
+            })
+        };
+        let most = (plot.w.min(plot.h) / 2.0 - lh - 12.0).max(least);
+        let r = if names_fit(least) {
+            let (mut lo, mut hi) = (least, most);
+            for _ in 0..24 {
+                let mid = (lo + hi) / 2.0;
+                if names_fit(mid) { lo = mid } else { hi = mid }
+            }
+            if names_fit(most) { most } else { lo }
+        } else {
+            least
+        };
         let r_in = r - (r * 0.07).clamp(5.0, 12.0);
         let r_ribbon = r_in - 2.0;
         let mut ribbons: Vec<Item> = Vec::new();

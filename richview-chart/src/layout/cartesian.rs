@@ -2435,7 +2435,10 @@ fn panel_layout(
     let scatter_extent =
         (kind == ChartType::Scatter).then(|| pad_extent(Fit::widen(members.x_extent, ctx.wanted().x), 0.04));
     let mut layout: Option<(Frame, XLayout)> = None;
-    let mut inset = [0.0f64, 0.0f64];
+    // A chart with reader controls keeps the room its widest state needs on every side, so a
+    // switch never moves the plot.
+    let room = ctx.opts.room.unwrap_or_default();
+    let mut inset = [room.left, room.right];
     // The y title's box, as `paint_panel` sets it: the one text a bar's value can meet above.
     let y_title = block.y.label.as_ref().map(|label| {
         ctx.text(
@@ -2451,14 +2454,16 @@ fn panel_layout(
     });
     let mut value_room = 0.0;
     // Under an axis the author fixed, the plot starts this much lower instead.
-    let mut top_room = 0.0;
+    let mut top_room = (frame.y + room.top - top).max(0.0);
     // A scatter plot zooms along y too, on its own window (FEA-CH-49): the whole axis is the zoom
     // limit, and a window inside it is drawn exactly. Panels with scales of their own share no
     // y window, so they zoom along x only.
     let zooms_y = scatter_zooms_y(ctx);
     let mut whole_y: Option<[f64; 2]> = None;
     for _ in 0..5 {
-        let plot_h = (frame.bottom() - top - top_room - bottom_rows * lh - LABEL_GAP - x_title).max(MIN_PLOT * 0.5);
+        let plot_h = (frame.bottom() - top - top_room - bottom_rows * lh - LABEL_GAP - x_title)
+            .min(frame.bottom() - room.bottom - top - top_room)
+            .max(MIN_PLOT * 0.5);
         let spec = ValueSpec {
             data: y_extent,
             zero,
@@ -2864,6 +2869,7 @@ fn paint_panel(
     let drawn = if ctx.block.annotations.is_empty() {
         place::Drawn::default()
     } else {
+        let outlined = outlined_points(ctx, &items, &observations);
         place::annotations(
             ctx,
             plot,
@@ -2872,6 +2878,7 @@ fn paint_panel(
             &mut items,
             &mut labels_taken,
             &obs_points(p, &obs, &xl, &ymap),
+            &outlined,
         )
     };
     // The author's annotations come before every other optional label (FEA-CH-29): the point
@@ -2956,6 +2963,7 @@ fn paint_panel(
         }
     }
     // Names inside the plot come last, so they keep clear of every value and annotation.
+    let mut named_inside: Vec<(usize, Rect)> = Vec::new();
     if inside_names {
         let texts: Vec<Rect> = panel
             .items
@@ -2967,11 +2975,69 @@ fn paint_panel(
             .collect();
         let lines = series_lines(ctx, p, members, &xl, &fr.y, plot, false);
         match place::inside_name_places(ctx, plot, &lines, &texts, kind == ChartType::Area) {
-            Some(places) => place::inside_names(ctx, &places, &mut panel),
+            Some(places) => {
+                place::inside_names(ctx, &places, &mut panel);
+                let h = ctx.line_height();
+                named_inside = places
+                    .iter()
+                    .map(|&(s, [cx, cy])| {
+                        let w = ctx.text_width(&ctx.series[s].name);
+                        (s, Rect::new(cx - w / 2.0, cy - h / 2.0, w, h))
+                    })
+                    .collect();
+            }
             None => *named = false,
         }
     }
+    // A muted line is drawn in the one quiet ink every muted line shares, so its name is all
+    // that tells it from the others: it is named where the chart's own names, values and notes
+    // leave room, within the label budget (FEA-CH-28, TYP-78).
+    if matches!(kind, ChartType::Line | ChartType::Area)
+        && *named
+        && (0..ctx.series.len()).any(|s| ctx.mutes_series(s) && !ctx.is_hidden(s))
+    {
+        let texts: Vec<Rect> = panel
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                Item::Text(t) if t.bounds.overlaps(&plot, 0.0) => Some(t.bounds),
+                _ => None,
+            })
+            // The author's rules and rings too: a quiet name on a rule reads as the rule's label.
+            .chain(drawn.marks().copied())
+            .collect();
+        let lines = series_lines(ctx, p, members, &xl, &fr.y, plot, false);
+        let places = place::muted_name_places(ctx, plot, &lines, &texts, &named_inside, kind == ChartType::Area);
+        place::muted_names(ctx, &places, &mut panel);
+    }
     panel
+}
+
+/// Each highlighted point mark's centre and how far the outline it takes at rest reaches
+/// (FEA-CH-53), for the notes placed round it.
+fn outlined_points(ctx: &Ctx, items: &[Item], observations: &[Observation]) -> Vec<([f64; 2], f64)> {
+    if ctx.emphasis.is_none() {
+        return Vec::new();
+    }
+    items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Point {
+                center,
+                role: Role::Mark,
+                obs: Some(k),
+                series: Some(s),
+                ..
+            } => {
+                let row = observations.get(*k)?.row?;
+                if !ctx.outlines_mark(row, *s) {
+                    return None;
+                }
+                crate::outline::point_reach(item).map(|reach| (*center, reach))
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// Map an annotation anchor's x (data value or category name) to pixels.
@@ -4258,8 +4324,12 @@ fn paint_horizontal_bars(
             + LABEL_GAP)
             .min(frame.w * 0.4)
     };
-    let top = frame.y + title_room + if block.x.label.is_some() { lh + 4.0 } else { 0.0 } + 2.0;
-    let axis_room = lh + LABEL_GAP + if block.y.label.is_some() { lh + 2.0 } else { 0.0 };
+    // A chart with reader controls keeps the room its widest state needs on every side, so a
+    // switch never moves the plot.
+    let room = ctx.opts.room.unwrap_or_default();
+    let top =
+        (frame.y + title_room + if block.x.label.is_some() { lh + 4.0 } else { 0.0 } + 2.0).max(frame.y + room.top);
+    let axis_room = (lh + LABEL_GAP + if block.y.label.is_some() { lh + 2.0 } else { 0.0 }).max(room.bottom);
     let format = block.label_format(&block.y, ctx.locale);
     let plot_h = (frame.bottom() - top - axis_room).max(MIN_PLOT * 0.5);
     let mut plot = Rect::new(frame.x + gutter, top, frame.w - gutter - 12.0, plot_h);
@@ -4284,8 +4354,8 @@ fn paint_horizontal_bars(
             .labels
             .last()
             .map_or(0.0, |l| ctx.style.figures.width(l, size) / 2.0);
-        let left = frame.x + gutter.max(first);
-        let right = frame.right() - last - super::TICK_EDGE;
+        let left = frame.x + gutter.max(first).max(room.left);
+        let right = frame.right() - (last + super::TICK_EDGE).max(room.right);
         if (left - plot.x).abs() < 0.5 && (right - plot.right()).abs() < 0.5 {
             break;
         }

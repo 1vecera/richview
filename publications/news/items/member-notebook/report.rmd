@@ -19,7 +19,7 @@ publish:
   corrections: []
 ---
 
-**Example material · Synthetic observations · 18 October 2026**
+**Fictional example · Invented data · 18 October 2026**
 
 ## The private reading room
 
@@ -32,12 +32,11 @@ type: bar
 title: "Synthetic sample items"
 data:
   inline:
-    - {category: "Public", value: 3}
-    - {category: "Members", value: 2}
-encoding: {x: category, y: value}
+    - {audience: "Public", items: 3}
+    - {audience: "Members", items: 2}
+encoding: {x: audience, y: items}
 axes:
-  x: {label: Category}
-  y: {label: "Synthetic sample items"}
+  y: {label: "Items"}
 ```
 
 *Source: Safe synthetic fixture for access verification.*

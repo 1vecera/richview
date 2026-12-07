@@ -288,3 +288,41 @@ fn each_face_hairline_carries_its_bars_series_and_no_observation() {
     }
     assert_eq!(faces, 12 * 3, "three faces for each of the twelve bars");
 }
+
+#[test]
+fn a_phone_keeps_the_category_names_that_clear_each_other() {
+    let rows: Vec<Value> = [
+        ("Coast", [310, 170, 60, 240]),
+        ("Plain", [120, 140, 150, 110]),
+        ("Mountains", [180, 280, 390, 220]),
+    ]
+    .iter()
+    .flat_map(|(station, rain)| {
+        ["Winter", "Spring", "Summer", "Autumn"]
+            .iter()
+            .zip(rain)
+            .map(move |(season, r)| json!({"station": station, "season": season, "rain": r}))
+    })
+    .collect();
+    let spec = json!({"type": "bar3d", "title": "T", "encoding": {"x": "station", "y": "rain", "color": "season"}});
+    // Too close to stand in one row on a phone, the names stand in two.
+    for width in [328.0, 360.0, 800.0] {
+        let g = draw_at(&spec, &rows, width);
+        let names: Vec<&str> = g
+            .items()
+            .filter_map(|i| match i {
+                Item::Text(t) if t.role == Role::AxisLabel => Some(t.text.as_str()),
+                _ => None,
+            })
+            .collect();
+        // Every station; at least three seasons, which the legend names as well.
+        for station in ["Coast", "Plain", "Mountains"] {
+            assert!(names.contains(&station), "{width}: {station} in {names:?}");
+        }
+        let seasons = ["Winter", "Spring", "Summer", "Autumn"]
+            .iter()
+            .filter(|s| names.contains(s))
+            .count();
+        assert!(seasons >= 3, "{width}: {names:?}");
+    }
+}

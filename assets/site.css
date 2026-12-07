@@ -181,20 +181,17 @@ body[data-richview-page="landing"] .nav {
 .nav__brand {
 	display: inline-flex;
 	align-items: center;
-	gap: 0.6rem;
 	text-decoration: none;
 	color: var(--ink);
-	/* The wordmark is Geist 600 on every page, also where the frame takes the report's faces (STY-03, STY-60). */
-	font-family: "Geist", system-ui, sans-serif;
-	font-weight: 600;
-	letter-spacing: 0.01em;
 }
+/* The lockup is one outlined drawing, 295 by 46 (STY-03): the word is paths, not text, so no face sets
+   it, also where the frame takes the report's faces (STY-60). Its width is 295/46 of its height. */
 .nav__brand svg {
-	width: 1.45rem;
-	height: 1.45rem;
+	width: 11.22rem;
+	height: 1.75rem;
 }
-/* The mark is the brand blue, in the shade of the style the page wears (STY-01). */
-.nav__brand svg g {
+/* The mark is the brand blue, in the shade of the style the page wears (STY-01); the word is the ink. */
+.nav__brand .lm {
 	fill: var(--blue);
 }
 .nav__links {
@@ -257,11 +254,8 @@ body[data-richview-page="landing"] .nav {
 		padding-left: 0.9rem;
 	}
 	.nav__brand svg {
-		width: 1.25rem;
-		height: 1.25rem;
-	}
-	.nav__brand {
-		font-size: 0.95rem;
+		width: 9.62rem;
+		height: 1.5rem;
 	}
 }
 
@@ -313,15 +307,16 @@ body[data-richview-page="landing"] .nav {
 	.nav__links a.nav__signin {
 		padding-left: 0.7rem;
 	}
-	.nav__brand {
-		gap: 0.4rem;
-		font-size: 0.9rem;
+	.nav__brand svg {
+		width: 8.34rem;
+		height: 1.3rem;
 	}
 }
 @media (max-width: 360px) {
-	/* The mark alone; the link keeps its accessible name. */
-	.nav__brand {
-		font-size: 0;
+	/* The mark alone, the lockup's drawing cropped from the left, not rescaled; the link keeps its
+	   accessible name. */
+	.nav__brand svg {
+		width: 1.3rem;
 	}
 }
 

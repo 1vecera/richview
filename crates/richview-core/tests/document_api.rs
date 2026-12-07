@@ -125,6 +125,7 @@ fn authoring_knowledge_is_available_without_a_host() {
         [
             "grammar",
             "chart-contract",
+            "tables",
             "style",
             "workflow",
             "anti-slop",
@@ -174,6 +175,27 @@ fn authoring_knowledge_is_available_without_a_host() {
             "{example}: {findings:?}"
         );
     }
+}
+
+#[test]
+fn tables_have_a_learn_section_of_their_own_that_the_grammar_points_to() {
+    // The table keys outgrew the grammar's one tool output, as the chart's did.
+    let grammar = api::learn_section("grammar").unwrap().body;
+    assert!(grammar.contains("`richview learn tables`"));
+    assert!(!grammar.contains("pivot.aggregate"));
+    let tables = api::learn_section("tables").unwrap();
+    assert_eq!(tables.title, "Tables");
+    for named in [
+        "- columns[n].key*",
+        "- heat_scale",
+        "- sections",
+        "- mark[n].icon",
+        "- pivot.aggregate",
+        "table.pivot-duplicate",
+    ] {
+        assert!(tables.body.contains(named), "{named}");
+    }
+    assert!(!tables.body.contains('@'), "an unfilled placeholder");
 }
 
 #[test]

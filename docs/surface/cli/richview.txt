@@ -3,6 +3,7 @@ Rich Markdown: render, check and publish reports from your agent
 Usage: richview <COMMAND>
 
 Commands:
+  update    Update the installer-owned CLI and SQL worker, or restore the previous release
   generate  Write the self-contained report, or a PDF, into the report folder's Rendered/
   validate  Check the structure of a report without rendering it
   check     Render the report and return every diagnostic and each chart's geometry

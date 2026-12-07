@@ -181,7 +181,13 @@ pub(crate) fn chart(
         if controls.is_empty() {
             return layout(&block, &objects, theme, &options);
         }
-        let options = controls.options(value, &objects, state, theme, &options);
+        // The plot keeps the room its widest state needs, as the runtime lays it out, so
+        // switching a control never moves it and hydration does not either.
+        let room = controls.room(value, &objects, theme, &options);
+        let options = Options {
+            room,
+            ..controls.options(value, &objects, state, theme, &options)
+        };
         match controls.chart(value, &objects, state) {
             Some(r) => layout(&r.block, &r.rows, theme, &options),
             None => layout(&block, &objects, theme, &options),

@@ -2728,7 +2728,7 @@ fn crosshair(v: &View) -> Option<(usize, Item, Rect)> {
 }
 
 /// The frame of a glide from `from` to `to` that began at `start` and lasts `length`
-/// milliseconds: eased in and out, or at one steady pace for playback, whose glides run on into
+/// milliseconds: on the `move` curve, or at one steady pace for playback, whose glides run on into
 /// each other (FEA-CH-52, FEA-BR-02).
 pub(super) fn glide_frame(
     from: &Geometry,
@@ -2738,12 +2738,12 @@ pub(super) fn glide_frame(
     steady: bool,
 ) -> Geometry {
     let t = ((now() - start) / length).clamp(0.0, 1.0);
+    // The engine's `move` curve (docs/MOTION.md): a brief start, then a long deceleration, so
+    // the marks answer the click at once and settle gently.
     let eased = if steady {
         t
-    } else if t < 0.5 {
-        4.0 * t * t * t
     } else {
-        1.0 - (-2.0 * t + 2.0).powi(3) / 2.0
+        richview_chart::motion::bezier(richview_chart::motion::MOVE, t)
     };
     crate::tween::between(from, to, eased)
 }
@@ -3167,35 +3167,40 @@ fn overlay_for(
         // of the layer under the pointer, or of every layer where the pointer is over none.
         Targeting::NearestX if richview_chart::interaction::layered(kind, v.chart.block.stack) => {
             let under = v.pointer.and_then(|p| mesh::layer_at(panel, p));
-            for (index, series) in v.geometry.series.iter().enumerate() {
-                if under.is_none_or(|layer| layer == index)
-                    && let Some(y) = mesh::layer_top(panel, index, o.at[0])
-                {
-                    let dot = outline::dot([o.at[0], y], grown, series.color);
-                    outline::ring(&dot, inks, grown, items);
-                    whole_marks.push(dot);
-                }
-            }
+            let dots: Vec<Item> = v
+                .geometry
+                .series
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| under.is_none_or(|layer| layer == *index))
+                .filter_map(|(index, series)| {
+                    mesh::layer_top(panel, index, o.at[0])
+                        .map(|y| outline::dot([o.at[0], y], grown, series.color))
+                })
+                .collect();
+            // One outline round all the dots, and the dots over it, so two that meet share it.
+            outline::rings(&dots, inks, grown, items);
         }
         // Every line-based chart's dot takes the outline, as a line's does: one rule, the
-        // engine's (FEA-CH-53).
+        // engine's (FEA-CH-53). The dots of every series at this x share one outline, and the
+        // dots lie over it, so two series that meet there never cross each other's ring.
         Targeting::NearestX => {
-            let mut add_dot = |at, color| {
-                let dot = outline::dot(at, grown, color);
-                outline::ring(&dot, inks, grown, items);
-                whole_marks.push(dot);
-            };
-            for d in &o.dots {
-                let color = v.geometry.series.get(d.series).map_or(ink, |s| s.color);
-                add_dot(d.at, color);
-            }
+            let mut dots: Vec<Item> = o
+                .dots
+                .iter()
+                .map(|d| {
+                    let color = v.geometry.series.get(d.series).map_or(ink, |s| s.color);
+                    outline::dot(d.at, grown, color)
+                })
+                .collect();
             if o.dots.is_empty() {
                 let color = o
                     .series
                     .and_then(|s| v.geometry.series.get(s))
                     .map_or(ink, |s| s.color);
-                add_dot(o.at, color);
+                dots.push(outline::dot(o.at, grown, color));
             }
+            outline::rings(&dots, inks, grown, items);
         }
         Targeting::Radius => {
             // The hovered point grows, by 60% for small points and 25% when sized by a field
@@ -3242,6 +3247,21 @@ fn overlay_for(
                     obs: None,
                 };
                 outline::ring(&grown_mark, inks, grown, items);
+                // A translucent point stands on a disc of the paper, as a grown scatter point
+                // stands on the surface, so it keeps its own colour instead of darkening over
+                // the mark under it.
+                if fill.is_some_and(|f| f.color.alpha() < 1.0) {
+                    items.push(Item::Point {
+                        center: o.at,
+                        radius: radius * scale + stroke.as_ref().map_or(0.0, |s| s.width / 2.0),
+                        shape: *shape,
+                        fill: Some(Fill::solid(inks.paper.with_alpha(grown))),
+                        stroke: None,
+                        role: Role::Annotation,
+                        series: None,
+                        obs: None,
+                    });
+                }
                 items.push(grown_mark);
             } else if let Some(marked) =
                 // A point that reduction left no mark for stands in a disc at its position.

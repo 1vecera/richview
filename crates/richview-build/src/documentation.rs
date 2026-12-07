@@ -5,6 +5,7 @@ use crate::{Result, chrome};
 mod commands;
 mod previews;
 mod public;
+mod readings;
 mod reference;
 mod tables;
 
@@ -36,6 +37,7 @@ const GUIDES: &[(&str, &str)] = &[
     ("elements", "Elements gallery"),
     ("playground", "Playground guide"),
     ("install", "Install"),
+    ("updating", "Update the CLI"),
     ("first-report", "Your first report"),
     ("cli", "Command line"),
     ("mcp", "MCP"),
@@ -51,6 +53,7 @@ const GUIDES: &[(&str, &str)] = &[
     ("style-yaml", "Style YAML reference"),
     ("authoring", "Rich Markdown"),
     ("blocks", "Blocks & media"),
+    ("tables", "Dense tables"),
     ("chart-reference", "Charts & interaction"),
     ("data", "Data & connectors"),
     ("storage", "Asset storage"),
@@ -62,6 +65,7 @@ const GUIDES: &[(&str, &str)] = &[
     ("charts-python", "Python & notebooks"),
     ("charts-rust", "Rust"),
     ("charts-spec", "Chart spec reference"),
+    ("charts-half-million", "Half a million points"),
 ];
 
 const FEATURED: &[(&str, &str, &str, usize)] = &[
@@ -275,6 +279,7 @@ pub fn chart_count(root: &Path) -> Result<usize> {
 /// The sidebar's groups of guides; the galleries and the playground have their own entries.
 const HOW_TO: &[&str] = &[
     "install",
+    "updating",
     "first-report",
     "cli",
     "mcp",
@@ -291,6 +296,7 @@ const REFERENCES: &[&str] = &["tools", "style-yaml"];
 const NITTY_GRITTY: &[&str] = &[
     "authoring",
     "blocks",
+    "tables",
     "chart-reference",
     "data",
     "storage",
@@ -304,6 +310,7 @@ const CHARTS: &[&str] = &[
     "charts-python",
     "charts-rust",
     "charts-spec",
+    "charts-half-million",
 ];
 
 /// The URL of a guide: the index is the docs root, the rest are clean URLs.
@@ -455,7 +462,7 @@ pub fn stage(root: &Path, dist: &Path, public: &Path, flags: BuildFlags) -> Resu
     Ok(())
 }
 
-/// Stage the package's browser entry for the one docs page that owns the live chart demo.
+/// Stage the package's browser entry and the readings for the docs pages that own a live chart demo.
 fn stage_chart_demo(root: &Path, dist: &Path, docs: &Path) -> Result<()> {
     let package = dist.join("charts-package");
     let package_out = docs.join("charts-package");
@@ -485,6 +492,10 @@ fn stage_chart_demo(root: &Path, dist: &Path, docs: &Path) -> Result<()> {
         root.join("assets/docs/charts-demo.js"),
         docs.join("charts-demo.js"),
     )?;
+    // The readings the large demo loads when its button is pressed: the same bytes on every build.
+    let data = docs.join(LARGE_DEMO_DATA);
+    fs::create_dir_all(data.parent().ok_or("the readings need a folder")?)?;
+    fs::write(data, readings::bytes())?;
     Ok(())
 }
 
@@ -627,6 +638,20 @@ fn stage_report_gallery(
             .map_err(|errors| format!("Gallery {name} failed: {errors:?}"))?;
         ensure_clean(name, &rendered.diagnostics)?;
         richview_app::resolver::export_report(&file, None, &rendered, &options, &mut inputs)?;
+        // Opened on its own, a report gets the same pinned bar as a published one; a deck keeps
+        // its slides' full window.
+        if name != SLIDES_REPORT {
+            let page = folder.join("Rendered").join(gallery_page(name));
+            let html = fs::read_to_string(&page)?;
+            fs::write(
+                &page,
+                richview_app::server::docs_report_page(
+                    &html,
+                    &format!("/docs/gallery/{name}/{source_name}"),
+                    "/docs/",
+                ),
+            )?;
+        }
         if name == "typography" {
             for style in chrome::site_styles() {
                 let mut options = options.clone();
@@ -1116,6 +1141,34 @@ const PLAY_COUNTRIES: usize = 30;
 /// scrolls the page, so a phone zooms in the expanded view (FEA-CH-49).
 const ZOOM_CUE: &str = "Drag across the plot to zoom, and double-click to go back. On a phone, expand it first, then pinch.";
 
+/// The 3-D chart types, which the gallery shows right after the two charts to play with (Daniel,
+/// 4 Dec: "they're a lot of fun, so move them up"), and not again in the list of every type.
+const THREE_D: [&str; 3] = ["surface", "scatter3d", "bar3d"];
+
+/// The line above the gallery's 3-D charts: the gesture and the way back.
+const TURN_CUE: &str =
+    "Drag a chart to turn it. Double-click it or press R to go back to the author's view.";
+
+/// The gallery's 3-D section: each 3-D type live, as the list of every type shows it, with the
+/// gesture once above them.
+fn three_d_section(charts: &[ChartPage]) -> Result<String> {
+    let pages: Vec<&ChartPage> = THREE_D
+        .iter()
+        .filter_map(|name| charts.iter().find(|page| page.name == *name))
+        .collect();
+    if pages.is_empty() {
+        return Ok(String::new());
+    }
+    let mut section = format!("\n## Turn them in 3-D\n\n{CUE}{TURN_CUE}\n");
+    for page in pages {
+        section.push_str(&format!(
+            "\n### [{}](https://richview.ai/docs/charts/{})\n\n{}\n\n{}\n\n*Source: [the {} example](https://richview.ai/docs/charts/{}), illustrative data.*\n",
+            page.title, page.name, page.use_when, page.chart_fence, page.title, page.name
+        ));
+    }
+    Ok(section)
+}
+
 /// What marks a paragraph of the gallery as a cue; the page gives it the cue's class.
 const CUE: &str = "{{cue}}";
 
@@ -1282,6 +1335,20 @@ fn interactions(root: &Path, docs: &Path, options: &mut RenderOptions) -> Result
     ))
 }
 
+/// The report without its own bar (FEA-RP-03 as amended), for a docs page that wraps the report
+/// under the site's header.
+fn without_brand_bar(html: &str) -> String {
+    let open = "<div class=\"rv-report__bar\"";
+    let Some(start) = html.find(open) else {
+        return html.to_owned();
+    };
+    let close = "</div></div>";
+    match html[start..].find(close) {
+        Some(end) => format!("{}{}", &html[..start], &html[start + end + close.len()..]),
+        None => html.to_owned(),
+    }
+}
+
 fn stage_gallery(
     root: &Path,
     public: &Path,
@@ -1294,7 +1361,9 @@ fn stage_gallery(
         .find("\n## Featured charts")
         .ok_or("docs/public/charts.md needs a Featured charts section")?;
     let mut gallery_options = documentation_options();
-    let opening = showcase(root)? + &interactions(root, docs, &mut gallery_options)?;
+    let opening = showcase(root)?
+        + &interactions(root, docs, &mut gallery_options)?
+        + &three_d_section(charts)?;
     index.insert_str(featured_at, &opening);
     index.push('\n');
     let folder = docs.join("charts");
@@ -1428,8 +1497,8 @@ fn stage_gallery(
         fs::write(folder.join(format!("{slug}.html")), html)?;
         fs::write(folder.join(format!("{slug}.md")), featured)?;
     }
-    index.push_str("\n## Every chart type\n\nOpen an example for its source, fields and style comparison. These charts use illustrative data. The [elements gallery](https://richview.ai/docs/elements) shows [flow charts](https://richview.ai/docs/charts/flow) and [pivot tables](https://richview.ai/docs/charts/pivot).\n");
-    for page in gallery_charts(charts) {
+    index.push_str("\n## Every chart type\n\nOpen an example for its source, fields and style comparison. These charts use illustrative data; the three 3-D charts are [near the top](#turn-them-in-3-d). The [elements gallery](https://richview.ai/docs/elements) shows [flow charts](https://richview.ai/docs/charts/flow) and [pivot tables](https://richview.ai/docs/charts/pivot).\n");
+    for page in gallery_charts(charts).filter(|page| !THREE_D.contains(&page.name.as_str())) {
         index.push_str(&format!(
             "\n### [{}](https://richview.ai/docs/charts/{})\n\n{}\n\n{}\n\n*Source: [the {} example](https://richview.ai/docs/charts/{}), illustrative data.*\n",
             page.title, page.name, page.use_when, page.chart_fence, page.title, page.name
@@ -1768,7 +1837,8 @@ fn render_page_with_options(
         Place::Guide("index") => "<div class=\"docs-actions\"><a class=\"docs-button\" href=\"/docs/first-report\">Make your first report <span aria-hidden=\"true\">→</span></a><a class=\"docs-button docs-button--secondary\" href=\"/playground\">Try in your browser <span aria-hidden=\"true\">↗</span></a></div>".to_string(),
         _ => String::new(),
     };
-    let mut html = strip_report_policy(&decorated)
+    // The site's header is the page's header: the report's own bar would be a second one.
+    let mut html = strip_report_policy(&without_brand_bar(&decorated))
         // The report shell names an empty icon; the page names the site's, and only that one.
         .replace("<link rel=\"icon\" href=\"data:,\">", "")
         // These guides navigate the website rather than reference report resources.
@@ -1826,7 +1896,10 @@ fn render_page_with_options(
     if needs_copy {
         scripts.push_str("<script src=\"/richview_docs.js\" defer></script><script src=\"/bootstrap.js\" defer></script>");
     }
-    if place == Place::Guide("charts-library") {
+    if matches!(
+        place,
+        Place::Guide("charts-library" | "charts-half-million")
+    ) {
         scripts.push_str("<script src=\"/docs/charts-demo.js\" type=\"module\"></script>");
     }
     let html = tables::stacked(&keep_short_code(&soft_breaks(&reference::field_anchors(
@@ -1843,25 +1916,102 @@ const CHART_DEMO_MARKER: &str = "{{charts-demo}}";
 // Design review pending: the notice before the interactive chart comes into view.
 const CHART_DEMO_PLACEHOLDER: &str = "<div id=\"charts-live-demo\"><p id=\"charts-demo-notice\" role=\"status\" aria-live=\"polite\">The interactive chart appears here when JavaScript is on.</p></div>";
 
-fn replace_chart_demo_marker(source: &str, html: &str, place: Place<'_>) -> Result<String> {
-    let markers = source.matches(CHART_DEMO_MARKER).count();
-    if place != Place::Guide("charts-library") {
-        if markers != 0 {
-            return Err("the chart demo marker is only allowed on charts-library".into());
+const LARGE_DEMO_MARKER: &str = "{{charts-half-million}}";
+/// Where the readings are staged and the page asks for them, under the docs folder.
+const LARGE_DEMO_DATA: &str = "half-million/readings.bin";
+
+/// The chart the large demo draws. The page's script mounts it with the readings; the copy stays
+/// here so the script holds no words of its own. The title and subtitle are true of the whole
+/// series and of the phone's first part of it.
+fn large_demo_spec() -> String {
+    serde_json::json!({
+        "v": 1,
+        "type": "line",
+        "title": "The greenhouse warms and cools every day",
+        "subtitle": "One generated reading a minute from one sensor",
+        "encoding": { "x": "time", "y": "temperature" },
+        "axes": { "y": { "label": "Temperature", "unit": "°C" } },
+        "digits": 3,
+        "readout_digits": 3,
+        "theme": "air",
+        "style": { "ratio": "16:9", "curve": "linear" },
+    })
+    .to_string()
+}
+
+fn thousands(count: usize) -> String {
+    let digits = count.to_string();
+    let mut text = String::new();
+    for (at, digit) in digits.chars().enumerate() {
+        if at > 0 && (digits.len() - at).is_multiple_of(3) {
+            text.push(',');
         }
-        return Ok(html.to_owned());
+        text.push(digit);
     }
-    if markers != 1 {
-        return Err(format!(
-            "charts-library requires exactly one {CHART_DEMO_MARKER} marker; found {markers}"
-        )
-        .into());
+    text
+}
+
+/// The large demo's markup. Nothing here is large: the readings, the chart engine and its fonts
+/// load only when the reader presses the button, which stays hidden without JavaScript.
+// Design review pending: the notice and button wording, and the reserved stage.
+fn large_demo_placeholder() -> String {
+    let full = thousands(readings::COUNT);
+    let phone = thousands(readings::PHONE_COUNT);
+    let phone_notice = format!(
+        "Phone browsers give a page far less memory, so this screen loads the first {phone} readings."
+    );
+    format!(
+        "<div id=\"half-million-demo\" data-source=\"/docs/{LARGE_DEMO_DATA}\" data-points=\"{}\" data-phone-points=\"{}\" data-start=\"{}\" data-step=\"{}\" data-phone-label=\"Load {phone} points\" data-phone-notice=\"{}\" data-spec=\"{}\">\
+<div id=\"half-million-stage\">\
+<p id=\"half-million-notice\" role=\"status\" aria-live=\"polite\">The chart loads when you press the button. It needs JavaScript and WebGL 2.</p>\
+<button id=\"half-million-load\" class=\"docs-button\" type=\"button\" hidden>Load {full} points</button>\
+</div>\
+<div id=\"half-million-chart\" data-state=\"waiting\"></div>\
+<p id=\"half-million-time\" role=\"status\" aria-live=\"polite\"></p>\
+</div>",
+        readings::COUNT,
+        readings::PHONE_COUNT,
+        readings::START_MS,
+        readings::STEP_MS,
+        escape(&phone_notice),
+        escape(&large_demo_spec()),
+    )
+}
+
+/// Swap each page's demo marker for its markup. A marker belongs to one page, which needs exactly one.
+fn replace_chart_demo_marker(source: &str, html: &str, place: Place<'_>) -> Result<String> {
+    let mut html = html.to_owned();
+    for (marker, page, markup) in [
+        (
+            CHART_DEMO_MARKER,
+            "charts-library",
+            CHART_DEMO_PLACEHOLDER.to_owned(),
+        ),
+        (
+            LARGE_DEMO_MARKER,
+            "charts-half-million",
+            large_demo_placeholder(),
+        ),
+    ] {
+        let markers = source.matches(marker).count();
+        if place != Place::Guide(page) {
+            if markers != 0 {
+                return Err(format!("the demo marker {marker} is only allowed on {page}").into());
+            }
+            continue;
+        }
+        if markers != 1 {
+            return Err(
+                format!("{page} requires exactly one {marker} marker; found {markers}").into(),
+            );
+        }
+        let paragraph = format!("<p>{marker}</p>");
+        if html.matches(&paragraph).count() != 1 {
+            return Err(format!("the demo marker {marker} did not render as one paragraph").into());
+        }
+        html = html.replacen(&paragraph, &markup, 1);
     }
-    let paragraph = format!("<p>{CHART_DEMO_MARKER}</p>");
-    if html.matches(&paragraph).count() != 1 {
-        return Err("the chart demo marker did not render as one paragraph".into());
-    }
-    Ok(html.replacen(&paragraph, CHART_DEMO_PLACEHOLDER, 1))
+    Ok(html)
 }
 
 /// Offers a line break after the dots, slashes and underscores of the inline code in table cells,
@@ -2330,6 +2480,16 @@ fn ensure_clean(name: &str, diagnostics: &[richview_core::document::Diagnostic])
 #[cfg(test)]
 mod tests {
     #[test]
+    fn a_docs_page_drops_the_reports_own_bar_and_keeps_the_rest() {
+        let page = "<body><div class=\"rv-report__bar\" hidden data-rv-pin><div class=\"rv-report__bar-in\"><span>N</span></div></div><article>x</article></body>";
+        assert_eq!(
+            super::without_brand_bar(page),
+            "<body><article>x</article></body>"
+        );
+        assert_eq!(super::without_brand_bar("<body>y</body>"), "<body>y</body>");
+    }
+
+    #[test]
     fn chart_demo_marker_and_module_are_scoped_to_the_library_page() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let source = std::fs::read_to_string(root.join("docs/public/charts-library.md")).unwrap();
@@ -2389,6 +2549,91 @@ mod tests {
         );
     }
 
+    #[test]
+    fn the_large_demo_is_one_button_and_nothing_large_on_the_page() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let source =
+            std::fs::read_to_string(root.join("docs/public/charts-half-million.md")).unwrap();
+        let page = render_page(
+            &source,
+            "charts-half-million",
+            Place::Guide("charts-half-million"),
+            &[],
+            BuildFlags::default(),
+        )
+        .unwrap();
+        assert_eq!(page.matches("id=\"half-million-demo\"").count(), 1);
+        assert_eq!(page.matches("Load 500,000 points</button>").count(), 1);
+        assert!(page.contains("data-phone-label=\"Load 100,000 points\""));
+        assert!(page.contains("data-points=\"500000\""));
+        assert_eq!(
+            page.matches("<script src=\"/docs/charts-demo.js\" type=\"module\"></script>")
+                .count(),
+            1
+        );
+        // The page loads neither the readings nor the chart engine: only the button's script,
+        // which reaches for them when it is pressed, and no chart of the report runtime.
+        assert!(!page.contains("data-rv-payload"));
+        assert!(!page.contains("charts-package"));
+        assert!(!page.contains("richview_runtime"));
+        // The chart's own copy, which the script reads, is valid JSON naming real columns.
+        let spec = page.split("data-spec=\"").nth(1).unwrap();
+        let spec = spec.split('"').next().unwrap().replace("&quot;", "\"");
+        let spec: serde_json::Value = serde_json::from_str(&spec.replace("&amp;", "&")).unwrap();
+        assert_eq!(spec["type"], "line");
+        assert_eq!(spec["encoding"]["x"], "time");
+
+        let library = std::fs::read_to_string(root.join("docs/public/charts-library.md")).unwrap();
+        let library = render_page(
+            &library,
+            "charts-library",
+            Place::Guide("charts-library"),
+            &[],
+            BuildFlags::default(),
+        )
+        .unwrap();
+        assert!(!library.contains("half-million-demo"));
+        // The page weighs what a text page of the guide weighs: no data and no chart in it.
+        assert!(
+            page.len() < library.len() + 8_000,
+            "the demo page is {} bytes and the library page {}",
+            page.len(),
+            library.len()
+        );
+        assert!(
+            render_page(
+                "# A page\n\n{{charts-half-million}}\n",
+                "charts-javascript",
+                Place::Guide("charts-javascript"),
+                &[],
+                BuildFlags::default(),
+            )
+            .unwrap_err()
+            .to_string()
+            .contains("only allowed on charts-half-million")
+        );
+        assert!(
+            render_page(
+                &source.replace("{{charts-half-million}}", ""),
+                "charts-half-million",
+                Place::Guide("charts-half-million"),
+                &[],
+                BuildFlags::default(),
+            )
+            .unwrap_err()
+            .to_string()
+            .contains("found 0")
+        );
+    }
+
+    #[test]
+    fn thousands_groups_a_count_for_a_button() {
+        assert_eq!(thousands(500_000), "500,000");
+        assert_eq!(thousands(100_000), "100,000");
+        assert_eq!(thousands(1_000), "1,000");
+        assert_eq!(thousands(12), "12");
+    }
+
     const CHART_DEMO_ENTRY: &str = "export const entry = true;";
     const EMPTY_WASM: &[u8] = b"\0asm\x01\0\0\0";
 
@@ -2431,6 +2676,11 @@ mod tests {
                 .is_file()
         );
         assert!(docs.join("charts-package/wasm/fonts/air.woff2").is_file());
+        // The readings are staged byte for byte as the generator writes them.
+        assert_eq!(
+            fs::read(docs.join(LARGE_DEMO_DATA)).unwrap(),
+            readings::bytes()
+        );
 
         let outside = folder.path().join("outside.txt");
         fs::write(&outside, "outside").unwrap();

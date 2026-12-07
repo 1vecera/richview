@@ -2481,9 +2481,9 @@ checksum = "5be167a7af36ee22fe3115051bc51f6e6c7054c9348e28deb4f49bd6f705a315"
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.17"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pkcs1"
@@ -2935,7 +2935,7 @@ dependencies = [
 
 [[package]]
 name = "richview-app"
-version = "3.2.0"
+version = "3.2.2"
 dependencies = [
  "argon2",
  "axum",
@@ -2967,6 +2967,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tar",
  "tempfile",
  "tokio",
  "tokio-rustls",
@@ -2977,7 +2978,7 @@ dependencies = [
 
 [[package]]
 name = "richview-authoring"
-version = "3.2.0"
+version = "3.2.2"
 dependencies = [
  "pulldown-cmark",
  "richview-core",
@@ -2987,7 +2988,7 @@ dependencies = [
 
 [[package]]
 name = "richview-bench"
-version = "3.2.0"
+version = "3.2.2"
 dependencies = [
  "csv",
  "richview-app",
@@ -2997,7 +2998,7 @@ dependencies = [
 
 [[package]]
 name = "richview-build"
-version = "3.2.0"
+version = "3.2.2"
 dependencies = [
  "base64 0.22.1",
  "cargo-config2",
@@ -3050,7 +3051,7 @@ dependencies = [
 
 [[package]]
 name = "richview-core"
-version = "3.2.0"
+version = "3.2.2"
 dependencies = [
  "ammonia",
  "base64 0.22.1",
@@ -3072,7 +3073,7 @@ dependencies = [
 
 [[package]]
 name = "richview-editor"
-version = "3.2.0"
+version = "3.2.2"
 dependencies = [
  "richview-app",
  "richview-authoring",
@@ -3083,7 +3084,7 @@ dependencies = [
 
 [[package]]
 name = "richview-publish"
-version = "3.2.0"
+version = "3.2.2"
 dependencies = [
  "clap",
  "richview-app",
@@ -3098,7 +3099,7 @@ dependencies = [
 
 [[package]]
 name = "richview-publish-server"
-version = "3.2.0"
+version = "3.2.2"
 dependencies = [
  "base64 0.22.1",
  "richview-core",
@@ -3110,7 +3111,7 @@ dependencies = [
 
 [[package]]
 name = "richview-runtime"
-version = "3.2.0"
+version = "3.2.2"
 dependencies = [
  "js-sys",
  "richview-chart",
@@ -3125,7 +3126,7 @@ dependencies = [
 
 [[package]]
 name = "richview-share"
-version = "3.2.0"
+version = "3.2.2"
 dependencies = [
  "resvg",
  "richview-chart",
@@ -3136,7 +3137,7 @@ dependencies = [
 
 [[package]]
 name = "richview-site"
-version = "3.2.0"
+version = "3.2.2"
 dependencies = [
  "base64 0.22.1",
  "js-sys",
@@ -3391,9 +3392,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.151"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c841b55ecdae098c80dcae9cf767f6f8a0c2cdb3416bbef72181df4d0fe73f14"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
  "itoa",
  "memchr",

@@ -194,6 +194,7 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
         None => Axis3 {
             ticks: Vec::new(),
             title: String::new(),
+            names: true,
         },
     };
     let (z_axis, lz) = project3d::linear_axis(ctx, [lo, hi], Zero::Include, edge, &label_y, title(&block.y.label, &yf));

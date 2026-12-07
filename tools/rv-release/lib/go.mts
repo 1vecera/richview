@@ -59,7 +59,7 @@ export const goCovering = (journal: Journal, part: string) => journal.goEntries(
  */
 export function verifiedGo(journal: Journal, part: string, desc: ReleaseDescriptor, options?: BindingOptions) {
 	const entry = goCovering(journal, part);
-	if (!entry) throw new Error(`No go covers the ${part} part. Give Daniel's words with --go.`);
+	if (!entry || entry.stub && !options?.stubbed) throw new Error(`No go covers the ${part} part. Give Daniel's words with --go.`);
 	const binding = bindingFor(part, desc, journal.evidence(), options);
 	if (options?.stubbed) return `${entry.words} ${binding}`;
 	const file = journal.bindingFile(part, options?.stage ?? "deploy"), digest = sha256(binding);

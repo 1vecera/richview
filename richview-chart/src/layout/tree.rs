@@ -215,18 +215,39 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
                 spots
             };
             let mut placed = false;
-            for (anchor, tx, cy) in spots {
-                let t = ctx.text_mid(&n.name, tx, cy, anchor, Face::Data, Role::Label, ctx.style.ink);
-                let b = t.bounds;
-                let clear = b.inside(&plot, 0.0)
-                    && taken.iter().all(|o| !o.overlaps(&b, 2.0))
-                    && circles.iter().enumerate().all(|(j, c)| j == i || !c.overlaps(&b, 1.0))
-                    && !touches(&edges, &b.inflate(1.0));
-                if clear {
-                    taken.push(b);
-                    items.push(Item::Text(t));
-                    placed = true;
+            // A parent's name first where it crosses no link; where links fan out on every side,
+            // as on a phone, it may cross them on a box of the chart's surface, so a branch is
+            // never left without its name (a woodwind group between Strings and Brass).
+            for over_links in [false, true] {
+                if placed || (over_links && leaf) {
                     break;
+                }
+                for &(anchor, tx, cy) in &spots {
+                    let t = ctx.text_mid(&n.name, tx, cy, anchor, Face::Data, Role::Label, ctx.style.ink);
+                    let b = t.bounds;
+                    let clear = b.inside(&plot, 0.0)
+                        && taken.iter().all(|o| !o.overlaps(&b, 2.0))
+                        && circles.iter().enumerate().all(|(j, c)| j == i || !c.overlaps(&b, 1.0))
+                        && (over_links || !touches(&edges, &b.inflate(1.0)));
+                    if clear {
+                        taken.push(b);
+                        if over_links {
+                            items.push(Item::Rect {
+                                rect: b.inflate(super::finish::HALO_REACH),
+                                fill: Fill::solid(
+                                    Style::rgba(ctx.style.surface).with_alpha(super::finish::HALO_OPACITY),
+                                ),
+                                stroke: None,
+                                radius: [0.0; 4],
+                                role: Role::Annotation,
+                                series: None,
+                                obs: None,
+                            });
+                        }
+                        items.push(Item::Text(t));
+                        placed = true;
+                        break;
+                    }
                 }
             }
             if !placed {

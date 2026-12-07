@@ -8,8 +8,12 @@ import type { Item } from './report-model.ts';
 type RingStyle = keyof typeof palettes;
 /** The share of the ink the outline's ink line keeps (`interaction::outline::INK_ALPHA`). */
 const INK_ALPHA = 0.85;
-/** How far past a dot's edge the middle of the outline's ink ring lies: its gap of 2.5 px and half its 1.5 px width. */
-const INK_REACH = 3.25;
+/** How far past a dot's edge the middle of the outline's ink ring lies: it starts at the edge, so half its 1.5 px width. */
+const INK_REACH = 0.75;
+/** Where a mark's colour lies within this contrast of the solid ink, the ink line starts `DARK_GAP` px past the mark's edge
+ * (`interaction::outline::DARK_CONTRAST`, `DARK_GAP`): the paper shows between, so a near-ink mark still reads as outlined. */
+const DARK_CONTRAST = 1.5;
+const DARK_GAP = 1.0;
 type RingCapture = { canvas: Locator; width: number; bar: Extract<Item, { kind: 'rect' }>; slot: number; input: 'pointer' | 'keyboard' };
 
 const report = (style: string, chart: object) => `---\ntitle: Highlight outlines\nstyles: [${style}]\n---\n\n\`\`\`chart\n${JSON.stringify(chart)}\n\`\`\`\n`;
@@ -100,8 +104,8 @@ const contrastOf = (a: number[], b: number[]) => {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 };
 
-/** Measure the middle of the outline's ink line on the bar's top edge, clear paper above it, and the original bar fill below.
- * At 2× the ink line is 3 device pixels wide. The pixel containing the edge is fully covered by it.
+/** Measure the middle of the outline's ink line just above the bar's top edge, clear paper above it, and the original bar fill below.
+ * At 2× the ink line is 3 device pixels wide, and its middle pixel is fully covered by it.
  * Native sRGB and WebGL blending can differ by up to two 8-bit channel levels.
  * The line is the same on every palette slot: the outline has no colour of the mark's own. */
 export async function verifyPalette(page: Page, base: string, style: RingStyle, capture?: (entry: RingCapture) => unknown) {
@@ -114,7 +118,11 @@ export async function verifyPalette(page: Page, base: string, style: RingStyle, 
     const bar = bars.find(m => hex(m.fill.color) === colour);
     assert.ok(bar, style + ' ' + colour);
     const { x, y, w, h } = bar.rect, cx = x + w / 2;
-    const probes = [[cx, y], [cx, y - 16], [cx, y + h / 3]];
+    const { line: expected, solid } = await outlineColours(page, rgb(paper));
+    // The ink line starts at the bar's top edge and runs outward, so its middle lies half its width above the edge; past a
+    // near-ink mark it starts one gap further out.
+    const reach = (contrastOf(rgb(colour), solid) <= DARK_CONTRAST ? DARK_GAP : 0) + INK_REACH;
+    const probes = [[cx, y - reach], [cx, y - 16], [cx, y + h / 3]];
     assert.ok(y - 16 > panel.plot.y, 'the sample has clear paper inside the plot');
     await page.mouse.move(1, 1);
     await frame.press('Escape');
@@ -122,7 +130,6 @@ export async function verifyPalette(page: Page, base: string, style: RingStyle, 
     const idle = await pixels(canvas, geometry.width, probes, rgb(paper));
     // DRAFT-34: Hand-drawn leaves the page's grain showing through its plot, so the canvas there is clear; every other preset paints its surface.
     assert.equal(await alphaAt(canvas, geometry.width, probes[1]), style === 'hand-drawn' ? 0 : 255, `${style} slot ${i + 1}: the plot is ${style === 'hand-drawn' ? 'clear over the page' : 'painted with the chart surface'}`);
-    const expected = await outlineInk(page, rgb(paper));
     let pointer;
     for (const input of ['pointer', 'keyboard'] as const) {
       if (input === 'pointer') await pointAt(page, canvas, geometry.width, [cx, y + h / 2]);

@@ -66,7 +66,7 @@ directory = "./dist/web"
 binding = "ASSETS"
 html_handling = "auto-trailing-slash"
 not_found_handling = "404-page"
-run_worker_first = ["/api/*"]
+run_worker_first = ["/api/*", "/releases/*"]
 [[d1_databases]]
 binding = "INTEREST_DB"
 database_name = "richview-interest"

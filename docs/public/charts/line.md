@@ -97,7 +97,7 @@ axes: { y: { label: Trips per month, format: number_compact } }
 - `style.curve` is `monotone` (default), `linear`, `step`, `step_before` or `step_after`
 - `style.curve: step_after` holds a value until the next observation
 - `style.ratio` sets the width to height ratio (16:9 by default)
-- `highlight` makes the series it names the subject and draws the others in quiet ink
+- `highlight` makes the series it names the subject and draws the others in quiet ink, each named in that ink beside its line where room is left (at most five, three on a narrow plot), unless an annotation already names it
 - `annotations` add a rule, a band or a note at a date or a value
 - `encoding.facet` draws one panel for each value of a field
 

@@ -30,6 +30,7 @@ pub mod storage;
 mod test_points;
 pub mod time;
 pub mod unsplash;
+mod update;
 #[cfg(windows)]
 mod win_process;
 

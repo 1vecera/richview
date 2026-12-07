@@ -82,8 +82,8 @@ body[data-richview-page="showcase"] .nav { background: var(--showcase-paper); }
 }
 /* One line at the top (Daniel, 16 Nov): on a wide window the rail sits in the header's row, after
    the wordmark, so the report starts right under it. The header is the build's and the rail is
-   this page's, so the rail is lifted into the row above and sticks there with it; the wordmark is
-   Geist 600 on every page (STY-03), which fixes where the rail starts. A narrower window keeps
+   this page's, so the rail is lifted into the row above and sticks there with it; the lockup is
+   the same drawing on every page (STY-03), 11.22rem wide, which fixes where the rail starts. A narrower window keeps
    the rail as its own row, on one line that scrolls sideways instead of wrapping. */
 body[data-richview-page="showcase"] {
 	--rail-h: 3.25rem;
@@ -117,7 +117,7 @@ body[data-richview-page="showcase"] {
 		z-index: 11;
 		width: fit-content;
 		height: var(--nav-h);
-		margin: calc(-1 * var(--nav-h)) 0 0 calc(var(--gutter) + 9rem);
+		margin: calc(-1 * var(--nav-h)) 0 0 calc(var(--gutter) + 12.75rem);
 		padding: 0;
 		border-bottom: 0;
 		background: none;
@@ -384,8 +384,8 @@ body[data-richview-page="showcase"] {
 	}
 }
 @media (max-width: 480px) {
-	body[data-richview-page="showcase"] .nav__brand {
-		font-size: 0;
+	body[data-richview-page="showcase"] .nav__brand svg {
+		width: 1.3rem;
 	}
 }
 @media (max-width: 360px) {

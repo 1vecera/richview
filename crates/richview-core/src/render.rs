@@ -1077,6 +1077,18 @@ fn render_document_in_scope(
     if body.contains(" style=\"--rv-heat:") {
         css.push_str(&crate::heat::css(&resolved, paper.as_ref()));
     }
+    // Dense tables (column groups, stubs, sections, marks, icons, a legend) bring their rules
+    // and colours only to a report that has one; core writes the class.
+    if body.contains(" rv-table--dense") {
+        css.push_str(&crate::heat::dense_css(
+            &resolved,
+            &chart_theme.palette,
+            paper
+                .as_ref()
+                .zip(print_theme.as_ref())
+                .map(|(style, theme)| (style, theme.palette.as_slice())),
+        ));
+    }
     // The marker is a bare attribute, which escaped author text cannot write.
     if body.contains(" data-rv-filter>") {
         css.push_str(TABLE_FILTER_CSS);
@@ -1202,8 +1214,22 @@ fn render_document_in_scope(
     };
     write!(
         html,
-        "<!doctype html>\n<html lang=\"{}\"{theme_attr}><head>{head}{math_font_link}<style>{css}</style>{font_notices}</head><body><article class=\"rv-report{rail}\"{motion_attr}>{header}{contents}<main class=\"rv-report__body\">{body}</main>{footer}</article>{progress}{runtime}</body></html>\n",
+        "<!doctype html>\n<html lang=\"{}\"{theme_attr}><head>{head}{math_font_link}<style>{css}</style>{font_notices}</head><body>{bar}<article class=\"rv-report{rail}\"{motion_attr}>{header}{contents}<main class=\"rv-report__body\">{body}</main>{footer}</article>{progress}{runtime}</body></html>\n",
         escape(&lang),
+        bar = if slides || pdf || runtime.is_empty() {
+            String::new()
+        } else {
+            // A mark more than 2.5 times wider than tall already carries the name (STY-72,
+            // FEA-SF-66): the bar shows it alone.
+            let shown = if resolved.scheme == "dark" {
+                company.logo_dark.as_ref().or(company.logo.as_ref())
+            } else {
+                company.logo.as_ref()
+            };
+            let lockup =
+                shown.is_some_and(|logo| u64::from(logo.width) * 2 > u64::from(logo.height) * 5);
+            shell::brand_bar(&company.name, title, lockup)
+        },
         rail = if slides {
             " rv-report--slides"
         } else if contents.is_empty() {
@@ -2289,7 +2315,7 @@ const EXTRA_CSS: &str = r#"
 .rv-notice{border-block:1px solid var(--rv-rule);padding-block:.6em;margin-block:calc(var(--rv-line) * 1.25);color:var(--rv-ink)}.rv-notice__line{margin:0;font-family:var(--rv-font-ui);font-size:var(--rv-size-small)}.rv-notice__source{margin:.6em 0 0;overflow-x:auto;font-size:var(--rv-size-small)}
 .rv-embed__card{border-block:1px solid var(--rv-rule);padding-block:1em}.rv-embed__caption{margin:0 0 .25em}.rv-embed__host{margin:0;color:var(--rv-ink-soft);font-size:var(--rv-size-small)}.rv-embed__actions{margin:.75em 0 0;display:flex;flex-wrap:wrap;gap:.5em 1em;align-items:baseline}.rv-embed__load{font:inherit;color:var(--rv-link);background:none;border:1px solid currentColor;padding:.3em .8em;cursor:pointer}.rv-embed__load:focus-visible{outline:2px solid var(--rv-accent);outline-offset:3px}
 .rv-transcript{margin-block:.75em}.rv-transcript summary{cursor:pointer;color:var(--rv-link);font-size:var(--rv-size-small)}
-.rv-report__colophon{margin:0;font-size:var(--rv-size-small);color:var(--rv-ink-soft)}
+.rv-report__colophon{margin:0}
 "#;
 
 /// Every string value of a block's YAML, one per line: the text a reader sees from a chart,

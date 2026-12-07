@@ -588,6 +588,7 @@ fn histogram(ctx: &mut Ctx, facets: &[(Option<String>, Vec<usize>)]) -> Painted 
                 &mut items,
                 &mut labels_taken,
                 &[],
+                &[],
             );
         }
         let mut panel = Panel {

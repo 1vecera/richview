@@ -34,6 +34,10 @@ pub const KEY_TURN: f64 = 5.0;
 const TICK_GAP: f64 = 7.0;
 /// Length of a tick mark.
 const TICK_LEN: f64 = 4.0;
+/// The space between the two rows of a floor edge's staggered tick labels.
+const STAGGER_GAP: f64 = 2.0;
+/// How far out, in lines, the second row of staggered tick labels may stand: the least that clears.
+const STAGGER_STEPS: [f64; 5] = [1.0, 1.5, 2.0, 2.5, 3.0];
 /// How much further from the vertical axis its tick labels stand when the view looks straight
 /// down: there the axis is short and the surface's corner meets it, so the labels need the room.
 const HIGH_VIEW_GAP: f64 = 6.0;
@@ -217,6 +221,9 @@ impl Scene {
 pub(super) struct Axis3 {
     pub ticks: Vec<(f64, String)>,
     pub title: String,
+    /// Whether the ticks name categories, each of which a reader needs, rather than round
+    /// numbers, of which every other one is enough.
+    pub names: bool,
 }
 
 /// A numeric axis from `lo` to `hi` mapped onto the cube.
@@ -279,7 +286,14 @@ pub(super) fn linear_axis(
         .zip(&a.labels)
         .map(|(v, l)| (lin.t(*v), l.clone()))
         .collect();
-    (Axis3 { ticks, title }, lin)
+    (
+        Axis3 {
+            ticks,
+            title,
+            names: false,
+        },
+        lin,
+    )
 }
 
 /// A category axis: the names at the centres of equal cells.
@@ -292,6 +306,7 @@ pub(super) fn category_axis(names: &[String], title: String) -> Axis3 {
             .map(|(i, name)| ((i as f64 + 0.5) / n - 0.5, name.clone()))
             .collect(),
         title,
+        names: true,
     }
 }
 
@@ -348,12 +363,6 @@ fn outward(scene: &Scene, a: [f64; 3], b: [f64; 3]) -> [f64; 2] {
     n
 }
 
-/// Page distance between two cube points.
-fn span(scene: &Scene, a: [f64; 3], b: [f64; 3]) -> f64 {
-    let (p, q) = (scene.at(a), scene.at(b));
-    hypot(q.x - p.x, q.y - p.y)
-}
-
 /// A label centred beside `at`, pushed out along `n` by `gap` and by half its own extent along `n`.
 #[allow(clippy::too_many_arguments)]
 fn beside(ctx: &Ctx, text: &str, at: [f64; 2], n: [f64; 2], gap: f64, role: Role, face: Face, color: Oklch) -> Text {
@@ -370,14 +379,26 @@ fn beside(ctx: &Ctx, text: &str, at: [f64; 2], n: [f64; 2], gap: f64, role: Role
     )
 }
 
-/// Which tick labels of an axis whose labels are `widest` wide there is room for along an edge of
-/// `length` px: every `k`th, starting with the first.
-fn thin(count: usize, widest: f64, length: f64) -> usize {
-    if count < 2 {
-        return 1;
-    }
-    let pitch = length / count as f64;
-    ((widest + 10.0) / pitch.max(1.0)).ceil().max(1.0) as usize
+/// The space two tick labels on one floor edge keep between them side by side, and above and below.
+const LABEL_SPACE: [f64; 2] = [8.0, 2.0];
+
+/// Whether no two of `labels` come closer than `LABEL_SPACE`.
+fn clear_of_each_other(labels: &[&Rect]) -> bool {
+    let [sx, sy] = LABEL_SPACE;
+    labels.iter().enumerate().all(|(i, a)| {
+        labels[i + 1..]
+            .iter()
+            .all(|b| !(a.x < b.right() + sx && b.x < a.right() + sx && a.y < b.bottom() + sy && b.y < a.bottom() + sy))
+    })
+}
+
+/// Which of an edge's tick labels, each already placed beside its tick, there is room for: every
+/// `k`th from the first, for the least `k` whose labels keep `LABEL_SPACE` apart. Placed boxes,
+/// not the widest name, decide.
+fn thin(labels: &[Rect]) -> usize {
+    (1..labels.len().max(1))
+        .find(|&k| clear_of_each_other(&labels.iter().step_by(k).collect::<Vec<_>>()))
+        .unwrap_or(labels.len().max(1))
 }
 
 fn line(scene: &Scene, a: [f64; 3], b: [f64; 3], stroke: &Stroke, role: Role) -> Item {
@@ -624,12 +645,6 @@ fn tick_labels(
 ) -> Vec<Item> {
     let edge = Stroke::solid(Style::rgba(ctx.style.ink_faint), 1.0);
     let ink = ctx.style.ink;
-    let widest = |axis: &Axis3| {
-        axis.ticks
-            .iter()
-            .map(|(_, l)| ctx.style.figures.width(l, ctx.size()))
-            .fold(0.0, f64::max)
-    };
     let mut tick_ink: Vec<Item> = Vec::new();
     // Tick labels. Seen from high above, the vertical axis is short and the surface's corner meets
     // its foot, so its labels stand further out the higher the view.
@@ -659,17 +674,52 @@ fn tick_labels(
     for (k, (a, b)) in floor_edges(front).into_iter().enumerate() {
         let axis = &axes[k];
         let n = outward(scene, a, b);
-        let every = thin(axis.ticks.len(), widest(axis), span(scene, a, b));
-        for (i, (t, label)) in axis.ticks.iter().enumerate() {
+        // `out` pushes every other name that much further from the edge.
+        let place = |out: f64| -> Vec<([f64; 2], Text, f64)> {
+            axis.ticks
+                .iter()
+                .enumerate()
+                .map(|(i, (t, label))| {
+                    let at = if k == 0 { [*t, a[1], -0.5] } else { [a[0], *t, -0.5] };
+                    let p = scene.at(at);
+                    let extra = if i % 2 == 1 { out } else { 0.0 };
+                    let text = beside(
+                        ctx,
+                        label,
+                        [p.x, p.y],
+                        n,
+                        TICK_GAP + extra,
+                        Role::AxisLabel,
+                        Face::Figures,
+                        ink,
+                    );
+                    ([p.x, p.y], text, extra)
+                })
+                .collect()
+        };
+        let boxes = |placed: &[([f64; 2], Text, f64)]| placed.iter().map(|(_, t, _)| t.bounds).collect::<Vec<_>>();
+        // Names too close to stand in one row stand in two when that keeps them all: every other
+        // one pushed out from the edge, as little as clears its neighbours, on a longer tick.
+        // Round numbers are only thinned: every other value still reads the scale.
+        let mut placed = place(0.0);
+        let mut every = thin(&boxes(&placed));
+        if every > 1 && axis.names {
+            let lh = ctx.line_height();
+            if let Some(staggered) = STAGGER_STEPS
+                .iter()
+                .map(|step| place(step * lh + STAGGER_GAP))
+                .find(|p| clear_of_each_other(&boxes(p).iter().collect::<Vec<_>>()))
+            {
+                (placed, every) = (staggered, 1);
+            }
+        }
+        for (i, (p, text, extra)) in placed.into_iter().enumerate() {
             if !i.is_multiple_of(every) {
                 continue;
             }
-            let at = if k == 0 { [*t, a[1], -0.5] } else { [a[0], *t, -0.5] };
-            let p = scene.at(at);
-            let text = beside(ctx, label, [p.x, p.y], n, TICK_GAP, Role::AxisLabel, Face::Figures, ink);
             if placer.put(text) {
                 tick_ink.push(Item::Line {
-                    path: Path::polyline(&[[p.x, p.y], [p.x + n[0] * TICK_LEN, p.y + n[1] * TICK_LEN]]),
+                    path: Path::polyline(&[p, [p[0] + n[0] * (TICK_LEN + extra), p[1] + n[1] * (TICK_LEN + extra)]]),
                     stroke: edge.clone(),
                     role: Role::Tick,
                     series: None,
@@ -1116,7 +1166,13 @@ mod tests {
 
     #[test]
     fn thinning_keeps_every_label_that_has_room() {
-        assert_eq!(thin(4, 20.0, 400.0), 1);
-        assert!(thin(10, 60.0, 200.0) > 1);
+        // Four labels 100 px apart in a row have room; ten 20 px apart, each 60 wide, do not.
+        let row = |n: usize, pitch: f64, w: f64| {
+            (0..n)
+                .map(|i| Rect::new(i as f64 * pitch, 0.0, w, 14.0))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(thin(&row(4, 100.0, 20.0)), 1);
+        assert_eq!(thin(&row(10, 20.0, 60.0)), 4);
     }
 }

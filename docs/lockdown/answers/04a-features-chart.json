@@ -21,6 +21,13 @@
       "note": "Dictated by Daniel in the review chat on 2026-10-26: \"The three-digit system I had: three digits, at max four, so you can have 1.23 million or 167.5 thousand, or just 167 thousand. If you want to see a table, there should be a way to explore the value that the author decided to put in. By default you should not be able to retrieve the underlying ultra-exact values, because that could show a difference between what the author and reviewer see at first level and could disclose things they don't want disclosed, like how precise their calculations are. The author needs to be able to set more or fewer digits, for example tooltip precision higher than the normal precision. Getting to the underlying data shouldn't give you more detail than the first way you see it. No warning when publishing.\" Recorded by the lockdown agent at his request.",
       "proposedHash": "aa5be495d2cea1dc",
       "updatedAt": "2026-10-26T18:14:31.946Z"
+    },
+    "FEA-CH-76": {
+      "decision": "edit",
+      "text": "Each element first gets feature and type cards (parts 04a, 04b and 05); these checks come with them.\n\n- **Map:** boundaries and geographic data come from the report folder or ship with RichView, never from a server at read time (ARC-11); projected positions match known coordinates; values equal the source at the author's precision; labels do not collide; zoom and pan pass model tests; the offline file works.\n- **Flow:** the same source gives the same layout, natively and in Wasm; labels never clip; edges do not cross nodes; a one-node edit moves few other nodes, measured; it reads as an ordered list to assistive technology. Nova flow is the reference to improve on.\n- **Pivot table:** every aggregation equals a reference computation on fixtures with nulls, duplicates, decimals and dates (DEL-16); `one` rejects a duplicate and names the cell; totals and subtotals come from the underlying rows, so a mean's total equals the mean of those rows; the CSV equals what is displayed; sort and the section switch work by keyboard; print shows every row with the header rows repeated.",
+      "note": "Dictated by Daniel in the review chat on 2026-12-04: \"Yes, I think this is good ... it needs to give different sizes, but I like the proposed ones much better than we have right now. per sections, highlight, like all the type of heatmaps, that means icons, highlight and stuff\". Recorded by the lockdown agent at his request.\n\nDense tables (pivot, marks and icons folded into FEA-RP-19 and FEA-RP-69), built on the branch for this issue.",
+      "proposedHash": "49fbaab4bd337cae",
+      "updatedAt": "2026-12-04T14:29:29.851Z"
     }
   }
 }

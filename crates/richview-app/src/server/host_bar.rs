@@ -68,7 +68,11 @@ pub(super) fn publisher_credit(brand: &richview_core::CompanyBrand) -> Option<St
 }
 
 /// The bar: the mark, then whom the report comes from as a face (a person's initials in a circle,
-/// an organization's initial in a square), what it says, and its ways on as buttons.
+/// an organization's initial in a square), what it says, and its ways on as buttons. The report
+/// runtime pins it (FEA-SF-66 as amended): it stays at the top of the window the whole time the
+/// reader scrolls, and once the report's own title has scrolled away, the title slot, which the
+/// runtime fills from the report's heading as text, takes the message's place. Without the runtime
+/// it is static and scrolls away with the page.
 fn render(publisher: Option<&str>, face: &str, says: &str, go: &str) -> String {
     let mark = publisher.unwrap_or(MARK);
     let face = if face.is_empty() {
@@ -77,8 +81,28 @@ fn render(publisher: Option<&str>, face: &str, says: &str, go: &str) -> String {
         format!("<span class=\"rv-sep\" aria-hidden=\"true\"></span>{face}")
     };
     format!(
-        "<div class=\"rv-host-bar\" role=\"region\" aria-label=\"RichView\"><div class=\"rv-in\"><p class=\"rv-says\">{mark}{face}<span>{says}</span></p><nav class=\"rv-go\" aria-label=\"RichView\">{go}</nav></div></div>"
+        "<div class=\"rv-host-bar\" role=\"region\" aria-label=\"RichView\" data-rv-pin><div class=\"rv-in\"><p class=\"rv-says\">{mark}{face}<span class=\"rv-swap\"><span class=\"rv-msg\">{says}</span><span class=\"rv-title\" aria-hidden=\"true\"></span></span></p><nav class=\"rv-go\" aria-label=\"RichView\">{go}</nav></div></div>"
     )
+}
+
+const LINK_ICON: &str = "<svg class=\"rv-icon\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path d=\"M6.6 9.4a2.6 2.6 0 0 0 3.7 0l2.2-2.2a2.6 2.6 0 0 0-3.7-3.7l-.8.8M9.4 6.6a2.6 2.6 0 0 0-3.7 0L3.5 8.8a2.6 2.6 0 0 0 3.7 3.7l.8-.8\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\"/></svg>";
+
+const DOWNLOAD_ICON: &str = "<svg class=\"rv-icon\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path d=\"M8 2.5v7.5M4.8 7 8 10.2 11.2 7M3 13.2h10\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>";
+
+/// Copy link, shown only once the runtime can copy (it removes `hidden`); a phone keeps the icon.
+fn copy_button() -> String {
+    format!(
+        "<button type=\"button\" class=\"rv-icon-button\" data-rv-copy hidden aria-label=\"Copy link\">{LINK_ICON}<span class=\"rv-wide\" aria-live=\"polite\">Copy link</span></button>"
+    )
+}
+
+/// The self-contained file, from the host's download route under the report's page (INT-04);
+/// wider screens only. A page with no such route gets none.
+fn download_link(page: Option<&str>) -> String {
+    page.map_or_else(String::new, |page| format!(
+        "<a class=\"rv-wide rv-icon-button\" href=\"{}/download\" title=\"Download the report as one HTML file that opens offline\">{DOWNLOAD_ICON}<span>Download</span></a>",
+        escape(page)
+    ))
 }
 
 /// A person's initials in a circle, or an organization's initial in a square.
@@ -102,7 +126,7 @@ fn face(name: &str, organization: bool) -> String {
     )
 }
 
-fn public_bar(app: &str, publisher: Option<&str>) -> String {
+fn public_bar(app: &str, page: Option<&str>, publisher: Option<&str>) -> String {
     let says = if publisher.is_some() {
         "<span class=\"rv-soft rv-wide\">anyone with the link can open it</span>"
     } else {
@@ -112,7 +136,11 @@ fn public_bar(app: &str, publisher: Option<&str>) -> String {
         publisher,
         "",
         says,
-        &format!("<a href=\"{app}/\">Sign in</a>"),
+        &format!(
+            "{}{}<a href=\"{app}/\">Sign in</a>",
+            copy_button(),
+            download_link(page)
+        ),
     )
 }
 
@@ -122,6 +150,7 @@ pub(super) fn bar(
     state: &AppState,
     principal: &Principal,
     key: &str,
+    page: &str,
     public: bool,
     publisher: Option<&str>,
 ) -> Option<String> {
@@ -131,7 +160,7 @@ pub(super) fn bar(
     let app = state.public_origin.as_deref()?.trim_end_matches('/');
     let app = escape(app);
     if public {
-        return Some(public_bar(&app, publisher));
+        return Some(public_bar(&app, Some(page), publisher));
     }
     let Principal::User(user) = principal else {
         return None;
@@ -165,14 +194,17 @@ pub(super) fn bar(
             format!("<a class=\"rv-wide\" href=\"{app}/reports/{key}/edit\">Edit</a>")
         } else {
             format!(
-                "<a class=\"rv-wide\" href=\"{app}/reports/{key}#change\" title=\"Ask your agent to change it\">Change</a>"
+                "<a class=\"rv-wide\" href=\"{app}/reports/{key}?show=change#change\" title=\"Ask your agent to change it\">Change</a>"
             )
         }
     } else {
         String::new()
     };
     // On a phone the organization and the longer clauses give way, so the bar stays one line.
-    let all = format!("<a href=\"{app}/\">All reports</a>{change}");
+    let all = format!(
+        "{}<a href=\"{app}/\">All reports</a>{change}",
+        copy_button()
+    );
     if acl.owner == user.id {
         // A phone shows the badge and the button; the count of people is for wider screens.
         let (badge, who) = match access.visibility {
@@ -211,7 +243,8 @@ pub(super) fn bar(
             &face(&access.owner_name, false),
             &format!("<strong>Shared with you</strong><span class=\"rv-soft\">{by}</span>{from}"),
             &format!(
-                "<a href=\"{app}/?show=shared\"><span class=\"rv-wide\">Find it again under Shared with me</span><span class=\"rv-narrow\">Find it again</span></a>{change}"
+                "{}<a href=\"{app}/?show=shared\"><span class=\"rv-wide\">Find it again under Shared with me</span><span class=\"rv-narrow\">Find it again</span></a>{change}",
+                copy_button()
             ),
         ));
     }
@@ -265,8 +298,29 @@ pub(super) fn insert(html: &str, bar: &str, branded: bool) -> String {
 /// Stage a working documentation example with the same publisher credit and public controls as the host.
 pub fn public_report_example(report: &richview_core::document::RenderedReport) -> String {
     let publisher = publisher_credit(&report.company);
-    let bar = public_bar("https://app.richview.ai", publisher.as_deref());
+    let bar = public_bar("https://app.richview.ai", None, publisher.as_deref());
     insert(&report.html, &bar, publisher.is_some())
+}
+
+/// A docs example report opened on its own (`/docs/gallery/<name>/Rendered/report`) with the same
+/// pinned bar: RichView, then the report's title once its own has scrolled away, its source and
+/// the way back to the gallery. The bar waits hidden until the runtime has checked that the page is
+/// not in a frame, as the gallery also shows these reports live in frames, which have the docs
+/// page's header around them.
+pub fn docs_report_page(html: &str, source: &str, gallery: &str) -> String {
+    let bar = render(
+        None,
+        "",
+        "<strong>RichView</strong><span class=\"rv-soft\"> · example report</span>",
+        &format!(
+            "{}<a class=\"rv-wide\" href=\"{}\">All examples</a><a href=\"{}\">Source</a>",
+            copy_button(),
+            escape(gallery),
+            escape(source)
+        ),
+    )
+    .replacen("data-rv-pin>", "data-rv-pin hidden>", 1);
+    insert(html, &bar, false)
 }
 
 #[cfg(test)]
@@ -333,7 +387,7 @@ mod tests {
         let brand = richview_core::resolve_company_brand(&style, &data, &mut Vec::new());
         assert!(brand.logo.is_some());
         assert!(publisher_credit(&brand).is_none());
-        assert!(public_bar("https://app.test", None).contains("Published with"));
+        assert!(public_bar("https://app.test", Some("/r/x"), None).contains("Published with"));
     }
 
     fn brand_with_marks(

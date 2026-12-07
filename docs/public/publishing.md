@@ -72,6 +72,10 @@ Before it publishes, it raises `version` in the frontmatter, for example from 0.
 
 Editing in the browser is an experiment, and it is off until you turn it on. Open **Account** and switch on **Edit in the browser**. Edit then appears beside the reports you may change: in the list, on the report's page and in the bar above the report. [Edit a report online](https://richview.ai/docs/online-editor) describes the editor. Switch it off again on **Account**; it is kept for your account, in every browser.
 
+## The bar above a published report
+
+A report on the hosted server opens under a slim bar: the RichView mark or your organization's credit, who can open the report and the ways on, such as **Sign in**, **Share** or **Change**. A public report adds **Copy link** and **Download**, which saves the report as one HTML file that opens offline. The bar sits above the report at the top of the page and stays there while a reader scrolls, in both directions, naming the report once its title has scrolled away. Contents, jump links and pinned figures keep clear of it. A printed report and a report shown in a frame have no bar, and a downloaded or exported file has none either. The example reports in these docs open under the same bar; try one from the [reports gallery](https://richview.ai/docs/).
+
 ## Credit the organization above the report
 
 Put the publisher's display name and optional logo paths in the style file your report uses. The hosted page shows the publisher before the access message. See the fictional company's mark and try its chart in the [live example](https://richview.ai/docs/example/Rendered/publisher).

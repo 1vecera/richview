@@ -261,10 +261,30 @@ fn the_byline_dates_follow_the_report_language() {
 }
 
 #[test]
+fn a_screen_report_with_its_runtime_carries_its_own_bar_naming_the_report() {
+    let options = RenderOptions {
+        runtime_url: Some("/runtime/richview_runtime".into()),
+        runtime_js: Some("export default function init() {}".into()),
+        ..RenderOptions::default()
+    };
+    let page = render("---\ntitle: Q3 <plan>\n---\n\nBody.\n", &options)
+        .unwrap()
+        .html;
+    // Hidden until the runtime has checked it is not in a frame and no host bar stands in for it.
+    assert!(page.contains("<body><div class=\"rv-report__bar\" hidden data-rv-pin>"));
+    assert!(page.contains("<span class=\"rv-report__bar-name\">Q3 &lt;plan&gt;</span>"));
+    // Without a company the name is the title, so there is no second title to show.
+    assert!(!page.contains("<span class=\"rv-report__bar-title\""));
+    // A render without the runtime, and so a PDF render, has no bar.
+    assert!(!html("# T").contains("<div class=\"rv-report__bar\""));
+}
+
+#[test]
 fn a_report_ends_with_the_colophon_under_the_footer() {
     let page = html("# T");
+    // The whole phrase is the link, so its accessible name says where it leads.
     assert!(page.contains(
-        "<footer class=\"rv-report__footer\"><p class=\"rv-report__colophon\">Made with <a href=\"https://richview.ai\">RichView</a></p></footer>"
+        "<footer class=\"rv-report__footer\"><p class=\"rv-report__colophon\"><a href=\"https://richview.ai\">Made with RichView</a></p></footer>"
     ));
     assert!(page.contains("<h1 class=\"rv-report__title\">Untitled report</h1>"));
 }

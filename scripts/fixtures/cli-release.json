@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "version": "3.2.2",
+  "released_at": "2026-12-04T00:00:00Z",
+  "notes_url": "https://github.com/1vecera/richview/releases/tag/v3.2.2",
+  "targets": {
+    "aarch64-apple-darwin": {
+      "url": "https://github.com/1vecera/richview/releases/download/v3.2.2/richview-aarch64-apple-darwin.tar.gz",
+      "size": 123,
+      "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+    }
+  }
+}

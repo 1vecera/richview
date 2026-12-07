@@ -1209,7 +1209,9 @@ const markBox = (panel: { items: Item[]; observations: Observation[] }, index: n
  * What a focused mark's outline shows against what it lies on, inside `box` (the mark's own box and its margin; the whole canvas when
  * there is none): the pixels that changed since the snapshot and are the outline's ink (its ink line over its paper line, FEA-CH-53 as
  * DRAFT-37 amends it), and, of the first 400, the share with a neighbour 2 to 3 device pixels away that the ink reaches 3:1 against (the
- * paper line, the paper beyond it or the mark's own fill). `repainted` counts every changed pixel of the canvas.
+ * paper line, the paper beyond it, the mark's own fill, or, where the plot meets the canvas's edge, the page past it: a mark's paper line
+ * is left out along the plot's edge where its ink reads, so the paper there is past the edge, which the chart's surface stands for).
+ * `repainted` counts every changed pixel of the canvas.
  */
 const measureOutline = (page: import('playwright').Page, colours: { line: number[]; surface: number[] }, box?: Box) => page.evaluate(({ line, surface, box }) => {
   const canvas = document.querySelector<HTMLCanvasElement>('figure[data-rv-chart] canvas.rv-chart__canvas')!;
@@ -1240,7 +1242,8 @@ const measureOutline = (page: import('playwright').Page, colours: { line: number
     const here = at(after, i);
     if (directions.some(([dx, dy]) => steps.some(d => {
       const nx = x + dx * d, ny = y + dy * d;
-      return nx >= 0 && ny >= 0 && nx < width && ny < height && contrast(here, at(after, (ny * width + nx) * 4)) >= 3;
+      const beyond = nx < 0 || ny < 0 || nx >= width || ny >= height;
+      return contrast(here, beyond ? surface : at(after, (ny * width + nx) * 4)) >= 3;
     }))) readable++;
   }
   return { inkPixels, sampled, readable, repainted };
@@ -1394,8 +1397,14 @@ await check('gallery: mark feedback follows the mark’s clip', async () => {
           // screen, and the outline must be there. Its marks are the ones the layout traced an outline along (a paper line and an ink line).
           const focusedPanel = selected.model.geometry.panels[selected.model.target.panel];
           const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+          // A box's outline lines are the box grown past its edge on each side, or run just inside it where the box meets the plot's
+          // edge: every side lies within the outline's margin of the box's, and the line is not the box itself.
+          const grownBox = (line: Box, box: Box) => {
+            const sides = [box.x - line.x, box.y - line.y, line.x + line.w - box.x - box.w, line.y + line.h - box.y - box.h];
+            return sides.every(side => Math.abs(side) <= OUTLINE_MARGIN) && sides.some(side => side > 1e-6);
+          };
           const traced = (item: Item, mark: Item) => item.role === 'annotation' && item.kind === mark.kind && (
-            (item.kind === 'rect' && mark.kind === 'rect' && same(item.rect, mark.rect))
+            (item.kind === 'rect' && mark.kind === 'rect' && grownBox(item.rect, mark.rect))
             || (item.kind === 'point' && mark.kind === 'point' && same(item.center, mark.center))
             || (item.kind === 'line' && mark.kind === 'line' && same(item.path, mark.path)));
           const wornAtRest = focusedPanel.items.some(mark => mark.role === 'mark' && mark.kind !== 'text' && mark.obs === selected.model.target!.observation

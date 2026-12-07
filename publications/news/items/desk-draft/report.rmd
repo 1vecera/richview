@@ -19,7 +19,7 @@ publish:
   corrections: []
 ---
 
-**Example material · Synthetic observations · 18 October 2026**
+**Fictional example · Invented data · 18 October 2026**
 
 ## Still on the desk
 
@@ -32,12 +32,11 @@ type: bar
 title: "Illustrative workflow count"
 data:
   inline:
-    - {category: "First pass", value: 1}
-    - {category: "Reviewed", value: 0}
-encoding: {x: category, y: value}
+    - {stage: "First pass", items: 1}
+    - {stage: "Reviewed", items: 0}
+encoding: {x: stage, y: items}
 axes:
-  x: {label: Category}
-  y: {label: "Illustrative workflow count"}
+  y: {label: "Items"}
 ```
 
 *Source: Synthetic draft fixture.*

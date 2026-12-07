@@ -44,3 +44,4 @@ The browser mount needs WebGL 2. JavaScript server rendering, Python and Rust ca
 - [Python and notebooks](https://richview.ai/docs/charts-python)
 - [Rust](https://richview.ai/docs/charts-rust)
 - [Chart spec reference](https://richview.ai/docs/charts-spec)
+- [Half a million points](https://richview.ai/docs/charts-half-million): draw a 500,000-point line chart on your own device

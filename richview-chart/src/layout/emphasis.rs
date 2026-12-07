@@ -8,6 +8,7 @@
 use super::{Ctx, Painted, Style};
 use crate::block::ChartType;
 use crate::diag::Level;
+use crate::geometry::{Item, Role};
 use crate::outline::{self, OutlineInks};
 use serde_json::json;
 
@@ -119,7 +120,7 @@ impl Emphasis {
     }
 
     /// Whether the mark of `row` in series `s` is one the author highlights.
-    fn highlights(&self, row: usize, s: usize) -> bool {
+    pub(crate) fn highlights(&self, row: usize, s: usize) -> bool {
         if self.by_series {
             self.series.get(s).copied().unwrap_or(false)
         } else {
@@ -172,6 +173,22 @@ pub(crate) fn rest_outline(ctx: &Ctx, out: &mut Painted) {
                 drawn.extend(outline::emphasised(kind, panel, k, &inks, 1.0).unwrap_or_default());
             }
         }
+        // An author's point note rings its point above every line, casing included: the ring
+        // is the note's mark, and half of it under the highlighted line reads as a gap.
+        if drawn.is_empty() {
+            continue;
+        }
+        let (rings, rest): (Vec<Item>, Vec<Item>) = std::mem::take(&mut panel.items).into_iter().partition(|item| {
+            matches!(
+                item,
+                Item::Point {
+                    role: Role::Annotation,
+                    ..
+                }
+            )
+        });
+        panel.items = rest;
         panel.items.extend(drawn);
+        panel.items.extend(rings);
     }
 }

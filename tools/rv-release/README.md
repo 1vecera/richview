@@ -1,24 +1,36 @@
 # Release command (DEL-83)
 
-One command releases one candidate. Daniel gives one go for the candidate (DEL-83, 26 Nov 2026), the command runs the parts he named in a fixed order with each part's rollback ready, every check that can run before a deploy runs first, and the parts stand alone: a failure stops and rolls back only its own part. With `--first-failure-stops` the run instead ends at the first part that fails or is refused: no later step of any part runs, and every unfinished part is skipped and names that failure.
-
-Safety, data truth and the `prod` gate stay binding. Nothing here weakens a check: the cost guard, the Windows ceiling, the sign-up pause and reopen, the data snapshot, the gate's receipt check and every check of release 31's kit are in the kit this command runs.
+A passing full prepares its candidate as part of promotion to pre-prod. The release controller freezes the source, records the Windows walk on its full receipt, builds the archives and verifies the staged deployments. Daniel reviews the private release packet. His go then moves prod through the gate and deploys the selected parts.
 
 ## Use
 
+The full loop starts preparation automatically after a strict promotion. An affected run, a preview and a lead-judgment promotion cannot start it. The controller prints the release packet path and records the descriptor and tools checkout in `tmp/team/launch/d16/launch/current-release.json`. The AWS allowance is USD 3 total per candidate for the Windows builds and walks, including the final published-installer check. The cost guard checks the ledger and the projected cumulative spend before each allocation.
+
+On Claw Mini, open the prepared checkout and packet for this candidate. The packet names the source, predecessor, full, Windows evidence, dry run, staged captures, public delta, notes, hosted effects and rollback inputs.
+
 ```sh
-# What would run, in order, with each part's gates and rollback (changes nothing)
-node tools/rv-release/release.mjs plan --release <release folder>/release.json [--parts windows,prod,site,hosted,public]
-
-# Run it, with Daniel's own words and their date as the go (nothing is spent or changed without them)
-node tools/rv-release/release.mjs run --release <release folder>/release.json --go "<Daniel's words, date>" [--parts site,hosted]
-
-# The report of the last run, and the same command with every outward step replaced by a recorded journal
-node tools/rv-release/release.mjs report --release <release folder>/release.json
-node tools/rv-release/release.mjs run --release <release.json> --stub --replay <recorded steps.tsv> --scratch <folder>
+source ~/tmp/richview-rewrite/env.sh
+repo=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+cd "$(jq -er .tools "$repo/tmp/team/launch/d16/launch/current-release.json")"
+node tools/rv-release/release.mjs plan
 ```
 
-`run` without `--go` prints the plan and exits 3. A second `run` resumes: parts that passed and steps already recorded are not run again.
+After Daniel's go, from that checkout:
+
+```sh
+node tools/rv-release/release.mjs run --go "<Daniel's words>"
+```
+
+Use `report` in the same checkout for the outcome. A run with a missing packet, changed evidence or a superseded source stops before deploying. To retry an interrupted preparation, resolve the specific failure recorded in the journal and use `prepare --receipt <full receipt ID>` from its tools checkout. An active runner, unreconciled attempt marker or failure latch preserves the evidence for recovery. The site compares live captures with the reviewed staged captures. The Windows install from the published release URL runs after publication and uses the same ceiling.
+
+The host reads the managed Windows credential item name and approved reset-test address from its private `~/tmp/richview-rewrite/release-operator.json`. The descriptor adopts the last fully deployed release as its baseline. If a previous release left parts on different versions, reconcile the per-part evidence before preparing the next release.
+
+Historical descriptors retain their original go and replay path:
+
+```sh
+node tools/rv-release/release.mjs plan --release <release.json>
+node tools/rv-release/release.mjs run --release <release.json> --stub --replay <steps.tsv> --scratch <folder>
+```
 
 The release's own values (candidate, receipt, previous candidate, tag, Windows ceiling, notes, asset list, the previous release's evidence, the build host's home folder, pins) live in the release folder's `release.json` (schema 1, see `test/fixtures/release-31.json` and `lib/descriptor.mts`). The kit reads it with `jq`, the command with `loadDescriptor`; neither has a release's value written into it. What a release publishes is the one list in `steps/assets.sh` (installers, an archive and a VS Code extension for each platform, a checksum file for each of those); the staging, check, release and download steps read it and count from it. The descriptor names the file the staging step writes that list to (`assets`) and how many assets the release being replaced published (`previousAssetCount`, which the two checks of the published release read and refuse to run without).
 
@@ -38,18 +50,24 @@ The kit refuses a candidate that changed the website's Worker (`cloudflare/`, `w
 
 Nothing is written unless every compared pair is equal; otherwise it prints which behaviour moved. The record names both commits and the digest of the paths at each, the digest of git's raw record of the change, a behaviour-neutral verdict and the digest of every stored file. `unchanged_or_reviewed` (in `lib.sh`, used by `check-inputs`, `40-dry-run`, `41-deploy` and `11-windows`) passes an unchanged path as before and a changed one only when `release.mjs review-check` finds a record that matches the two commits and both digests now: another commit, another path or a later edit matches none and is refused again. The site's go is bound to the review's digest (`REVIEW_SITE_WORKER`). `pins.dockerRelease` names the release whose Lenovo folder holds the wrapper the pin was taken from, when the previous release built nothing there.
 
-## The parts, in their fixed order
+### A change of the website's Worker made on purpose
 
-| Part | Needs | Stages (the go-gated ones need the go) |
+A new route changes what the Worker does, so no bundle comes out equal and the review above refuses it. For the website's Worker only (`site-worker`; the Windows walk stays behaviour-neutral only) the kit accepts a second verdict, `behaviour-change`: a person has read the exact patch and accepts it, and Daniel's go covers it. `node tools/rv-release/steps/review-baseline.mjs site-worker --behaviour-change --reviewer "<name>" --reason "<one line>" --old <commit> --final <commit> --out <release folder>` builds and compares nothing. It stores the patch of `git diff <old> <final> -- cloudflare/ wrangler.toml` as `reviews/site-worker/change.patch`, taken with every diff option fixed and no user or system git configuration, so the same two commits give the same bytes on every machine. `reviews/site-worker.json` keeps every binding of the neutral record (both commits, the digest of the paths at each, the digest of git's raw record of the change) and adds the reviewer, the reason and the patch with its digest; `equal` is empty.
+
+`release.mjs review-check` accepts it under the same tamper checks: another commit, other paths or a later edit refuse it, and so does a stored patch that changed or is not the patch git gives for the two commits now. The site's go is bound to the record's digest (`REVIEW_SITE_WORKER`) as before. The packet shows Daniel the change: `13-packet` puts a section "Website Worker change in this release" (who accepted it, the reason, the digest of the record and of the patch, and the patch itself) into `website-review.md` once the kit has checked the record, and `prepare` puts the same section into `release-packet.md` and lists the record and the patch among its files. `40-dry-run` binds the record only when that packet names its digest, so a record replaced after the packet was made is refused until the packet is made again.
+
+## Release parts and inputs
+
+| Part | Needs | Stages for a promoted release |
 | --- | --- | --- |
-| Windows walk (`windows`) | | prepare (go): select the route, cut, walk on Windows, record the walk |
+| Windows walk (`windows`) | | prepare: select the route, cut, walk on Windows, record the walk |
 | Merge private production (`prod`) | windows | prepare: the packet. deploy (go): private `origin/prod` moves to the candidate |
 | richview.ai (`site`) | prod | checks: the dry run and the local-edge check. deploy (go): the Worker deploy and its verification |
 | app.richview.ai (`hosted`) | prod, build | checks: the archive. deploy (go): preflight, sign-up pause, host update, mail switch. closing (go): reopen sign-up |
-| Public source and release (`public`) | windows, prod, build | prepare (go): the Windows public build. checks: stage (which also packages the Windows extension from the Windows build's programs) and kit (which checks the three extensions). deploy (go): public push, GitHub release, downloads, installer and Windows walks |
-| `build` (not selectable) | windows | the seed, the macOS and Linux archives and the macOS and Linux VS Code extensions, run when `hosted` or `public` is chosen |
+| Public source and release (`public`) | windows, prod, build | prepare: the Windows public build. checks: stage (which also packages the Windows extension from the Windows build's programs) and kit (which checks the three extensions). deploy (go): public push, GitHub release, downloads, installer and Windows walks |
+| `build` (not selectable) | bound source, candidate for Linux | the seed, the macOS and Linux archives and the macOS and Linux VS Code extensions, run when `hosted` or `public` is chosen |
 
-Each part is selectable (`--parts`), so a go can exclude one, as Daniel did with the public release. A chosen part's needs must be chosen too or have passed in an earlier run. `parts.json` is the one definition of this.
+The private Windows walk overlaps the seed and macOS build. Linux follows macOS and the cut. The public Windows build uses the private walk’s settled spend and macOS inputs. The site dry run and hosted archive check run as soon as their own inputs are ready. Each deployment part is selectable (`--parts`), so a go can exclude one, as Daniel did with the public release. A chosen part's needs must be chosen too or have passed in an earlier run. `parts.json` is the one definition of this.
 
 ## One go, bound to evidence
 

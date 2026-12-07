@@ -1,5 +1,6 @@
 // Host reason (ARC-03): the checks that run before anything is deployed (DEL-83), against the staged build and a local edge, never the live site.
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
+import { promisify } from "node:util";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -57,6 +58,10 @@ export async function siteEdge({ desc, journal, repo, scratch, home = homedir(),
 		if (failing.length) throw new Error(`${failing.length} of ${routes.summary.checked} routes and files differ at the local edge: ${failing.slice(0, 5).map(describeRow).join("; ")}${failing.length > 5 ? `; and ${failing.length - 5} more` : ""}`);
 		const checked = site.verifyLiveRoutes(routes, { cwd: worktree, webFiles: verified.files });
 		const http = await edgeProbes({ cwd: worktree, web, fetch });
+		if (desc.preparation === "promoted-full") {
+			await promisify(execFile)(process.execPath, [join(desc.dir,"../ops/site-smoke.mjs"), edge.base, join(journal.here, "staged-captures")],
+				{env: {PATH: process.env.PATH, HOME: process.env.HOME, RV_CHECK_REPO: worktree}});
+		}
 		const detail = `${checked.checked} routes and files and ${http.probes.length} probes answered by the local edge as staged; the workers.dev redirect to Cloudflare Access is checked only after the deploy`;
 		if (deps.evidence !== false) writeFileSync(join(journal.here, "predeploy-site-edge.json"), `${JSON.stringify({ at: new Date().toISOString(), edge: edge.base, files: Object.keys(verified.files).length, routes: checked.checked, probes: http.probes }, null, 1)}\n`, { mode: 0o600 });
 		return { status: "pass", detail };

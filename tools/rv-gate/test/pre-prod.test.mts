@@ -231,10 +231,14 @@ test("historical prelaunch promotion audits under its frozen policy after today'
 test("reading dev never promotes; only explicit passing-full promotion moves the exact checked head", t => {
 	const f = fixture(t); writeReceipt(f.receipt);
 	assert.deepEqual(readDev(f.cwd), { base: f.first, head: f.second, updated: false });
-	assert.equal(promoteFull(f.cwd, {receiptId: f.receipt.id}).updated, false);
+	const preview = promoteFull(f.cwd, {receiptId: f.receipt.id});
+	assert.equal(preview.updated, false);
+	assert.equal(preview.prepareRelease, undefined);
 	assert.equal(git(f.remote, "rev-parse", "pre-prod"), f.first);
 	const third = f.commit("new untested dev"); git(f.cwd,"push","-q","origin","HEAD:dev");
-	assert.equal(promoteFull(f.cwd, {receiptId:f.receipt.id,apply:true}).head, f.second);
+	const promotion = promoteFull(f.cwd, {receiptId:f.receipt.id,apply:true});
+	assert.equal(promotion.head, f.second);
+	assert.equal(promotion.prepareRelease, f.receipt.id);
 	assert.equal(git(f.remote,"rev-parse","dev"),third);
 	assert.equal(git(f.remote,"rev-parse","pre-prod"),f.second);
 	assert.equal(git(f.remote,"rev-parse","prod"),f.first);
@@ -475,7 +479,9 @@ test("affected evidence promotes only complete coverage and merge-prod accepts i
 	assert.throws(() => verify(noBuild), /exact head's passing build/);
 	writeReceipt(receipt);
 	assert.equal(promoteFull(f.cwd, {receiptId:receipt.id}).updated, false);
-	assert.equal(promoteFull(f.cwd, {receiptId:receipt.id, apply:true}).updated, true);
+	const affected = promoteFull(f.cwd, {receiptId:receipt.id, apply:true});
+	assert.equal(affected.updated, true);
+	assert.equal(affected.prepareRelease, undefined);
 	assert.deepEqual(receiptNotes<PromotionNote>(receipt.id).find(note=>note.kind==="promotion")?.affectedProof?.obligations,plan.obligations,"The frozen proof retains each commit's paused units and reasons");
 	const auditResult = audit({cwd:f.cwd, head}); assert.equal(auditResult.status, "pass", JSON.stringify(auditResult));
 	assert.equal(mergeProd({candidate:"candidate/1", go:"Daniel go 2026-11-01", cwd:f.cwd, notifyBackmergeFailure:undefined}), 0);

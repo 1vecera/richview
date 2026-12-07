@@ -8,6 +8,8 @@ import type { AddressInfo } from 'node:net';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, extname, join, resolve, sep } from 'node:path';
+import { releaseManifest } from '../cloudflare/interest-worker.ts';
+import cliRelease from './fixtures/cli-release.json' with { type: 'json' };
 import { waitForBenchmark } from '../tools/rv-gate/lib/quiet.mts';
 import { launchBrowser } from '../tools/rv-gate/lib/browser-launch.mts';
 import type { ReportHook } from './report-model.ts';
@@ -136,22 +138,37 @@ export const headersFrom = (headerRules: HeaderRule[], path: string) => {
   }
   return out;
 };
+// The site Worker reads GitHub's latest tag and its immutable manifest. Both upstream responses stay local.
+const releaseFixture: typeof fetch = async input => {
+  const url = String(input);
+  if (url === 'https://github.com/1vecera/richview/releases/latest') return Response.redirect(cliRelease.notes_url, 302);
+  if (url === `https://raw.githubusercontent.com/1vecera/richview/refs/heads/cli-updates/${cliRelease.version}.json`) return Response.json(cliRelease);
+  return new Response(null, { status: 404 });
+};
+
 // Loopback static files for local evidence: ordered URL prefixes map to directories,
 // and `route` may answer a request first by returning true.
 export async function serveStatic(roots: Record<string, string>, { port = 0, route }: StaticOptions = {}) {
   // A site build adds its exact inline-runtime hash; report-only fixture folders use the source policy.
   const stagedHeaders = roots['/'] && join(resolve(roots['/']), '_headers');
-  if (stagedHeaders && existsSync(join(resolve(roots['/']), 'richview_site_bg.wasm')) && !existsSync(stagedHeaders)) {
+  const stagedSite = roots['/'] && existsSync(join(roots['/'], 'richview_site_bg.wasm'));
+  if (stagedSite && !existsSync(stagedHeaders)) {
     throw new Error('The staged site has no _headers; rebuild it before browser verification');
   }
   const headerText = readFileSync(stagedHeaders && existsSync(stagedHeaders) ? stagedHeaders : join(root, 'assets/_headers'), 'utf8');
   const headerRules = parseHeaderRules(headerText);
   const corsPaths = new Set([...headerText.matchAll(/^(\/\S*)\n(?:[ \t]+.*\n)*?[ \t]+Access-Control-Allow-Origin: \*/gm)].map(match => match[1]));
-  const server = createServer((req, res) => {
+  const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url!, 'http://localhost');
       const path = decodeURIComponent(url.pathname);
       if (route?.(path, url, res)) return;
+      if (stagedSite && url.pathname.startsWith('/releases/')) {
+        const manifest = await releaseManifest(new Request(url, { method: req.method }), releaseFixture);
+        res.writeHead(manifest.status, Object.fromEntries(manifest.headers));
+        res.end(await manifest.text());
+        return;
+      }
       const prefix = Object.keys(roots).find(key => path.startsWith(key));
       if (!prefix) { res.writeHead(404); res.end('Not found'); return; }
       const base = resolve(roots[prefix]);

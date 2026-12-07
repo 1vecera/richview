@@ -350,3 +350,61 @@ fn the_runtime_keeps_bars_milestones_and_durations_of_the_exact_rows() {
     ];
     runtime_matches_native(&plain(), &rows);
 }
+
+/// On a phone a name column would take two fifths of the width; each name stands above its bar
+/// instead, so the bars get the whole plot, and no name is dropped.
+#[test]
+fn a_phone_gantt_gives_the_bars_the_width_and_names_them_above() {
+    let tasks = [
+        ("Winter pruning", "Vines", "2025-01-08", "2025-02-28"),
+        ("Tying the shoots", "Vines", "2025-04-14", "2025-05-30"),
+        ("Leaf thinning", "Vines", "2025-06-09", "2025-07-18"),
+        ("Netting against birds", "Vines", "2025-08-04", "2025-09-05"),
+        ("Harvest", "Harvest", "2025-09-08", "2025-10-03"),
+        ("Pressing", "Cellar", "2025-09-10", "2025-10-06"),
+        ("Fermentation", "Cellar", "2025-09-12", "2025-11-14"),
+        ("Barrel ageing", "Cellar", "2025-11-17", "2026-03-20"),
+        ("Bottling", "Cellar", "2026-03-27", "2026-03-27"),
+    ];
+    let rows: Vec<serde_json::Value> = tasks
+        .iter()
+        .map(|(t, p, s, e)| serde_json::json!({"task": t, "phase": p, "start": s, "end": e}))
+        .collect();
+    let spec = serde_json::json!({"type": "gantt", "title": "T",
+        "encoding": {"label": "task", "start": "start", "end": "end", "color": "phase"}});
+    let g = draw_at(&spec, &rows, 328.0);
+    let plot = g.panels[0].plot;
+    assert!(plot.w >= 0.85 * 328.0, "plot {} px wide", plot.w);
+    let names: Vec<_> = g.panels[0]
+        .items
+        .iter()
+        .filter_map(|i| match i {
+            richview_chart::geometry::Item::Text(t) if tasks.iter().any(|(n, ..)| *n == t.text) => Some(t),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(names.len(), tasks.len(), "every task named");
+    // Each name lies above its own bar, clear of it and much nearer it than the bar above, so it
+    // reads with its own bar.
+    let mut bars: Vec<_> = observations(&g)
+        .iter()
+        .map(|o| (o.readout.heading.clone(), o.area.unwrap()))
+        .collect();
+    bars.sort_by(|a, b| a.1.y.total_cmp(&b.1.y));
+    for (k, (heading, area)) in bars.iter().enumerate() {
+        let name = names.iter().find(|t| &t.text == heading).unwrap();
+        assert!(name.bounds.bottom() <= area.y + 0.5, "{} over its bar", name.text);
+        if let Some((_, above)) = k.checked_sub(1).map(|j| &bars[j]) {
+            let to_own = area.y - name.bounds.bottom();
+            let to_above = name.bounds.y - above.bottom();
+            assert!(
+                to_above >= 2.0 * to_own,
+                "{}: {to_own} px to its bar, {to_above} px to the one above",
+                name.text
+            );
+        }
+    }
+    // Wide figures keep the name column.
+    let wide = draw_at(&spec, &rows, 800.0);
+    assert!(wide.panels[0].plot.x > 100.0);
+}

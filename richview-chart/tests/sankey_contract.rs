@@ -458,3 +458,32 @@ fn the_runtime_keeps_the_flows_the_exact_rows_keep() {
     ];
     runtime_matches_native(&plain(), &close);
 }
+
+/// On a phone the columns stand too close for a name across the gap; a middle column's name
+/// turns to read up its node's side instead of being dropped (the docs example at 328 px).
+#[test]
+fn a_phone_sankey_names_its_middle_columns() {
+    let links = [
+        ("Harvested", "Transport", 88),
+        ("Harvested", "Field loss", 12),
+        ("Transport", "Shops", 76),
+        ("Transport", "Spoiled", 12),
+        ("Shops", "Households", 66),
+        ("Shops", "Unsold", 10),
+        ("Households", "Eaten", 52),
+        ("Households", "Binned", 14),
+    ];
+    let rows: Vec<Value> = links.iter().map(|(a, b, v)| row(a, b, json!(v))).collect();
+    let g = draw_at(&plain(), &rows, 328.0);
+    let named: Vec<&str> = g.panels[0]
+        .items
+        .iter()
+        .filter_map(|i| match i {
+            Item::Text(t) => Some(t.text.as_str()),
+            _ => None,
+        })
+        .collect();
+    for big in ["Harvested", "Transport", "Shops", "Households", "Eaten"] {
+        assert!(named.contains(&big), "{big} unnamed: {named:?}");
+    }
+}

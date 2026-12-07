@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 
 export const STAGES = ["prepare", "checks", "deploy", "closing"] as const;
 export type Stage = typeof STAGES[number];
-export type Step = {step: string; args: string[]; done?: string; outward?: string; builtin?: never};
-export type Builtin = {builtin: string; step?: never; args?: never; outward?: never};
+export type Step = {step: string; args: string[]; done?: string; after?: string[]; outward?: string; builtin?: never};
+export type Builtin = {builtin: string; after?: string[]; step?: never; args?: never; outward?: never};
 type Rollback = {title: string; command?: string; words?: string; automatic?: boolean; basis?: string; steps?: Step[]; requires?: string[]};
 export type Part = {id: string; title: string; needs: string[]; selectable?: boolean; always?: boolean; implicitFor?: string[]; gated?: Stage[]; prepare?: Step[]; checks?: (Step | Builtin)[]; deploy?: Step[]; closing?: Step[]; closingAfter?: string[]; rollback?: Rollback};
 export type PartsModel = ReturnType<typeof validateParts>;

@@ -19,7 +19,7 @@ publish:
   corrections: [{"date": "2026-10-18T09:00:00Z", "note": "Illustrative correction: the example count is 30. The earlier version used 28. Both are synthetic."}]
 ---
 
-**Example material · Synthetic observations · 18 October 2026**
+**Fictional example · Invented data · 18 October 2026**
 
 ## Keep the address; explain the revision
 
@@ -29,18 +29,18 @@ This example uses fictional counts to demonstrate correction notes. The table is
 
 ```chart
 type: bar
-title: "Illustrative count"
+title: "The corrected count is 30, not 28"
 data:
   inline:
-    - {category: "Initial", value: 28}
-    - {category: "Corrected", value: 30}
-encoding: {x: category, y: value}
+    - {edition: "First edition", count: 28}
+    - {edition: "Corrected", count: 30}
+encoding: {x: edition, y: count}
 axes:
-  x: {label: Category}
-  y: {label: "Illustrative count"}
+  y: {label: "Count"}
+highlight: {by: edition, include: ["Corrected"]}
 ```
 
-*Source: Synthetic correction example. The two values do not describe a real event.*
+*Source: Fictional data. A synthetic correction example. The two values do not describe a real event.*
 
 ## What to take away
 

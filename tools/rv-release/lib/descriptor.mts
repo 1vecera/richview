@@ -12,7 +12,7 @@ export type PartBase = {old: string; oldCandidate: string; previous: Pick<Previo
 /** A previous deployment that Daniel kept although its live check failed: his answer on the board, named by its ask, option and exact label. */
 export type KeptAfterFailedCheck = {ask: string; option: string; label: string};
 export type DescriptorInput = {
-	schema: number; name: string; tag: string; previousTag: string; binaryVersion: string;
+	schema: number; preparation?: "promoted-full"; name: string; tag: string; previousTag: string; binaryVersion: string;
 	final: string; old: string; publicBefore: string; publicBeforeScans?: string; candidate: string; oldCandidate: string; full: string; oldWorker: string;
 	route: string; windowsScope: string; dir?: string; notes: string; assets: string; previousAssetCount?: number;
 	windows: {ask: string; ceilingUsd: number; yes: string; no: string};
@@ -52,6 +52,7 @@ function checkPartBase(part: string, section: Partial<PartBase> | undefined) {
 export function parseDescriptor(input: unknown, file = "release.json") {
 	const raw = input as DescriptorInput; // Validate descriptor JSON before any release step reads it.
 	need(raw && typeof raw === "object" && raw.schema === 1, "schema must be 1");
+	need(raw.preparation === undefined || raw.preparation === "promoted-full", "unknown preparation mode");
 	need(NAME.test(raw.name ?? ""), "name must look like release-31");
 	need(TAG.test(raw.tag ?? "") && TAG.test(raw.previousTag ?? ""), "tag and previousTag must look like v3.1.0");
 	need(/^\d+\.\d+\.\d+$/.test(raw.binaryVersion ?? ""), "binaryVersion must look like 3.0.0");

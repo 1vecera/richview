@@ -19,7 +19,7 @@ publish:
 
 ## A publication you can inspect
 
-RichView News is the maintained demonstration of **RichView Publish**. Its reports use safe example material. All numerical observations are synthetic unless a story explicitly states a dated source. They are not investment research, performance benchmarks or reports about a real business.
+RichView News is a demonstration of **RichView Publish**. Every article and number here is fictional. They are not investment research, performance benchmarks or reports about a real business.
 
 The publication brings together Rich Markdown, the RichView Charts renderer and report experiences. Git holds the authored sources and ordinary editorial configuration. The reader gateway handles membership, immediate withdrawal and coherent release activation.
 

@@ -19,7 +19,7 @@ publish:
   corrections: []
 ---
 
-**Example material · Synthetic observations · 18 October 2026**
+**Fictional example · Invented data · 18 October 2026**
 
 ## Withdrawn before publication
 
@@ -32,11 +32,10 @@ type: bar
 title: "Illustrative count"
 data:
   inline:
-    - {category: "Hidden", value: 1}
-encoding: {x: category, y: value}
+    - {state: "Hidden", items: 1}
+encoding: {x: state, y: items}
 axes:
-  x: {label: Category}
-  y: {label: "Illustrative count"}
+  y: {label: "Items"}
 ```
 
 *Source: Synthetic hidden fixture.*

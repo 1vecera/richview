@@ -1,13 +1,14 @@
 //! `highlight.mute` (TYP-78): the marks `include` matches keep their colour, names and values;
-//! the rest take the style's quiet ink, lose the names and values the chart adds by itself, and
-//! paint first. On by default for line, area, bar and lollipop charts, off for a scatter. The
+//! the rest take the style's quiet ink, lose the values the chart adds by itself, and paint
+//! first. A muted line or area keeps a quiet name where room is left, since its one shared ink
+//! cannot tell it from the others; a muted bar, lollipop or point keeps none. On by default for line, area, bar and lollipop charts, off for a scatter. The
 //! marks `include` matches also take the outline every highlight takes, at rest, muted or not
 //! (FEA-CH-53).
 use super::common;
 
 use common::*;
 use richview_chart::color;
-use richview_chart::geometry::{Face, Geometry, Item, Rect, Rgba, Role, Text};
+use richview_chart::geometry::{Cmd, Face, Geometry, Item, Rect, Rgba, Role, Text};
 use richview_chart::interaction::outline as rule;
 use richview_chart::layout::ChartTheme;
 use serde_json::{Value, json};
@@ -104,11 +105,16 @@ fn a_line_chart_mutes_the_series_the_highlight_leaves_out() {
         let last_muted = lines.iter().filter(|l| l.1 != south).map(|l| l.0).max().expect("muted");
         let highlighted = lines.iter().find(|l| l.1 == south).expect("South line").0;
         assert!(last_muted < highlighted, "{width}: South paints last");
-        // Only the highlighted series is named or valued, and the legend lists only it.
+        // Only the highlighted series is valued; a muted series has at most its quiet name, and
+        // the legend lists only South.
         let texts = labels(&g);
-        assert!(!texts.is_empty(), "{width}: South keeps its name or values");
-        for t in texts {
-            assert_eq!(t.series, Some(south), "{width}: '{}' belongs to a muted series", t.text);
+        assert!(
+            texts.iter().any(|t| t.series == Some(south)),
+            "{width}: South keeps its name or values"
+        );
+        for t in texts.iter().filter(|t| t.series != Some(south)) {
+            assert_eq!(t.face, Face::Data, "{width}: '{}' is a muted series' value", t.text);
+            assert_eq!(Some(t.text.as_str()), t.series.map(|s| g.series[s].name.as_str()));
         }
         if let Some(legend) = &g.legend {
             assert_eq!(legend.entries, [south], "{width}: legend");
@@ -160,45 +166,97 @@ fn a_highlighted_bar_takes_the_outline_at_rest_muted_or_not() {
                     _ => None,
                 })
                 .expect("Gamma's bar");
+            // The ink line is a box, and the paper line under it is that box's other three sides: along the
+            // bar's base, on the plot's edge, there is no paper line to cross the bar's fill.
             let drawn = outline_rects(&g);
-            assert_eq!(
-                drawn.len(),
-                2,
-                "{width} {mute}: a paper line and an ink line, on Gamma alone"
-            );
-            for (rect, _, _) in &drawn {
-                assert_eq!(*rect, gamma, "{width} {mute}: along Gamma's bar");
-            }
-            let (_, paper_width, paper_alpha) =
-                drawn.iter().find(|d| d.1 == rule::PAPER_WIDTH).expect("the paper line");
-            let (_, ink_width, ink_alpha) = drawn.iter().find(|d| d.1 == rule::INK_WIDTH).expect("the ink line");
-            assert_eq!((*paper_width, *ink_width), (rule::PAPER_WIDTH, rule::INK_WIDTH));
+            let [(ink_rect, ink_width, ink_alpha)] = drawn.as_slice() else {
+                panic!("{width} {mute}: an ink line, on Gamma alone: {drawn:?}")
+            };
+            assert_eq!(*ink_width, rule::INK_WIDTH, "{width} {mute}: the ink line");
+            // The ink runs from Gamma's edge outward, and along the base just inside the plot, where the clip keeps it.
+            let plot = g.panels[0].plot;
+            let grown = gamma.inflate(rule::INK_MIDDLE);
+            let bottom = grown.bottom().min(plot.bottom() - rule::INK_WIDTH / 2.0);
+            let expected = Rect::new(grown.x, grown.y, grown.w, bottom - grown.y);
             assert!(
-                (paper_alpha - 1.0).abs() < 1e-6,
-                "{width} {mute}: the paper line is whole, not {paper_alpha}"
+                (ink_rect.x - expected.x).abs() < 1e-9
+                    && (ink_rect.y - expected.y).abs() < 1e-9
+                    && (ink_rect.w - expected.w).abs() < 1e-9
+                    && (ink_rect.h - expected.h).abs() < 1e-9,
+                "{width} {mute}: along Gamma's bar: {ink_rect:?}, expected {expected:?}"
+            );
+            assert!(
+                ink_rect.bottom() + ink_width / 2.0 <= plot.bottom() + 1e-9,
+                "{width} {mute}: inside the plot"
             );
             // The ink line is one opaque colour that already holds its share of ink over the paper line under it.
             assert!(
                 (ink_alpha - 1.0).abs() < 1e-6,
                 "{width} {mute}: the ink line is whole, not {ink_alpha}"
             );
-            // The paper line is drawn first, so the ink line is never under it.
-            let order: Vec<f64> = g.panels[0]
+            // The paper line goes up Gamma's left, along its top and down its right, a pixel and a half out, and
+            // ends at the plot's edge: no paper along the base, which would lie across the fill.
+            let annotations: Vec<&Item> = g.panels[0]
                 .items
                 .iter()
-                .filter_map(|i| match i {
-                    Item::Rect {
-                        stroke: Some(s),
-                        role: Role::Annotation,
-                        ..
-                    } if s.width == rule::PAPER_WIDTH || s.width == rule::INK_WIDTH => Some(s.width),
-                    _ => None,
+                .filter(|i| {
+                    matches!(
+                        i,
+                        Item::Rect {
+                            role: Role::Annotation,
+                            ..
+                        } | Item::Line {
+                            role: Role::Annotation,
+                            ..
+                        }
+                    )
                 })
                 .collect();
-            assert_eq!(
-                order,
-                [rule::PAPER_WIDTH, rule::INK_WIDTH],
-                "{width} {mute}: paper line, then ink line"
+            let [Item::Line { path, stroke, .. }, Item::Rect { .. }] = annotations.as_slice() else {
+                panic!("{width} {mute}: a paper line, then an ink line: {annotations:?}")
+            };
+            assert_eq!(stroke.width, rule::PAPER_WIDTH, "{width} {mute}: the paper line");
+            assert!(
+                (stroke.color.alpha() - 1.0).abs() < 1e-6,
+                "{width} {mute}: the paper line is whole, not {}",
+                stroke.color.alpha()
+            );
+            // Its ends lie on the bar's two sides at the plot's edge, and it reaches Gamma's top between them
+            // (the bar's top corners are rounded, so the path bends there).
+            let points: Vec<[f64; 2]> = path
+                .cmds
+                .iter()
+                .map(|c| match c {
+                    Cmd::M { p } | Cmd::L { p } | Cmd::C { p, .. } => *p,
+                    Cmd::Z => panic!("{width} {mute}: the paper line is open"),
+                })
+                .collect();
+            let (left, right) = (gamma.x - rule::PAPER_MIDDLE, gamma.right() + rule::PAPER_MIDDLE);
+            let (top, base) = (gamma.y - rule::PAPER_MIDDLE, plot.bottom() - rule::PAPER_WIDTH / 2.0);
+            let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+            let (first, last) = (points[0], points[points.len() - 1]);
+            assert!(
+                near(first[0], left) && near(first[1], base) && near(last[0], right) && near(last[1], base),
+                "{width} {mute}: up the left side and down the right: {points:?}"
+            );
+            let reach = |pick: fn(&[f64; 2]) -> f64, high: bool| {
+                points
+                    .iter()
+                    .map(pick)
+                    .fold(if high { f64::MIN } else { f64::MAX }, |a, b| {
+                        if high { a.max(b) } else { a.min(b) }
+                    })
+            };
+            assert!(
+                near(reach(|p| p[0], false), left)
+                    && near(reach(|p| p[0], true), right)
+                    && near(reach(|p| p[1], false), top)
+                    && near(reach(|p| p[1], true), base),
+                "{width} {mute}: round Gamma's sides and top, a pixel and a half out: {points:?}"
+            );
+            assert!(
+                base + stroke.width / 2.0 <= plot.bottom() + 1e-9,
+                "{width} {mute}: the paper's ends stay inside the plot"
             );
         }
     }
@@ -452,4 +510,350 @@ fn with_decals_the_highlighted_line_draws_solid_and_the_muted_ones_keep_their_da
         dashed.iter().any(|&(s, d)| s != south && d),
         "a muted line keeps its dash: {dashed:?}"
     );
+}
+
+/// How far `rect` lies from `at`: zero when it covers the point.
+fn distance(at: [f64; 2], rect: &Rect) -> f64 {
+    let dx = (rect.x - at[0]).max(at[0] - rect.right()).max(0.0);
+    let dy = (rect.y - at[1]).max(at[1] - rect.bottom()).max(0.0);
+    dx.hypot(dy)
+}
+
+/// How far the rest outline round the point at `at` reaches: its outermost circle, stroke
+/// included.
+fn outline_reach(g: &Geometry, at: [f64; 2]) -> f64 {
+    g.panels[0]
+        .items
+        .iter()
+        .filter_map(|i| match i {
+            Item::Point {
+                center,
+                radius,
+                stroke: Some(s),
+                fill: None,
+                role: Role::Annotation,
+                ..
+            } if (center[0] - at[0]).abs() < 0.01
+                && (center[1] - at[1]).abs() < 0.01
+                && (s.width == rule::PAPER_WIDTH || s.width == rule::INK_WIDTH) =>
+            {
+                Some(radius + s.width / 2.0)
+            }
+            _ => None,
+        })
+        .reduce(f64::max)
+        .expect("an outline round the point")
+}
+
+fn seven_lines() -> Vec<Value> {
+    let mut rows = Vec::new();
+    for (k, s) in ["CZ", "SK", "PL", "HU", "AT", "DE", "SI"].iter().enumerate() {
+        for x in 0..12 {
+            let v = 8.0 + 4.0 * k as f64 + (x as f64 * 0.9 + k as f64).sin() * 0.6;
+            rows.push(json!({"month": x, "share": v, "country": s}));
+        }
+    }
+    rows
+}
+
+#[test]
+fn a_muted_line_is_named_in_quiet_ink_within_the_label_budget() {
+    // Seven countries, one highlighted: every muted line is drawn in the one quiet ink, so only a
+    // name tells it from the others. At most five muted names, three on a plot under 480 px, all
+    // in the quiet ink held legible, none over another text, and no value for any of them. At
+    // 360 px the lines stand closer than a name and its clearances, so a name there could be
+    // read as its neighbour's: the budget holds and no name is forced in.
+    let rows = seven_lines();
+    let spec = json!({"type":"line","title":"CZ climbs","encoding":{"x":"month","y":"share","color":"country"},
+        "highlight":{"by":"country","include":["CZ"]}});
+    let theme = ChartTheme::default();
+    let surface = color::parse(&theme.surface).expect("surface");
+    for width in [360.0, 800.0, 1100.0] {
+        let g = draw_at(&spec, &rows, width);
+        let cz = g.series.iter().position(|s| s.key == "CZ").expect("CZ");
+        let plot = g.panels[0].plot;
+        let texts = labels(&g);
+        let muted: Vec<&&Text> = texts.iter().filter(|t| t.series.is_some_and(|s| s != cz)).collect();
+        let budget = if plot.w < 480.0 { 3 } else { 5 };
+        assert!(width < 480.0 || !muted.is_empty(), "{width}: some muted line is named");
+        assert!(
+            muted.len() <= budget,
+            "{width}: {} muted names over {budget}",
+            muted.len()
+        );
+        for t in &muted {
+            assert_eq!(t.face, Face::Data, "{width}: '{}' is a value", t.text);
+            assert!(t.bounds.inside(&plot, 0.5), "{width}: '{}' inside the plot", t.text);
+            assert!(t.color != g.series[cz].color, "{width}: '{}' in CZ's colour", t.text);
+            assert!(
+                color::contrast(t.color.oklch(), surface) >= 4.5 - 1e-6,
+                "{width}: '{}' legible",
+                t.text
+            );
+            for other in texts.iter().filter(|o| !std::ptr::eq(**o, **t)) {
+                assert!(
+                    !t.bounds.overlaps(&other.bounds, 0.0),
+                    "{width}: '{}' over '{}'",
+                    t.text,
+                    other.text
+                );
+            }
+        }
+        assert!(
+            g.dropped.iter().all(|d| d.series.is_none_or(|s| s == cz)),
+            "{width}: a muted name with no room is the author's choice, not a drop: {:?}",
+            g.dropped
+        );
+    }
+    contract(&spec, &rows);
+    // Three lines a plot's height apart leave room even at 360 px: both muted lines are named.
+    let rows = three_lines();
+    let spec = json!({"type":"line","title":"Sales by region","encoding":{"x":"x","y":"v","color":"region"},
+        "highlight":{"by":"region","include":["South"]}});
+    let g = draw_at(&spec, &rows, 360.0);
+    let mut named: Vec<&str> = labels(&g)
+        .iter()
+        .filter(|t| t.face == Face::Data && t.series.is_some_and(|s| g.series[s].key != "South"))
+        .map(|t| t.text.as_str())
+        .collect();
+    named.sort_unstable();
+    assert_eq!(named, ["North", "West"], "360: both muted lines named");
+}
+
+#[test]
+fn a_point_notes_ring_draws_over_the_highlighted_lines_casing() {
+    let rows = three_lines();
+    let south_at_two = rows
+        .iter()
+        .find(|r| r["region"] == "South" && r["x"] == 2)
+        .map(|r| r["v"].clone())
+        .expect("South at 2");
+    let spec = json!({"type":"line","title":"Sales by region","encoding":{"x":"x","y":"v","color":"region"},
+        "highlight":{"by":"region","include":["South"]},
+        "annotations":[{"kind":"point","at":{"x":2,"v":south_at_two},"text":"Launch"}]});
+    for width in [360.0, 800.0] {
+        let g = draw_at(&spec, &rows, width);
+        let items = &g.panels[0].items;
+        let ring = items
+            .iter()
+            .position(|i| {
+                matches!(
+                    i,
+                    Item::Point {
+                        role: Role::Annotation,
+                        fill: None,
+                        ..
+                    }
+                )
+            })
+            .expect("the note's ring");
+        let last_line = items
+            .iter()
+            .rposition(|i| {
+                matches!(
+                    i,
+                    Item::Line {
+                        role: Role::Mark | Role::Annotation,
+                        ..
+                    }
+                )
+            })
+            .expect("lines and their casing");
+        assert!(
+            ring > last_line,
+            "{width}: the ring ({ring}) paints after every line and casing ({last_line})"
+        );
+    }
+}
+
+#[test]
+fn a_note_on_a_highlighted_point_keeps_clear_of_its_outline_and_of_its_names_row() {
+    // The charts package's parity scatter: North is highlighted and carries a point note, so its
+    // outline is the ring the reader sees. The note keeps a gap from it, and North's name never
+    // stands level with the note across the point, where "North ◯ Airport surcharge" read as one
+    // line.
+    let rows: Vec<Value> = [
+        ("West", 20, 100),
+        ("East", 50, 190),
+        ("North", 80, 350),
+        ("South", 100, 430),
+    ]
+    .iter()
+    .map(|(n, km, cost)| json!({"route": n, "km": km, "cost": cost}))
+    .collect();
+    let spec = json!({"type":"scatter","title":"Longer trips cost more","encoding":{"x":"km","y":"cost","label":"route"},
+        "highlight":{"by":"route","include":["North"]},
+        "annotations":[{"kind":"point","at":{"km":80,"cost":350},"text":"Airport surcharge"}]});
+    for width in [360.0, 800.0, 1100.0] {
+        let g = draw_at(&spec, &rows, width);
+        let north = observations(&g)
+            .iter()
+            .find(|o| o.row == Some(2))
+            .map(|o| o.at)
+            .expect("North");
+        let reach = outline_reach(&g, north);
+        let texts: Vec<&Text> = g.panels[0]
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                Item::Text(t) => Some(t),
+                _ => None,
+            })
+            .collect();
+        let note = texts.iter().find(|t| t.text == "Airport surcharge").expect("the note");
+        let name = texts.iter().find(|t| t.text == "North").expect("North's name");
+        for t in [note, name] {
+            assert!(
+                distance(north, &t.bounds) >= reach + 2.9,
+                "{width}: '{}' {:.2} px from the outline",
+                t.text,
+                distance(north, &t.bounds) - reach
+            );
+        }
+        let level = name.bounds.y < note.bounds.bottom() && note.bounds.y < name.bounds.bottom();
+        let across = (name.bounds.right() <= north[0]) != (note.bounds.right() <= north[0]);
+        assert!(
+            !(level && across),
+            "{width}: North {:?} level with the note {:?}",
+            name.bounds,
+            note.bounds
+        );
+        // The outline is the note's ring: no second ring inside it.
+        let rings = g.panels[0]
+            .items
+            .iter()
+            .filter(|i| {
+                matches!(i, Item::Point { center, radius, role: Role::Annotation, .. }
+                    if (center[0] - north[0]).abs() < 0.01 && (center[1] - north[1]).abs() < 0.01 && *radius < reach - 2.0)
+            })
+            .count();
+        assert_eq!(rings, 0, "{width}: one ring round North");
+    }
+}
+
+#[test]
+fn a_highlighted_lollipops_value_keeps_clear_of_its_outline() {
+    let rows: Vec<Value> = [
+        ("Blackcap", 38.0),
+        ("Goldfinch", 27.0),
+        ("Wood pigeon", 19.0),
+        ("Robin", 6.0),
+        ("Blackbird", -4.0),
+        ("House sparrow", -12.0),
+        ("Starling", -23.0),
+        ("Greenfinch", -31.0),
+        ("Swift", -41.0),
+    ]
+    .iter()
+    .map(|(x, v)| json!({"species": x, "change": v}))
+    .collect();
+    let spec = json!({"type":"lollipop","title":"Swifts fell furthest","encoding":{"x":"species","y":"change"},
+        "highlight":{"by":"species","include":["Swift"]}});
+    // Swift's dot ends near the plot's left edge: on a narrow plot its value has no place past the
+    // outline and is dropped, as one past the dot alone was; from 500 px it is shown.
+    for width in (320..=1300).step_by(20).map(f64::from) {
+        let g = draw_at(&spec, &rows, width);
+        let swift = observations(&g)
+            .iter()
+            .find(|o| o.row == Some(8))
+            .map(|o| o.at)
+            .expect("Swift");
+        let reach = outline_reach(&g, swift);
+        let Some(value) = labels(&g).into_iter().find(|t| t.face == Face::Figures) else {
+            assert!(width < 500.0, "{width}: Swift's value shown");
+            assert!(g.dropped.iter().any(|d| d.text == "−41"), "{width}: the drop recorded");
+            continue;
+        };
+        assert_eq!(value.text, "−41");
+        assert!(
+            distance(swift, &value.bounds) >= reach + 2.9,
+            "{width}: the value {:.2} px from the outline",
+            distance(swift, &value.bounds) - reach
+        );
+    }
+    contract(&spec, &rows);
+}
+
+#[test]
+fn a_muted_line_an_authors_note_names_takes_no_second_name() {
+    let rows = three_lines();
+    let spec = json!({"type":"line","title":"Sales by region","encoding":{"x":"x","y":"v","color":"region"},
+        "highlight":{"by":"region","include":["South"]},
+        "annotations":[{"kind":"text","at":{"x":1,"v":12},"text":"North"}]});
+    for width in [360.0, 1100.0] {
+        let g = draw_at(&spec, &rows, width);
+        let norths: Vec<Role> = g.panels[0]
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                Item::Text(t) if t.text == "North" => Some(t.role),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(norths, [Role::Annotation], "{width}: North named once, by its note");
+    }
+    // A note reading the series' first words names it too ("Median" for "Median 2005-2024"); one
+    // that only shares the start of a word does not.
+    let rows: Vec<Value> = three_lines()
+        .into_iter()
+        .map(|mut r| {
+            if r["region"] == "North" {
+                r["region"] = json!("North 2005-2024");
+            }
+            r
+        })
+        .collect();
+    for (note, second) in [("North", false), ("Nor", true)] {
+        let spec = json!({"type":"line","title":"Sales by region","encoding":{"x":"x","y":"v","color":"region"},
+            "highlight":{"by":"region","include":["South"]},
+            "annotations":[{"kind":"text","at":{"x":1,"v":12},"text":note}]});
+        let g = draw_at(&spec, &rows, 1100.0);
+        let named = labels(&g).iter().any(|t| t.text == "North 2005-2024");
+        assert_eq!(named, second, "note '{note}': a second name {second}");
+    }
+}
+
+#[test]
+fn a_muted_name_keeps_off_the_authors_rules() {
+    // The charts package's parity line: SK runs just under the 25% target rule.
+    let rows: Vec<Value> = [
+        ("2026-02-01", "CZ", 0.201),
+        ("2026-03-01", "CZ", 0.288),
+        ("2026-04-01", "CZ", 0.31),
+        ("2026-02-01", "SK", 0.23),
+        ("2026-03-01", "SK", 0.22),
+        ("2026-04-01", "SK", 0.24),
+    ]
+    .iter()
+    .map(|(d, c, v)| json!({"date": d, "country": c, "share": v}))
+    .collect();
+    let spec = json!({"type":"line","title":"CZ leads since March","encoding":{"x":"date","y":"share","color":"country"},
+        "highlight":{"by":"country","include":["CZ"]},"axes":{"y":{"label":"Share","format":"percent"}},
+        "annotations":[{"kind":"point","at":{"date":"2026-03-01","share":0.288},"text":"Price cut"},
+            {"kind":"line","at":{"y":0.25},"text":"Target"}]});
+    for width in [360.0, 800.0] {
+        let g = draw_at(&spec, &rows, width);
+        let sk = g.series.iter().position(|s| s.key == "SK").expect("SK");
+        let rule = g.panels[0]
+            .items
+            .iter()
+            .find_map(|i| match i {
+                Item::Line {
+                    path,
+                    role: Role::Annotation,
+                    stroke,
+                    ..
+                } if !stroke.dash.is_empty() => path.bounds(),
+                _ => None,
+            })
+            .expect("the target rule");
+        for t in labels(&g).into_iter().filter(|t| t.series == Some(sk)) {
+            assert!(
+                !t.bounds.overlaps(&rule.inflate(2.0), 0.0),
+                "{width}: SK's name {:?} on the rule {rule:?}",
+                t.bounds
+            );
+        }
+    }
+    contract(&spec, &rows);
 }

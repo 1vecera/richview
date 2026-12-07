@@ -1,0 +1,9 @@
+Update the installer-owned CLI and SQL worker, or restore the previous release
+
+Usage: richview update [OPTIONS]
+
+Options:
+      --rollback         Restore the previous installation without downloading anything
+      --allow-downgrade  Permit a manual update when the latest release is older than this installation
+      --auto <AUTO>      Install updates silently during the daily check, or return to notifications [possible values: on, off]
+  -h, --help             Print help

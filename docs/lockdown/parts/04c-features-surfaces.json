@@ -3645,6 +3645,27 @@
 				}
 			],
 			"conflicts": "DEL-78 proposes a pass rate over three runs per product at each candidate and weekly on `dev`; this card proposes the `pre-prod` head instead, where DEL-81 runs the long suites, and adds the score fields, the task set and the history. Where weekly runs sit is for DEL-78 to settle. Both wait on INT-69, which is unanswered. Each run uses agent subscription capacity, and whether a run on an Opus model counts toward DEL-81's limit of two Opus agents at once is open. INT-80 and INT-82 are unanswered; this card holds only if they keep telemetry out of real use."
+		},
+		{
+			"id": "FEA-SF-67",
+			"kind": "feature",
+			"importance": "important",
+			"refId": "F-CLI-COMMANDS",
+			"component": "C-APP-CLI",
+			"group": "CLI",
+			"title": "Verified updates for native installations",
+			"question": "Should the native CLI check for a release and update its installer-owned package?",
+			"why": "An installed CLI needs to tell its owner when a new release is available and preserve a working installation during an upgrade.",
+			"proposed": "On interactive runs, check richview.ai at most once a day without a client identifier, version or platform. Skip CI and redirected output, and honor RICHVIEW_NO_UPDATE_CHECK=1. Notify by default. The update command verifies the platform archive size and SHA-256, preserves installer ownership and the previous package, supports rollback and explicit downgrades, and can opt into automatic installation. The public release publishes its versioned manifest after verifying its GitHub assets. The release tag matches the workspace version.",
+			"confidence": "inferred",
+			"sources": [
+				{
+					"label": "Native installer ownership and release checks",
+					"ref": "scripts/install.sh, scripts/install.ps1, tools/rv-release/parts.json",
+					"date": "2026-12-04"
+				}
+			],
+			"conflicts": "Extends the command list in FEA-SF-01 and the native installer in INT-71. The daily release request carries no usage data (INT-80)."
 		}
 	]
 }

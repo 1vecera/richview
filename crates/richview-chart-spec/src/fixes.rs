@@ -777,6 +777,31 @@ pub const FIXES: &[(&str, &str)] = &[
     ),
     #[cfg(feature = "report-fixes")]
     (
+        "table.row-format",
+        "Make each row match one `rows` rule, or remove the rule that matches it second.",
+    ),
+    #[cfg(feature = "report-fixes")]
+    (
+        "table.pivot-duplicate",
+        "Set `pivot.aggregate`, such as mean or sum, or add the dimension that tells the rows apart to `pivot.rows` or `pivot.columns`.",
+    ),
+    #[cfg(feature = "report-fixes")]
+    (
+        "table.pivot-total",
+        "Set `pivot.aggregate`, such as sum or mean, or remove `totals` and `subtotals`.",
+    ),
+    #[cfg(feature = "report-fixes")]
+    (
+        "table.mark-nothing",
+        "Check the rule's `best`, `where`, `within` and `columns` against the table's data, or remove the rule.",
+    ),
+    #[cfg(feature = "report-fixes")]
+    (
+        "table.sections-fold",
+        "Remove `max_rows` from a table with sections or subtotals, or split it into smaller tables.",
+    ),
+    #[cfg(feature = "report-fixes")]
+    (
         "security.runtime-url",
         "Use the embedded runtime, or a root-relative path or an https base without credentials, query or fragment.",
     ),

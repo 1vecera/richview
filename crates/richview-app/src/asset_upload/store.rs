@@ -1,6 +1,7 @@
 //! Store profiles name where assets go; credentials come from the environment or the AWS shared
 //! credentials file and never from a profile.
 use super::{AssetError, io_error};
+use crate::storage::xdg_dir;
 use reqwest::Url;
 use richview_core::Visibility;
 use rusty_s3::{Bucket, Credentials, UrlStyle};
@@ -262,19 +263,6 @@ pub(super) fn journal_dir() -> Result<PathBuf, AssetError> {
     xdg_dir("XDG_STATE_HOME", ".local/state", "LOCALAPPDATA")
         .map(|dir| dir.join("richview/uploads"))
         .ok_or_else(|| AssetError::invalid("Set XDG_STATE_HOME or HOME for the upload journal"))
-}
-
-/// `variable` when it is absolute, then `fallback` below `HOME`, then the folder the Windows
-/// variable `windows` names, where `HOME` is usually unset.
-fn xdg_dir(variable: &str, fallback: &str, windows: &str) -> Option<PathBuf> {
-    let absolute = |name: &str| {
-        std::env::var_os(name)
-            .map(PathBuf::from)
-            .filter(|dir| dir.is_absolute())
-    };
-    absolute(variable)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(fallback)))
-        .or_else(|| absolute(windows))
 }
 
 /// Loads a named profile and resolves its credentials.

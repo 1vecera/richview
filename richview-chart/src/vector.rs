@@ -289,15 +289,22 @@ fn cue_of(g: &Geometry, s: usize, swatch: Swatch) -> Option<Cue> {
                 series,
                 ..
             } if *series == Some(s) => {
-                if let Some(stroke) = stroke {
-                    marker.get_or_insert(Marker {
-                        radius: *radius,
-                        shape: *shape,
-                        fill: *f,
-                        stroke: stroke.clone(),
-                    });
-                } else if let Some(f) = f.as_ref().filter(|f| f.hatch.is_some()) {
-                    fill.get_or_insert((*f, false));
+                let hatched = f.as_ref().filter(|f| f.hatch.is_some());
+                match (hatched, stroke) {
+                    // A round dot tells its series by its hatch, as a packed bubble does, so the
+                    // key shows that hatch in a round swatch; an outline alone would not.
+                    (Some(f), _) if *shape == Shape::Circle || stroke.is_none() => {
+                        fill.get_or_insert((*f, false));
+                    }
+                    (_, Some(stroke)) => {
+                        marker.get_or_insert(Marker {
+                            radius: *radius,
+                            shape: *shape,
+                            fill: *f,
+                            stroke: stroke.clone(),
+                        });
+                    }
+                    _ => {}
                 }
             }
             _ => {}

@@ -6,7 +6,7 @@
 //! The state itself is internal to the report runtime (FEA-BR-07).
 
 use crate::block::ChartBlock;
-use crate::layout::{ChartTheme, Options, layout};
+use crate::layout::{ChartTheme, Options, Room, layout};
 use crate::rows;
 use crate::svg::escape;
 use crate::time;
@@ -24,6 +24,9 @@ pub struct Resolved {
 pub const DEFAULT_SPEED: f64 = 800.0;
 /// The most states `check` resolves per chart (FEA-BR-33).
 pub const STATE_LIMIT: usize = 1000;
+/// The most selector states laid out to find the room a plot keeps in all of them
+/// ([`Controls::room`]); a chart with more keeps each state's own room.
+pub const ROOM_STATES: usize = 48;
 
 /// How a selector shows its options (FEA-BR-06).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -531,6 +534,76 @@ impl Controls {
         opts
     }
 
+    /// The states a reader can choose between with the selectors, each at its playback's first
+    /// frame (a playback's frames already share their scales, FEA-BR-31); `None` when there is
+    /// only one, or more than [`ROOM_STATES`].
+    fn selector_states(&self) -> Option<Vec<State>> {
+        let (all, total) = self.states(STATE_LIMIT);
+        if total > STATE_LIMIT {
+            return None;
+        }
+        let mut states: Vec<State> = Vec::new();
+        for state in all {
+            let selectors = self.selectors(&state);
+            if !states.contains(&selectors) {
+                states.push(selectors);
+            }
+            if states.len() > ROOM_STATES {
+                return None;
+            }
+        }
+        (states.len() > 1).then_some(states)
+    }
+
+    /// The room the plot keeps on each side so it stands still whichever state the reader
+    /// chooses: the most any selector state needs, laid out at `base.width` (Daniel, 4 December
+    /// 2026: "all of the charts should be constant"). `None` for a chart with one state or
+    /// more than [`ROOM_STATES`], whose states each keep their own room.
+    pub fn room(&self, chart: &Value, rows: &[Value], theme: &ChartTheme, base: &Options) -> Option<Room> {
+        let base = Options {
+            room: None,
+            ..base.clone()
+        };
+        let states = self.selector_states()?;
+        Room::widest(states.iter().filter_map(|state| {
+            let opts = self.options(chart, rows, state, theme, &base);
+            let resolved = self.chart(chart, rows, state)?;
+            Some(layout(&resolved.block, &resolved.rows, theme, &opts))
+        }))
+    }
+
+    /// [`Controls::room`] over typed columns.
+    pub fn room_columns(
+        &self,
+        chart: &Value,
+        columns: &crate::columns::View<'_>,
+        theme: &ChartTheme,
+        base: &Options,
+    ) -> Option<Room> {
+        use crate::layout::{Prepared, layout_columns_prepared_reusing};
+        let base = Options {
+            room: None,
+            ..base.clone()
+        };
+        let states = self.selector_states()?;
+        Room::widest(states.iter().filter_map(|state| {
+            let opts = self.options_columns(chart, columns, state, theme, &base);
+            let resolved = self.chart_columns(chart, columns, state)?;
+            let subset = crate::columns::View {
+                kept: Some(&resolved.kept),
+                ..*columns
+            };
+            Some(layout_columns_prepared_reusing(
+                &resolved.block,
+                &subset,
+                theme,
+                &opts,
+                &Prepared::default(),
+                Vec::new(),
+            ))
+        }))
+    }
+
     /// The state as the engine draws it; `None` when the chosen view is not a chart.
     pub fn chart(&self, chart: &Value, rows: &[Value], state: &State) -> Option<Resolved> {
         let (view, kept) = self.resolve(chart, rows, state, false);
@@ -719,6 +792,90 @@ fn control_button(kind: &str, label: &str, toggle: bool) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// A bar chart whose two measures label their axis in very different widths, as the
+    /// two-tower report's hit rate (percent) and NDCG (small decimals) do.
+    fn measures(orientation: &str) -> (Value, Vec<Value>) {
+        let chart = json!({
+            "type": "bar", "title": "T",
+            "encoding": {"x": "depth", "y": "share", "color": "model"},
+            "style": {"orientation": orientation},
+            "axes": {"y": {"label": "Share", "format": "percent"}},
+            "controls": [
+                {"kind": "filter", "id": "list", "field": "list", "label": "List",
+                 "options": ["unseen", "all"]},
+                {"kind": "metric", "id": "measure", "label": "Measure", "options": [
+                    {"value": "share", "label": "Share", "field": "share",
+                     "axis": {"label": "Share", "format": "percent"}},
+                    {"value": "count", "label": "Count", "field": "count",
+                     "axis": {"label": "Count of viewers in the test days"}}]}
+            ]
+        });
+        let mut rows = Vec::new();
+        for (list, scale) in [("unseen", 1.0_f64), ("all", 9.0)] {
+            for (i, depth) in ["top 10", "top 100"].iter().enumerate() {
+                for (j, model) in ["popular", "corrected"].iter().enumerate() {
+                    let k = (i * 2 + j + 1) as f64;
+                    rows.push(json!({"list": list, "depth": depth, "model": model,
+                        "share": 0.02 * k * scale.min(4.0), "count": 1250.0 * k * scale * scale}));
+                }
+            }
+        }
+        (chart, rows)
+    }
+
+    #[test]
+    fn a_plot_stands_still_in_every_state_its_controls_reach() {
+        for orientation in ["vertical", "horizontal", "combo"] {
+            let (chart, rows) = if orientation == "combo" {
+                // A combo's bars and line keep an axis each, the right one laid out apart.
+                let (mut chart, mut rows) = measures("vertical");
+                chart["type"] = json!("combo");
+                chart["encoding"] = json!({"x": "depth", "y": "share", "line": "life"});
+                chart["style"] = json!({"ratio": "2:1"});
+                rows.retain(|row| row["model"] == "popular");
+                for (i, row) in rows.iter_mut().enumerate() {
+                    row["life"] = json!(60.0 + i as f64);
+                }
+                (chart, rows)
+            } else {
+                measures(orientation)
+            };
+            let controls = Controls::parse(&chart, &rows);
+            let theme = ChartTheme::default();
+            let base = Options {
+                width: 640.0,
+                ..Options::default()
+            };
+            let room = controls.room(&chart, &rows, &theme, &base);
+            assert!(room.is_some(), "{orientation}: four states share a room");
+            let plots = |room: Option<Room>| -> Vec<crate::geometry::Rect> {
+                let (states, _) = controls.states(STATE_LIMIT);
+                states
+                    .iter()
+                    .map(|state| {
+                        let opts = Options {
+                            room,
+                            ..controls.options(&chart, &rows, state, &theme, &base)
+                        };
+                        let resolved = controls.chart(&chart, &rows, state).unwrap();
+                        layout(&resolved.block, &resolved.rows, &theme, &opts).panels[0].plot
+                    })
+                    .collect()
+            };
+            // Without the room the plot moves with the axis labels: the case this guards.
+            let alone = plots(None);
+            assert!(
+                alone.iter().any(|p| p != &alone[0]),
+                "{orientation}: the fixture's states need different room: {alone:?}"
+            );
+            // With it, 0 px of movement in any state.
+            let still = plots(room);
+            for plot in &still {
+                assert_eq!(plot, &still[0], "{orientation}: {still:?}");
+            }
+        }
+    }
 
     fn gapminder() -> (Value, Vec<Value>) {
         let chart = json!({

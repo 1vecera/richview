@@ -65,6 +65,13 @@ fn validate_site(site: &Site) -> Result<()> {
     if site.title.trim().is_empty() || site.title.len() > 120 || site.description.len() > 500 {
         return Err("Site needs a short title and description".into());
     }
+    if site
+        .banner
+        .as_deref()
+        .is_some_and(|b| b.trim().is_empty() || b.chars().count() > 160)
+    {
+        return Err("banner must be one line of up to 160 characters".into());
+    }
     if !site.base_url.starts_with("https://")
         || site
             .base_url
@@ -316,6 +323,7 @@ pub fn build_with_connectors(
         let mut assets = BTreeMap::new();
         let mut cover_lead = richview_share::Lead::None;
         let mut thumbnail = None;
+        let mut card_chart = false;
         let chart_svg: Option<String>;
         let company: richview_core::CompanyBrand;
         let content = {
@@ -399,7 +407,7 @@ pub fn build_with_connectors(
             }
             // The first chart doubles as the front-page lead visual: a standalone, self-styled
             // SVG served under the same image sandbox as covers.
-            if let Some((chart, svg)) = first_chart(&report.html, &report.charts)
+            if let Some((chart, svg)) = first_chart(&report.html, &report.charts, THUMBNAIL_WIDTH)
                 && !assets.contains_key(THUMBNAIL)
             {
                 assets.insert(
@@ -412,6 +420,17 @@ pub fn build_with_connectors(
                     )?,
                 );
                 thumbnail = Some(chart);
+            }
+            // The same chart laid out again at card width leads the story's card in Latest, so
+            // its text is drawn at its own size rather than scaled down from the lead's.
+            if let Some((_, svg)) = first_chart(&report.html, &report.charts, CARD_CHART_WIDTH)
+                && !assets.contains_key(presentation::CARD_CHART)
+            {
+                assets.insert(
+                    presentation::CARD_CHART.into(),
+                    put(svg.into_bytes(), "image/svg+xml", &mut objects, &mut data)?,
+                );
+                card_chart = true;
             }
             chart_svg = richview_share::chart_svg(&report.charts);
             report.html
@@ -464,20 +483,34 @@ pub fn build_with_connectors(
             &mut objects,
             &mut data,
         )?;
+        if let Some(chart) = thumbnail.as_mut() {
+            chart.narrow = card_chart;
+        }
         let mut item = Item {
             title: title.clone(),
             source: format!("items/{}/report.rmd", entry.file_name().to_string_lossy()),
             route: route.clone(),
             article: String::new(),
             content,
-            card: presentation::card(&site, &meta, &title, &route),
+            card: presentation::card(
+                &site,
+                &meta,
+                &title,
+                &route,
+                &presentation::CardVisual::choose(&meta, card_chart),
+            ),
             lead: presentation::lead(&site, &meta, &title, &route, thumbnail.as_ref()),
             stat: presentation::stat(&meta, &route),
             meta,
             assets,
         };
         item.article = put(
-            presentation::article(&site, &item).into_bytes(),
+            presentation::article(
+                &site,
+                &item,
+                presentation::reading_minutes(prose_words(&source)),
+            )
+            .into_bytes(),
             "text/html; charset=utf-8",
             &mut objects,
             &mut data,
@@ -502,7 +535,7 @@ pub fn build_with_connectors(
             site.title.clone(),
             "/",
             format!(
-                "<h1 class=\"sr-only\">{}</h1><section class=\"intro\"><p class=\"mission\">{}</p><p class=\"dateline\"><!--PUBLISH:DATELINE--></p></section><!--PUBLISH:FIGURES--><!--PUBLISH:LEAD--><section class=\"latest\" aria-labelledby=\"latest\"><h2 class=\"list-title\" id=\"latest\">Latest</h2><div class=\"rows\"><!--PUBLISH:ITEMS--></div><!--PUBLISH:PAGINATION--></section>",
+                "<h1 class=\"sr-only\">{}</h1><section class=\"intro\"><p class=\"mission\">{}</p><p class=\"dateline\"><!--PUBLISH:DATELINE--></p></section><!--PUBLISH:LEAD--><section class=\"numbers\" aria-labelledby=\"numbers\"><h2 class=\"kicker\" id=\"numbers\">In numbers</h2><!--PUBLISH:FIGURES--></section><section class=\"latest\" aria-labelledby=\"latest\"><h2 class=\"list-title\" id=\"latest\">Latest</h2><div class=\"rows cards\"><!--PUBLISH:ITEMS--></div><!--PUBLISH:PAGINATION--></section>",
                 escape(&site.title),
                 escape(&site.description)
             ),
@@ -589,6 +622,32 @@ pub fn build_with_connectors(
 const THUMBNAIL: &str = "thumbnail.svg";
 /// Lead visuals are about 480 CSS pixels wide.
 const THUMBNAIL_WIDTH: f64 = 480.0;
+/// Cards in the front page's Latest grid are about 360 CSS pixels wide.
+const CARD_CHART_WIDTH: f64 = 360.0;
+
+/// Words a reader reads in a Rich Markdown source: its prose, without the frontmatter and fenced blocks.
+fn prose_words(source: &str) -> usize {
+    let source = source.replace("\r\n", "\n");
+    let body = source
+        .strip_prefix("---\n")
+        .and_then(|rest| rest.split_once("\n---\n"))
+        .map_or(source.as_str(), |(_, body)| body);
+    let mut fenced = false;
+    body.lines()
+        .filter(|line| {
+            if line.trim_start().starts_with("```") {
+                fenced = !fenced;
+                return false;
+            }
+            !fenced
+        })
+        .map(|line| {
+            line.split_whitespace()
+                .filter(|w| w.chars().any(char::is_alphanumeric))
+                .count()
+        })
+        .sum()
+}
 
 /// The end of the element that starts at `start`, counting nested elements of the same tag.
 fn element_end(html: &str, start: usize, tag: &str) -> Option<usize> {
@@ -674,6 +733,7 @@ fn base64(bytes: &[u8]) -> String {
 fn first_chart(
     html: &str,
     charts: &[serde_json::Value],
+    width: f64,
 ) -> Option<(presentation::LeadChart, String)> {
     use richview_chart::block::ChartBlock;
     use richview_chart::layout::{Options, layout};
@@ -702,7 +762,7 @@ fn first_chart(
     theme.figures_font = None;
     theme.motion = false;
     let base = Options {
-        width: THUMBNAIL_WIDTH,
+        width,
         lang: payload.lang.clone(),
         colors: payload.colors.clone(),
         ..Options::default()
@@ -771,6 +831,7 @@ fn first_chart(
             title: caption,
             source,
             legend,
+            narrow: false,
         },
         svg,
     ))
@@ -779,6 +840,13 @@ fn first_chart(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reading_time_counts_prose_and_skips_frontmatter_and_blocks() {
+        let source = "---\ntitle: Four words here now\n---\n\nOne two three.\n\n```chart\ntitle: Not read\n```\n\n| a | b |\n|---|---|\n";
+        assert_eq!(prose_words(source), 5);
+        assert_eq!(prose_words(&source.replace('\n', "\r\n")), 5);
+    }
 
     #[test]
     fn compact_line_keeps_published_lead_svg() {
@@ -811,8 +879,18 @@ mod tests {
             ..legacy.clone()
         };
         let html = "<figure class=\"rv-chart\" id=\"c\"></figure>";
-        let a = first_chart(html, &[serde_json::to_value(legacy).unwrap()]).unwrap();
-        let b = first_chart(html, &[serde_json::to_value(compact).unwrap()]).unwrap();
+        let a = first_chart(
+            html,
+            &[serde_json::to_value(legacy).unwrap()],
+            THUMBNAIL_WIDTH,
+        )
+        .unwrap();
+        let b = first_chart(
+            html,
+            &[serde_json::to_value(compact).unwrap()],
+            THUMBNAIL_WIDTH,
+        )
+        .unwrap();
         assert_eq!(a.0.title, b.0.title);
         assert_eq!(a.0.legend, b.0.legend);
         assert_eq!(a.1, b.1);
@@ -830,7 +908,7 @@ mod tests {
             ..Default::default()
         };
         let report = richview_core::document::render(source, &options).unwrap();
-        let (chart, svg) = first_chart(&report.html, &report.charts).unwrap();
+        let (chart, svg) = first_chart(&report.html, &report.charts, THUMBNAIL_WIDTH).unwrap();
         assert_eq!(chart.title, "Rate & share");
         assert_eq!(chart.source.as_deref(), Some("Source: invented."));
         let names: Vec<&str> = chart.legend.iter().map(|(n, _)| n.as_str()).collect();
@@ -840,7 +918,7 @@ mod tests {
         assert!(svg.contains("data:font/woff2;base64,d09GMg"));
         assert!(svg.ends_with("</style></svg>") && svg.contains("<path"));
         assert!(!svg.contains("Second"));
-        assert!(first_chart("<p>No charts</p>", &[]).is_none());
+        assert!(first_chart("<p>No charts</p>", &[], THUMBNAIL_WIDTH).is_none());
     }
 
     #[test]

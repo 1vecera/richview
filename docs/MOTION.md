@@ -54,6 +54,7 @@ Touch and pointer focus follow the same rules. A tap (a touch that moves less th
 | --- | --- |
 | Data update | Marks keyed by series and observation move to their new geometry in 450 ms `move`, with axes interpolating on the same timeline. Exiting marks fade in 200 ms `out`; entering marks then fade and grow in 300 ms `out`. |
 | Series toggle | A hidden series fades out in 150 ms `out`, then the value domain re-fits in 400 ms `move`; showing a series reverses the order. |
+| Control switch | A metric or filter control moves the marks to their new geometry in 600 ms `move`. The plot stays where it is: a chart with selector controls lays out every state they reach (up to 48) and gives each the widest room on every side, so a longer axis label never shifts the plot or its columns. The old state's axis labels, ticks and gridlines hand over to the new ones in the middle quarter of the glide (about 150 ms), drawn under the marks. |
 | Zoom and reset | Brush, buttons, keys, double-click, Escape and reset animate window and value domain together in 450 ms `move`. The window interpolates in log span about the fixed point, so the focal point stays still. |
 | Wheel, trackpad, pinch | Each event retargets a 120 ms `out` glide from the current window; dragging pans 1:1 with the pointer. |
 | Story steps | Zoom about the focal point in 800 ms `move`, axes in sync; annotations follow when the zoom settles. |

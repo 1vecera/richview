@@ -285,18 +285,68 @@ pub(crate) fn byline(frontmatter: &Value, lang: &str) -> String {
     }
 }
 
-/// The colophon, one line in the footer (FEA-RP-06); a style hides it with `colophon: hide`.
+/// The colophon, one quiet line at the end of the report, on its right (FEA-RP-06): the whole
+/// phrase is the link, so its accessible name says where it leads. A style hides it with
+/// `colophon: hide`.
 pub(crate) fn colophon(style: &Value) -> &'static str {
     if style.get("colophon").and_then(Value::as_str) == Some("hide") {
         ""
     } else {
-        "<p class=\"rv-report__colophon\">Made with <a href=\"https://richview.ai\">RichView</a></p>"
+        "<p class=\"rv-report__colophon\"><a href=\"https://richview.ai\">Made with RichView</a></p>"
     }
+}
+
+/// The report's own slim bar above it on a screen (FEA-RP-03 as amended): the company's mark and
+/// name from the style (STY-72) followed by the report's title, or the title alone when the style
+/// names no company. A lockup mark, which carries the name, stands alone once the runtime has
+/// copied it in. The report runtime shows the bar only when the report is not in a frame and no host
+/// has put its own bar above the report, pins it to the top of the window as it pins the host's bar,
+/// and copies the header's validated mark into it, so the file holds the image once. Without the
+/// runtime, in print, in a PDF and on a deck there is no bar.
+pub(crate) fn brand_bar(company: &str, title: &str, lockup: bool) -> String {
+    // A branded bar names the report too, from the start (Daniel, 4 Dec: "also title in the header
+    // bar"); it ends in an ellipsis where it does not fit. Screen readers have it in the heading.
+    let (name, slot) = if company.is_empty() {
+        (escape(title), String::new())
+    } else {
+        (
+            escape(company),
+            format!(
+                "<span class=\"rv-report__bar-title\" aria-hidden=\"true\">{}</span>",
+                escape(title)
+            ),
+        )
+    };
+    let class = if lockup && !company.is_empty() {
+        "rv-report__bar rv-report__bar--lockup"
+    } else {
+        "rv-report__bar"
+    };
+    format!(
+        "<div class=\"{class}\" hidden data-rv-pin><div class=\"rv-report__bar-in\"><span class=\"rv-report__bar-mark\" aria-hidden=\"true\"></span><span class=\"rv-report__bar-name\">{name}</span>{slot}</div></div>"
+    )
 }
 
 #[cfg(test)]
 mod tests {
-    use super::csp;
+    use super::{brand_bar, csp};
+
+    #[test]
+    fn the_bar_names_the_company_or_else_the_report_and_escapes_both() {
+        let branded = brand_bar("North & <West>", "Q3", false);
+        assert!(
+            branded.contains("<span class=\"rv-report__bar-name\">North &amp; &lt;West&gt;</span>")
+        );
+        assert!(
+            branded.contains("<span class=\"rv-report__bar-title\" aria-hidden=\"true\">Q3</span>")
+        );
+        assert!(branded.contains("hidden data-rv-pin>"));
+        let plain = brand_bar("", "<Q3>", true);
+        assert!(!plain.contains("--lockup"));
+        assert!(brand_bar("North", "Q3", true).contains("rv-report__bar rv-report__bar--lockup"));
+        assert!(plain.contains("<span class=\"rv-report__bar-name\">&lt;Q3&gt;</span>"));
+        assert!(!plain.contains("rv-report__bar-title"));
+    }
 
     #[test]
     fn an_external_runtime_may_connect_to_its_own_origin_and_an_embedded_one_to_nothing() {

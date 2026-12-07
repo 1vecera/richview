@@ -722,7 +722,7 @@ Keys print in alphabetical order on one line, and `learn` prints plain text. Cap
 | `richview_validate` | `source` or `input_path`, `report_folder`, `theme`, `styles`, `data` | Read-only |
 | `richview_check` | The same, plus `chart_width` from 240 to 4096 | Read-only |
 | `richview_publish` | The same, plus `server` (required), `token` and `slug` | Reaches the network |
-| `richview_learn` | `section`: `grammar`, `chart-contract`, `style`, `workflow`, `anti-slop` or `slides` | Read-only |
+| `richview_learn` | `section`: `grammar`, `chart-contract`, `tables`, `style`, `workflow`, `anti-slop` or `slides` | Read-only |
 | `richview_asset_put` | `path` and `store` (required), `public`, `type` | Reaches the network |
 | `richview_asset_verify` | `asset` (required), `store`, `hash` | Reaches the network; read-only |
 

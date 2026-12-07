@@ -764,8 +764,22 @@ pub fn field_issues_with_columns(
                 .flatten()
                 .enumerate()
             {
-                if let Some(key) = column.get("key").and_then(Value::as_str) {
+                // A sparkline column draws other columns and needs no data of its own.
+                if let Some(key) = column.get("key").and_then(Value::as_str)
+                    && column.get("spark").is_none()
+                {
                     check(format!("columns[{index}].key"), key, &[]);
+                }
+                for (at, name) in column
+                    .pointer("/spark/from")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .enumerate()
+                {
+                    if let Some(name) = name.as_str() {
+                        check(format!("columns[{index}].spark.from[{at}]"), name, &[]);
+                    }
                 }
             }
             if let Some(key) = value.pointer("/sort/key").and_then(Value::as_str) {
@@ -780,6 +794,57 @@ pub fn field_issues_with_columns(
             {
                 if let Some(name) = name.as_str() {
                     check(format!("total[{index}]"), name, &[]);
+                }
+            }
+            for path in ["sections", "pivot.value"] {
+                let pointer = format!("/{}", path.replace('.', "/"));
+                if let Some(name) = value.pointer(&pointer).and_then(Value::as_str) {
+                    check(path.into(), name, &[]);
+                }
+            }
+            if let Some(name) = value.get("entities").and_then(Value::as_str) {
+                check("entities".into(), name, &[]);
+            }
+            for list in ["rows", "columns"] {
+                for (index, name) in value
+                    .pointer(&format!("/pivot/{list}"))
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .enumerate()
+                {
+                    if let Some(name) = name.as_str() {
+                        check(format!("pivot.{list}[{index}]"), name, &[]);
+                    }
+                }
+            }
+            for (list, map) in [("rows", "match"), ("mark", "where"), ("highlight", "where")] {
+                for (index, rule) in value
+                    .get(list)
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .enumerate()
+                {
+                    for key in rule
+                        .get(map)
+                        .and_then(Value::as_object)
+                        .into_iter()
+                        .flat_map(Map::keys)
+                    {
+                        check(format!("{list}[{index}].{map}.{key}"), key, &[]);
+                    }
+                    for (at, name) in rule
+                        .get("columns")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .enumerate()
+                    {
+                        if let Some(name) = name.as_str() {
+                            check(format!("{list}[{index}].columns[{at}]"), name, &[]);
+                        }
+                    }
                 }
             }
         }

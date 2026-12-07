@@ -294,9 +294,13 @@ pub(super) fn frame_with(
     let (ascent, _) = font.vertical();
     let horizontal = plan.horizontal;
     let n = plan.names.len().max(1);
+    // A chart with reader controls keeps the room its widest state needs on every side, so a
+    // switch never moves the plot.
+    let room = ctx.opts.room.unwrap_or_default();
     let gutter = if horizontal { plan.gutter(outer.w) } else { 0.0 };
     let top =
-        outer.y + plan.title_room + lh + 4.0 + lh / 2.0 + if secondary.is_some() && horizontal { lh } else { 0.0 };
+        (outer.y + plan.title_room + lh + 4.0 + lh / 2.0 + if secondary.is_some() && horizontal { lh } else { 0.0 })
+            .max(outer.y + room.top);
     let right_extra = if secondary.is_some() && !horizontal { 40.0 } else { 0.0 };
     let estimate = (outer.w - 80.0 - right_extra).max(1.0) / n as f64;
     let layout = if horizontal {
@@ -332,7 +336,7 @@ pub(super) fn frame_with(
         CategoryLayout::OneLine => 1,
     } as f64;
     let bottom_room = name_rows * lh + LABEL_GAP + if horizontal { lh } else { 0.0 };
-    let plot_h = (outer.bottom() - top - bottom_room).max(MIN_PLOT * 0.5);
+    let plot_h = (outer.bottom() - top - bottom_room.max(room.bottom)).max(MIN_PLOT * 0.5);
     let value_len = if horizontal { outer.w - gutter - 16.0 } else { plot_h };
     let value = axis::value_axis_room(
         &ValueSpec {
@@ -364,7 +368,8 @@ pub(super) fn frame_with(
     let right_room = value2
         .as_ref()
         .filter(|_| !horizontal)
-        .map_or(6.0, |a| a.widest(&ctx.style.figures, size) + LABEL_GAP + 2.0);
+        .map_or(6.0, |a| a.widest(&ctx.style.figures, size) + LABEL_GAP + 2.0)
+        .max(room.right);
     let plot = if horizontal {
         let first_w = value
             .labels
@@ -377,10 +382,11 @@ pub(super) fn frame_with(
             .chain(value2.iter().flat_map(|a| a.labels.last()))
             .map(|l| ctx.style.figures.width(l, size) / 2.0)
             .fold(0.0, f64::max);
-        let left = outer.x + gutter.max(first_w);
-        Rect::new(left, top, outer.right() - left - last_w - super::TICK_EDGE, plot_h)
+        let left = outer.x + gutter.max(first_w).max(room.left);
+        let right = (last_w + super::TICK_EDGE).max(room.right);
+        Rect::new(left, top, outer.right() - left - right, plot_h)
     } else {
-        let left = outer.x + value.widest(&ctx.style.figures, size) + LABEL_GAP;
+        let left = outer.x + (value.widest(&ctx.style.figures, size) + LABEL_GAP).max(room.left);
         Rect::new(left, top, outer.right() - left - right_room, plot_h)
     };
     let mut items = Vec::new();

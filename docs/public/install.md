@@ -31,7 +31,7 @@ The installer verifies the archive and installs into a new `.richview` folder in
 - **Not signed yet.** The programs carry no code signature. The PowerShell command installs them without the download mark that SmartScreen checks. On Windows 11 with Smart App Control turned on, unsigned programs may be blocked; that has not been tested.
 - **PDF output** prints through Microsoft Edge, which comes with Windows, or through Chrome or Chromium; see [HTML and PDF export](https://richview.ai/docs/export).
 - **SQL data sources** run in a confined worker, as on Linux and macOS. The [data guide](https://richview.ai/docs/data#query-through-a-native-connector) says how Windows copies the database for it.
-- **Update** by uninstalling and running the install command again. **Uninstall** with `powershell -ExecutionPolicy Bypass -File "$HOME\.richview\uninstall.ps1" -Uninstall`. Your reports and RichView state are kept; remove any PATH entry you added yourself.
+- **Update** with `richview update`. See [updating the CLI](https://richview.ai/docs/updating) for rollback and older installs. **Uninstall** with `powershell -ExecutionPolicy Bypass -File "$HOME\.richview\uninstall.ps1" -Uninstall`. Your reports and RichView state are kept. Remove any PATH entry you added yourself.
 <!-- windows-preview:end -->
 
 <!-- repository-public:start -->
@@ -66,7 +66,7 @@ Exported HTML also carries its font notices. The build stages the website and ed
 
 ## Update
 
-The installer does not overwrite an existing `~/.richview`. To move to the latest release, run the uninstall command below and then the install command again. Your reports and RichView state are kept.<!-- windows-preview:start --> On Windows, follow [Windows](https://richview.ai/docs/install#windows) above.<!-- windows-preview:end -->
+Run `richview update` to install the latest release. For silent updates, rollback, or a copy installed before the update command was available, see [updating the CLI](https://richview.ai/docs/updating).
 
 ## Uninstall
 

@@ -14,7 +14,7 @@ publish:
   updated: "2026-10-18T09:00:00Z"
   state: "published"
   audience: "public"
-  figure: {value: "84%", label: "South completion rate, the highest once eligibility is counted", as_of: "Synthetic, Oct 2026"}
+  figure: {value: "84%", label: "South completion rate, the highest once eligibility is counted", as_of: "Fictional · Oct 2026"}
   kind: "report"
   aliases: []
   corrections: []
@@ -22,7 +22,7 @@ publish:
   cover_alt: "An editorial diagram contrasting a numerator and its denominator."
 ---
 
-**Example material · Synthetic observations · 18 October 2026**
+**Fictional example · Invented data · 18 October 2026**
 
 ## When the denominator moves
 
@@ -32,20 +32,20 @@ In this invented example, North has more completed orders than South. Once we di
 
 ```chart
 type: bar
-title: "Completion rate (%)"
+title: "South completes the most once eligibility is counted"
 data:
   inline:
-    - {category: "North", value: 78}
-    - {category: "South", value: 84}
-    - {category: "East", value: 72}
-    - {category: "West", value: 81}
-encoding: {x: category, y: value}
+    - {region: "North", rate: 78}
+    - {region: "South", rate: 84}
+    - {region: "East", rate: 72}
+    - {region: "West", rate: 81}
+encoding: {x: region, y: rate}
 axes:
-  x: {label: Category}
-  y: {label: "Completion rate (%)"}
+  y: {label: "Completion rate", unit: "%", min: 0, max: 100}
+highlight: {by: region, include: ["South"]}
 ```
 
-*Source: The percentages are fictional. Each represents 100 eligible opportunities, so the chart can be read directly as completions per hundred.*
+*Source: Fictional data. The percentages are invented. Each represents 100 eligible opportunities, so the chart can be read directly as completions per hundred.*
 
 A real export would come from a file such as `https://data.example.org/exports/completion/2026/10/eligible_opportunities_by_region_and_channel.csv`, with one row per region and channel:
 

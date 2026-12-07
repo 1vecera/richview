@@ -124,6 +124,17 @@ fn auth_plain() -> &'static str {
     })
 }
 
+/// The RichView lockup, the mark and the wordmark as one outlined drawing: the site header's own
+/// `<svg>`, so every page of the app wears the file Daniel approved and no page sets the word in a font.
+fn lockup() -> &'static str {
+    static LOCKUP: OnceLock<&'static str> = OnceLock::new();
+    LOCKUP.get_or_init(|| {
+        let start = HEADER.find("<svg").expect("site header has its lockup");
+        let end = start + HEADER[start..].find("</svg>").expect("lockup closes") + "</svg>".len();
+        &HEADER[start..end]
+    })
+}
+
 fn auth_header() -> &'static str {
     static HEAD: OnceLock<String> = OnceLock::new();
     HEAD.get_or_init(|| {
@@ -582,7 +593,8 @@ pub struct Notice {
     /// Where sign-in returns to: a report address sent here from the report origin.
     #[serde(default)]
     next: String,
-    /// Hosted report list: `mine`, `shared` or `org`; anything else shows all.
+    /// Hosted report list: `mine`, `shared` or `org`; anything else shows all. A report's page:
+    /// `change` opens it on the words for the agent.
     #[serde(default)]
     show: String,
     /// Hosted report list: words the title must contain.
@@ -2867,6 +2879,29 @@ mod hosted_response_tests {
                 );
             }
         }
+    }
+
+    /// The wordmark is drawn, not set in a font: the app's lockup holds exactly the paths of the
+    /// approved file, the mark first and then the eight letters, and the favicon's dot sits level
+    /// with the lowest bar (its centre, 244.04, is the middle of y 218.34 to 269.73).
+    #[test]
+    fn the_lockup_is_the_approved_file_and_the_favicon_dot_sits_on_the_lowest_bar() {
+        fn paths(svg: &str) -> Vec<&str> {
+            svg.split("<path d=\"")
+                .skip(1)
+                .map(|rest| &rest[..rest.find('"').unwrap()])
+                .collect()
+        }
+        let approved = include_str!("../../../../assets/brand/richview-lockup.svg");
+        assert_eq!(paths(approved).len(), 13);
+        assert_eq!(paths(lockup()), paths(approved));
+        assert!(!lockup().contains("<text") && !lockup().contains("font"));
+        let favicon = include_str!("../../../../assets/landing/favicon.svg");
+        assert!(favicon.contains("M93.12,269.73H0v-51.39h93.12"));
+        assert!(
+            favicon.contains("<circle cx=\"242.88\" cy=\"244.04\" r=\"25.7\"/>"),
+            "{favicon}"
+        );
     }
 
     #[tokio::test]

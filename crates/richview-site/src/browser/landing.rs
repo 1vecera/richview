@@ -543,7 +543,8 @@ fn mark(f: Frame, c: Colors, scale: f64) -> Pose {
         lines,
         dot: Dot {
             x: ox + 242.88 * s,
-            y: oy + 218.33 * s,
+            // Level with the lowest bar: its centre, 3 * 72.78 + 51.39 / 2 in the mark's box.
+            y: oy + 244.04 * s,
             r: 25.7 * s,
             color: c.blue,
             opacity: 1.0,

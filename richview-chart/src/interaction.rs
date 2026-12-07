@@ -169,25 +169,35 @@ pub fn rotates(kind: &str) -> bool {
 
 /// The outline every highlighted mark takes, in every chart type and every style, light and
 /// dark (FEA-CH-53, as the draft card DRAFT-37 amends it; Daniel, 28 November 2026: "every
-/// highlight gets the black outline"). It is one treatment and nothing else: a paper line under
-/// an ink line, the ink being the style's own text ink. No ring in the mark's colour, no band,
-/// glow, edge or border marks a highlight.
+/// highlight gets the black outline"; 4 December 2026: the outline "at the edge of the point
+/// instead of having a wide gap in between"). It is one treatment and nothing else: an ink line,
+/// the style's own text ink, that starts at the mark's visible edge and runs outward, over a
+/// paper line that lies under it and shows past it. No paper lies between the mark and the ink,
+/// and no ring in the mark's colour, band, glow, edge or border marks a highlight.
 pub mod outline {
-    /// The ink line's width in CSS pixels, and the share of the ink it keeps over the paper line under
-    /// it (the engine draws it as one opaque colour that already holds that share).
+    /// The ink line's width in CSS pixels, from the mark's edge outward, and the share of the ink
+    /// it keeps over the paper line under it (the engine draws it as one opaque colour that
+    /// already holds that share).
     pub const INK_WIDTH: f64 = 1.5;
     pub const INK_ALPHA: f64 = 0.85;
-    /// The paper line's width: it lies under the ink line and past it, so the outline reads on
-    /// any mark and any neighbour.
-    pub const PAPER_WIDTH: f64 = 3.5;
-    /// Around a dot, where the paper line and the ink line start past the dot's edge: the ink
-    /// ring stands clear of the dot, a paper gap between them.
-    pub const DOT_PAPER_GAP: f64 = 0.5;
-    pub const DOT_INK_GAP: f64 = 2.5;
+    /// Where the paper line starts past the mark's edge, under the ink line so its soft inner edge
+    /// never shows between the ink and the mark, and its width: it reaches 1 px past the ink, so
+    /// the outline reads against any neighbour.
+    pub const PAPER_GAP: f64 = 0.5;
+    pub const PAPER_WIDTH: f64 = 2.0;
+    /// How far past the mark's edge each line's middle lies: the ink line's, then the paper line's.
+    pub const INK_MIDDLE: f64 = INK_WIDTH / 2.0;
+    pub const PAPER_MIDDLE: f64 = PAPER_GAP + PAPER_WIDTH / 2.0;
+    /// Where a mark's own colour is nearly the ink (within `DARK_CONTRAST`:1 of it, as Hand-drawn's
+    /// marks and the darkest series are), an outline flush with it would only read as the mark
+    /// grown: the ink line starts `DARK_GAP` past its edge instead, the paper showing between
+    /// (Daniel, 4 December 2026).
+    pub const DARK_CONTRAST: f64 = 1.5;
+    pub const DARK_GAP: f64 = 1.0;
     /// Along a line, how much wider than the line the ink line and the paper line are drawn, so
-    /// the outline is a casing on both sides of it.
-    pub const LINE_INK_EXTRA: f64 = 3.0;
-    pub const LINE_PAPER_EXTRA: f64 = 5.0;
+    /// the outline is a casing on both sides of it with the same reach as round any other mark.
+    pub const LINE_INK_EXTRA: f64 = 2.0 * INK_WIDTH;
+    pub const LINE_PAPER_EXTRA: f64 = 2.0 * (PAPER_GAP + PAPER_WIDTH);
 }
 
 /// Where a hovered, tapped or keyboard-selected mark takes the [`outline`], by the chart's type,
@@ -465,13 +475,15 @@ mod emphasis_tests {
     }
 
     #[test]
-    fn the_outline_is_one_ink_line_over_a_paper_line_that_reaches_past_it() {
+    fn the_outline_starts_at_the_marks_edge_and_its_paper_reaches_past_the_ink() {
         assert_eq!(outline::INK_WIDTH, 1.5);
-        assert_eq!(outline::PAPER_WIDTH, 3.5);
+        assert_eq!(outline::PAPER_WIDTH, 2.0);
         const {
-            assert!(outline::PAPER_WIDTH > outline::INK_WIDTH);
-            assert!(outline::DOT_PAPER_GAP < outline::DOT_INK_GAP);
-            // A casing is wider than the line on both sides, the paper wider than the ink.
+            // The paper line starts under the ink line and ends past it.
+            assert!(outline::PAPER_GAP > 0.0 && outline::PAPER_GAP < outline::INK_WIDTH);
+            assert!(outline::PAPER_GAP + outline::PAPER_WIDTH > outline::INK_WIDTH);
+            // A casing reaches as far past a line as the outline does past any other mark.
+            assert!(outline::LINE_INK_EXTRA == 2.0 * outline::INK_WIDTH);
             assert!(outline::LINE_PAPER_EXTRA > outline::LINE_INK_EXTRA);
         }
     }

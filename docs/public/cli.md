@@ -14,6 +14,7 @@ Continue from [your first report](https://richview.ai/docs/first-report). Run th
 richview learn
 richview learn grammar
 richview learn chart-contract
+richview learn tables
 richview learn style
 richview learn workflow
 richview learn anti-slop

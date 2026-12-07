@@ -413,7 +413,9 @@ if (h.browser.browserType().name() === 'chromium') {
 // The empty box keeps to its room in a narrow table: the headings stand where they stood.
 await check('300: the filter box of a narrow table with a longer label keeps to one line', async () => {
   const viewport = { width: 300, height: 900 };
-  const headTop = (page: import('playwright').Page) => page.locator('.rv-table').first().evaluate(t => t.querySelector('thead')!.getBoundingClientRect().top + scrollY);
+  // Where the layout puts the headings: a block below the first screen waits under a small entrance shift
+  // (`transform`), which moves its box on the screen but nothing around it, so it is not measured.
+  const headTop = (page: import('playwright').Page) => page.locator('.rv-table').first().evaluate(t => { let y = 0; for (let e: Element | null = t.querySelector('thead'); e; e = (e as HTMLElement).offsetParent) y += (e as HTMLElement).offsetTop; return y; });
   // A page that runs scripts whose runtime has not started: the first paint, with the box's room.
   const stalled = await h.browser.newContext({ viewport });
   await stalled.addInitScript(() => { Object.defineProperty(window, 'WebAssembly', { value: undefined, configurable: true }); });
@@ -455,7 +457,9 @@ const unzip = (bytes: Buffer) => {
   }
   return files;
 };
-const headingTops = (page: import('playwright').Page) => page.locator('.rv-table').evaluateAll(all => all.map(t => t.querySelector('thead')!.getBoundingClientRect().top + scrollY));
+// Where the layout puts each table's headings, whatever entrance shift (`transform`) a block below the first screen
+// still waits under: the shift moves its box on the screen and nothing around it.
+const headingTops = (page: import('playwright').Page) => page.locator('.rv-table').evaluateAll(all => all.map(t => { let y = 0; for (let e: Element | null = t.querySelector('thead'); e; e = (e as HTMLElement).offsetParent) y += (e as HTMLElement).offsetTop; return y; }));
 
 for (const width of [1100, 390]) {
   // The static page: scripts run, the runtime has not started, so no tool is there to be dead.

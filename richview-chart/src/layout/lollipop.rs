@@ -249,7 +249,17 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
             // `auto_annotations: false` draws none and records no drop.
             if !multi && ctx.block.auto_annotations && !ctx.mutes_mark(p.row, p.group) {
                 let text = numbers::value(p.value, &label_format);
-                let gap = r + 4.0;
+                // A highlighted dot's outline is its edge as the reader sees it, so the value
+                // keeps its gap from the outline, not from the dot under it (FEA-CH-53).
+                let edge = if ctx.outlines_mark(p.row, p.group) {
+                    marks
+                        .last()
+                        .and_then(crate::outline::point_reach)
+                        .map_or(r, |reach| reach.max(r))
+                } else {
+                    r
+                };
+                let gap = edge + 4.0;
                 let beyond = if frame.horizontal {
                     let (x, anchor) = if up {
                         (end + gap, Anchor::Start)

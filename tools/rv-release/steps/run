@@ -9,6 +9,16 @@ L=${RV_RELEASE_DIR:-}; if [[ -z $L && -n $D ]]; then L=$(dirname "$D"); fi
 H="$L/go-record-${sha:0:8}"; mkdir -p "$H"
 [[ ! -L $H && -O $H && $(stat -f %Lp "$H") = 700 ]] || { echo "Unsafe owner, permissions or link at $H; inspect it before journaling." >&2; exit 2; }
 if [[ -e "$H/steps.tsv" && $(awk -F '\t' '$1=="FINAL"{print $2;exit}' "$H/steps.tsv") != "$sha" ]]; then echo "SHA collision at $H/steps.tsv. Preserve the existing journal." >&2; exit 2; fi
+# A manually started promoted step and the orchestrator take the same exclusive directory.
+if [[ -z ${RV_RELEASE_RUNNER_PID:-} ]] && [[ $(jq -r '.preparation // ""' "$D") = promoted-full ]]; then
+  mkdir "$H/runner.lock" || { echo 'Release journal already claimed' >&2; exit 75; }
+  trap 'rm -f "$H/runner.lock/pid"; rmdir "$H/runner.lock"' EXIT
+  export RV_RELEASE_RUNNER_PID=$$
+  printf '%s\n' "$$" > "$H/runner.lock/pid"
+fi
+if [[ -d $H/runner.lock && $(cat "$H/runner.lock/pid" 2>/dev/null) != "${RV_RELEASE_RUNNER_PID:-manual}" ]]; then
+  echo 'An orchestrator owns this journal. See runner.lock before starting another step.' >&2; exit 75
+fi
 KITROOT=$(dirname "$S")
 # The part a step belongs to (parts.json); steps outside every part, such as the first two, belong to "shared".
 part_of() { jq -r --arg s "$1" --arg a "${2:-}" '[.parts[] | select(any((.prepare, .checks, .deploy, .closing, .rollback.steps)[]?; .step == $s and (.args | join(" ")) == $a)) | .id] as $exact | if ($exact | length) > 0 then $exact[0] else ([.parts[] | select(any((.prepare, .checks, .deploy, .closing, .rollback.steps)[]?; .step == $s)) | .id] | first // "shared") end' "$KITROOT/parts.json"; }
@@ -26,4 +36,6 @@ held() { local part need; part=$(part_of "$n" "$*"); for need in shared "$part" 
 case "$n" in recover-*|90-rollback|c-rollback|cleanup-snapshots) ;; *) if held; then exit 1; fi;; esac
 case "$n" in 11-windows|32w-public-walk|49-archive|49b-preflight|50-mail-window|reopen-signup-after-privacy|recover-*|cleanup-snapshots) runner=(bash);; *) runner=(env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN -u RICHVIEW_SMTP_PASSWORD bash);; esac
 if "${runner[@]}" "$S/$n.sh" "$@"; then exit 0; else rc=$?; fi
+# A duplicate invocation did no work and must not latch the part running under the first claim.
+if [[ $n = 17-linux && $rc = 75 ]]; then exit "$rc"; fi
 failed "$n" "$rc" "$@"

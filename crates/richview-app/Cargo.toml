@@ -37,6 +37,7 @@ fs2 = "0.4"
 pulldown-cmark = { version = "0.13", default-features = false }
 tower-http = { version = "0.6", features = ["compression-gzip", "compression-br"] }
 flate2 = "1"
+tar = "0.4"
 bytes = "1"
 fastrand = "2"
 futures-util = "0.3"

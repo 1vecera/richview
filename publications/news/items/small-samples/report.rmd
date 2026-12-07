@@ -14,13 +14,13 @@ publish:
   updated: "2026-10-18T09:00:00Z"
   state: "published"
   audience: "public"
-  figure: {value: "48", label: "Observed requests in August, the latest month", as_of: "Aug 2026"}
+  figure: {value: "49", label: "Observed requests in October, the latest month", as_of: "Fictional · Oct 2026"}
   kind: "report"
   aliases: []
   corrections: []
 ---
 
-**Example material · Synthetic observations · 18 October 2026**
+**Fictional example · Invented data · 18 October 2026**
 
 ## The shape is only half the evidence
 
@@ -30,22 +30,21 @@ Our fictional series records a monthly count at a small service desk. The modest
 
 ```chart
 type: line
-title: "Observed requests"
+title: "Six months of requests at one small desk"
 data:
   inline:
-    - {category: "May", value: 41}
-    - {category: "Jun", value: 45}
-    - {category: "Jul", value: 43}
-    - {category: "Aug", value: 48}
-    - {category: "Sep", value: 46}
-    - {category: "Oct", value: 49}
-encoding: {x: category, y: value}
+    - {month: "May", requests: 41}
+    - {month: "Jun", requests: 45}
+    - {month: "Jul", requests: 43}
+    - {month: "Aug", requests: 48}
+    - {month: "Sep", requests: 46}
+    - {month: "Oct", requests: 49}
+encoding: {x: month, y: requests}
 axes:
-  x: {label: Category}
-  y: {label: "Observed requests"}
+  y: {label: "Requests a month", min: 0}
 ```
 
-*Source: Synthetic example, authored on 18 October 2026. No real customers or service desk are represented.*
+*Source: Fictional data. Synthetic example, authored on 18 October 2026. No real customers or service desk are represented.*
 
 ## What to take away
 

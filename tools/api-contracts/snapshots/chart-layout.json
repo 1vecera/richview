@@ -93,6 +93,7 @@
           "# [ serde ( skip_serializing_if = \"Option::is_none\" ) ] pub view : Option < [ f64 ; 2 ] >",
           "# [ serde ( skip_serializing_if = \"std::ops::Not::not\" ) ] pub aside : bool",
           "pub fit : Option < Fit >",
+          "# [ serde ( skip_serializing_if = \"Option::is_none\" ) ] pub room : Option < Room >",
           "pub derived : Vec < crate : : derived : : Derived >",
           "# [ serde ( skip_serializing_if = \"std::collections::BTreeMap::is_empty\" ) ] pub grids : std : : collections : : BTreeMap < String , crate : : payload : : Quant >"
         ],
@@ -104,6 +105,18 @@
         "declaration": "# [ derive ( Default ) ] pub struct Prepared",
         "publicFields": [],
         "privateFields": true
+      },
+      {
+        "name": "Room",
+        "kind": "struct",
+        "declaration": "# [ derive ( Debug , Clone , Copy , PartialEq , Serialize , Deserialize , Default ) ] pub struct Room",
+        "publicFields": [
+          "pub left : f64",
+          "pub top : f64",
+          "pub right : f64",
+          "pub bottom : f64"
+        ],
+        "privateFields": false
       },
       {
         "name": "authored_view",
@@ -153,6 +166,31 @@
             "name": "paired",
             "kind": "fn",
             "declaration": "pub fn paired ( ) - > ( Self , Self )"
+          }
+        ]
+      },
+      {
+        "name": "impl Room",
+        "kind": "impl",
+        "types": [
+          "Room"
+        ],
+        "declaration": "impl Room",
+        "members": [
+          {
+            "name": "max",
+            "kind": "fn",
+            "declaration": "pub fn max ( self , other : Room ) - > Room"
+          },
+          {
+            "name": "of",
+            "kind": "fn",
+            "declaration": "pub fn of ( geometry : & crate : : geometry : : Geometry ) - > Option < Room >"
+          },
+          {
+            "name": "widest",
+            "kind": "fn",
+            "declaration": "pub fn widest ( layouts : impl IntoIterator < Item = crate : : geometry : : Geometry > ) - > Option < Room >"
           }
         ]
       },

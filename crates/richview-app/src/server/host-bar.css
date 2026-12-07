@@ -1,17 +1,27 @@
 /* The report host's bar above a hosted report (host_bar.rs). It ships inline with the report and takes the
    report's own page, ink, rule, link and interface font from the variables the report sets on :root, with
    RichView's paper and ink where a report has none, so it belongs to the page in every theme, light or dark.
-   Every rule sits under .rv-host-bar so the report's styles and the bar's never meet. It is static at the
-   top: it scrolls away with the page and never covers the report. Whom the report comes from shows as a face
-   after the mark, as the app shows people and organizations, and the ways on are buttons in the app's 4px
-   corners, the next step filled. Under 640px it keeps to one 44px line:
+   Every rule sits under .rv-host-bar so the report's styles and the bar's never meet; the only rules outside
+   it move the report's own sticky parts (contents rail, scrolly stage) below the bar, keep anchors clear
+   of it and leave out the report's own bar, whose place this one takes. A bar that waits hidden (a docs
+   report, until the runtime has checked it is in no frame) keeps its room, empty, so nothing below it
+   moves when the runtime shows it; with scripts off it shows as it is. Without the report runtime it is
+   static at the top and scrolls away with the page. The runtime
+   marks it [data-live] and pins it: it sticks to the top of the window the whole time the reader scrolls,
+   in both directions, on its rule line and with no shadow, so it never moves and covers nothing the reader
+   can read (the rail, the stage and anchors sit below it). Once the report's title has scrolled behind it
+   ([data-titled]) the title takes the message's place. Reduced motion swaps without sliding; print, decks
+   and frames have no pinned bar. Whom the report
+   comes from shows as a face after the mark, as the app shows people and organizations, and the ways on are
+   buttons in the app's 4px corners, the next step filled. Under 640px it keeps to one 44px line:
    the .rv-wide clauses give way to the .rv-narrow ones, and what still does not fit ends in an ellipsis. */
 .rv-host-bar { all: initial; display: block; box-sizing: border-box; width: 100%; background: #f2eee7; background: color-mix(in oklch, var(--rv-bg, #faf9f6) 95%, var(--rv-ink, #1f1c19)); border-bottom: 1px solid var(--rv-rule, #ddd5c9); color: var(--rv-ink, #1f1c19); font: 400 13.5px/1.4 var(--rv-font-ui, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif); -webkit-font-smoothing: antialiased; }
 .rv-host-bar *, .rv-host-bar *::before { box-sizing: border-box; }
-.rv-host-bar p, .rv-host-bar nav, .rv-host-bar span, .rv-host-bar strong, .rv-host-bar a { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: normal; text-transform: none; text-shadow: none; }
+.rv-host-bar p, .rv-host-bar nav, .rv-host-bar span, .rv-host-bar strong, .rv-host-bar a, .rv-host-bar button { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: normal; text-transform: none; text-shadow: none; }
 .rv-host-bar .rv-in { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 20px; max-width: 1280px; min-height: 44px; margin: 0 auto; padding: 6px clamp(16px, 4.4vw, 56px); }
 .rv-host-bar .rv-says { display: flex; align-items: center; gap: 10px; min-width: 0; margin: 0; }
 .rv-host-bar svg { flex: none; width: 16px; height: 16px; color: var(--rv-link, #1a6dac); }
+.rv-host-bar svg.rv-icon { width: 15px; height: 15px; color: currentColor; }
 .rv-host-bar strong { font-weight: 600; }
 .rv-host-bar .rv-sep { flex: none; width: 1px; height: 18px; background: var(--rv-rule, #ddd5c9); }
 .rv-host-bar .rv-face { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--rv-link, #1a6dac); color: var(--rv-bg, #fff); font-size: 10.5px; font-weight: 600; line-height: 1; letter-spacing: .02em; }
@@ -21,19 +31,40 @@
 .rv-host-bar .rv-vis { display: inline-flex; align-items: center; gap: 5px; margin-left: 4px; padding: 1px 8px 1px 7px; border: 1px solid var(--rv-rule, #ddd5c9); border-radius: 999px; background: var(--rv-bg, #fffefb); font-weight: 600; font-size: 12px; white-space: nowrap; vertical-align: 1px; }
 .rv-host-bar .rv-vis::before { content: ""; width: 7px; height: 7px; border: 1.5px solid var(--rv-ink-soft, #5e5750); border-radius: 50%; }
 .rv-host-bar .rv-go { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
-.rv-host-bar a { display: inline-flex; align-items: center; min-height: 30px; padding: 0 12px; border: 1px solid var(--rv-rule, #ddd5c9); border-radius: 4px; background: var(--rv-bg, #fffefb); color: var(--rv-ink, #1f1c19); font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; transition: border-color 150ms ease-out, background-color 150ms ease-out; }
-.rv-host-bar a:hover { border-color: var(--rv-ink-soft, #5e5750); color: var(--rv-ink, #1f1c19); }
-.rv-host-bar a:focus-visible { outline: 2px solid var(--rv-link, #1a6dac); outline-offset: 2px; border-radius: 4px; }
+.rv-host-bar a, .rv-host-bar button { display: inline-flex; align-items: center; min-height: 30px; padding: 0 12px; gap: 6px; border: 1px solid var(--rv-rule, #ddd5c9); border-radius: 4px; background: var(--rv-bg, #fffefb); color: var(--rv-ink, #1f1c19); font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer; transition: border-color 150ms ease-out, background-color 150ms ease-out; }
+.rv-host-bar a:hover, .rv-host-bar button:hover { border-color: var(--rv-ink-soft, #5e5750); color: var(--rv-ink, #1f1c19); }
+.rv-host-bar a:focus-visible, .rv-host-bar button:focus-visible { outline: 2px solid var(--rv-link, #1a6dac); outline-offset: 2px; border-radius: 4px; }
 .rv-host-bar a.rv-pill { border-color: var(--rv-link, #1a6dac); background: var(--rv-link, #1a6dac); color: var(--rv-bg, #fff); }
 .rv-host-bar a.rv-pill:hover { border-color: var(--rv-ink, #155a8f); background: var(--rv-ink, #155a8f); color: var(--rv-bg, #fff); }
+.rv-host-bar [hidden], .rv-host-bar[data-rv-framed] { display: none !important; }
+.rv-host-bar[hidden] { visibility: hidden; }
+@media (scripting: none) { .rv-host-bar[hidden] { visibility: visible; } }
+.rv-host-bar ~ .rv-report__bar { display: none; }
+.rv-host-bar .rv-swap { display: grid; min-width: 0; }
+.rv-host-bar .rv-swap > span { grid-area: 1 / 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 2px 0; transition: opacity 160ms ease-out, transform 160ms ease-out, visibility 0s linear 0s; }
+.rv-host-bar .rv-title { font-weight: 600; opacity: 0; transform: translateY(6px); visibility: hidden; }
+.rv-host-bar[data-titled] .rv-msg { opacity: 0; transform: translateY(-6px); visibility: hidden; transition-delay: 0s, 0s, 160ms; }
+.rv-host-bar[data-titled] .rv-title { opacity: 1; transform: none; visibility: visible; }
+.rv-host-bar[data-live] { position: sticky; top: 0; z-index: 30; }
+.rv-host-bar button[data-copied] { border-color: var(--rv-link, #1a6dac); color: var(--rv-link, #1a6dac); }
+html[data-rv-bar] { scroll-padding-top: 72px; }
+html[data-rv-bar] .rv-report--toc > .rv-toc { top: calc(2rem + 45px); max-height: calc(100vh - 4rem - 45px); }
+html[data-rv-bar] .rv-scrolly__stage { top: 45px; }
+@media (min-width: 900px) { html[data-rv-bar] .rv-scrolly__stage { top: calc(1.5rem + 45px); } }
+@media (prefers-reduced-motion: reduce) {
+  .rv-host-bar .rv-swap > span { transition: none; }
+  .rv-host-bar .rv-title, .rv-host-bar[data-titled] .rv-msg { transform: none; }
+}
+@media print { .rv-host-bar { display: none !important; } }
 @media (max-width: 639px) {
   .rv-host-bar { font-size: 13px; }
   .rv-host-bar .rv-in { flex-wrap: nowrap; gap: 14px; height: 44px; padding-top: 0; padding-bottom: 0; }
   .rv-host-bar .rv-says { flex: 1 1 auto; gap: 8px; }
-  .rv-host-bar .rv-says > span:last-child { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .rv-host-bar .rv-swap { flex: 1 1 auto; }
+  .rv-host-bar .rv-icon-button { padding: 0 8px; }
   .rv-host-bar .rv-go { flex: none; flex-wrap: nowrap; }
   .rv-host-bar .rv-sep { display: none; }
-  .rv-host-bar a { padding: 0 10px; }
+  .rv-host-bar a, .rv-host-bar button { padding: 0 10px; }
   .rv-host-bar .rv-wide { display: none; }
   .rv-host-bar .rv-narrow { display: inline; }
 }

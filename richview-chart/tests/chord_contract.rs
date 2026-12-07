@@ -297,3 +297,41 @@ fn a_chord_over_a_limit_is_not_drawn_and_names_the_limit_and_at_it_draws() {
     assert!(check(&g, "limit-exceeded").is_none());
     assert!(nonfinite(&g).is_none());
 }
+
+/// On a phone the ring takes the room its names leave on their own sides, not the room the
+/// widest name would leave on both: the docs example's ring was about 125 px across in a
+/// 328 px figure. Every name still stands inside the figure.
+#[test]
+fn a_phone_ring_is_held_in_only_by_the_names_beside_it() {
+    let links = [
+        ("Main Island", "Sandray", 42),
+        ("Main Island", "Kelda", 35),
+        ("Main Island", "Orsay", 12),
+        ("Main Island", "Fenn", 6),
+        ("Sandray", "Main Island", 44),
+        ("Sandray", "Kelda", 21),
+        ("Sandray", "Orsay", 5),
+        ("Kelda", "Main Island", 33),
+        ("Kelda", "Sandray", 19),
+        ("Kelda", "Fenn", 4),
+        ("Orsay", "Main Island", 13),
+        ("Orsay", "Sandray", 4),
+        ("Fenn", "Main Island", 7),
+        ("Fenn", "Kelda", 3),
+    ];
+    let rows: Vec<Value> = links.iter().map(|(a, b, v)| row(a, b, json!(v))).collect();
+    for width in [328.0, 390.0] {
+        let g = draw_at(&plain(), &rows, width);
+        let arcs = observations(&g)
+            .into_iter()
+            .filter(|o| o.wedge.is_some())
+            .collect::<Vec<_>>();
+        let r = arcs.iter().map(|o| o.wedge.unwrap().radius).fold(0.0, f64::max);
+        assert!(2.0 * r >= 0.5 * width, "ring {} px across at {width} px", 2.0 * r);
+        assert!(
+            g.dropped.iter().all(|d| d.kind.as_deref() != Some("node")),
+            "{:?}",
+            g.dropped
+        );
+    }
+}

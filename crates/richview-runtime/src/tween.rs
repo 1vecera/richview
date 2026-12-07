@@ -6,6 +6,10 @@
 //! in both states, such as a country's name in every frame of a playback, travels with its mark
 //! at full strength; the others belong to one state only, so a label leaving fades as the marks
 //! set off and one arriving appears as they land, and no label ever shows a value between the two.
+//! The axes' chrome (tick labels, gridlines, ticks, baselines and axis titles) cross-fades from
+//! the old state's to the new one's while the marks travel, except what both states draw alike,
+//! which stays; the plot itself stands still, since a chart with controls keeps the room its widest
+//! state needs (`Controls::room`).
 
 use richview_chart::geometry::{Cmd, Geometry, Item, Path, Rect, Rgba, Role};
 use std::collections::HashMap;
@@ -120,6 +124,50 @@ fn is_label(item: &Item) -> bool {
     matches!(item, Item::Text(_)) && matches!(item.role(), Role::Label | Role::Annotation)
 }
 
+/// Whether an item is the axes' chrome, which a new scale redraws: tick labels, gridlines, ticks,
+/// baselines and axis titles.
+fn is_chrome(item: &Item) -> bool {
+    matches!(
+        item.role(),
+        Role::AxisLabel | Role::AxisTitle | Role::Grid | Role::Tick | Role::Baseline
+    )
+}
+
+/// Whether two chrome items draw alike: the same words in the same place, or the same line.
+fn same_chrome(a: &Item, b: &Item) -> bool {
+    match (a, b) {
+        (Item::Text(a), Item::Text(b)) => {
+            a.text == b.text
+                && a.role == b.role
+                && (a.x - b.x).abs() < 0.01
+                && (a.y - b.y).abs() < 0.01
+        }
+        (
+            Item::Line {
+                path: pa,
+                stroke: sa,
+                role: ra,
+                ..
+            },
+            Item::Line {
+                path: pb,
+                stroke: sb,
+                role: rb,
+                ..
+            },
+        ) => ra == rb && sa == sb && pa == pb,
+        (
+            Item::Rect {
+                rect: a, role: ra, ..
+            },
+            Item::Rect {
+                rect: b, role: rb, ..
+            },
+        ) => ra == rb && a == b,
+        _ => false,
+    }
+}
+
 /// For each label of `new`, the label of `old` with the same words and role, paired in order
 /// of appearance: the same name in two states.
 fn same_labels(old: &[Item], new: &[Item]) -> Vec<Option<usize>> {
@@ -155,6 +203,9 @@ pub fn between(a: &Geometry, b: &Geometry, t: f64) -> Geometry {
     // A label of one state only arrives with the marks, or leaves as they set off.
     let late = ((t - 0.8) / 0.2).clamp(0.0, 1.0);
     let early = (1.0 - t / 0.2).clamp(0.0, 1.0);
+    // The axes' chrome cross-fades over the middle quarter of the glide (about 150 ms of a
+    // 600 ms switch, docs/MOTION.md), while the marks are on their way.
+    let swap = ((t - 0.375) / 0.25).clamp(0.0, 1.0);
     for (k, panel) in out.panels.iter_mut().enumerate() {
         let Some(before) = a.panels.get(k) else {
             continue;
@@ -169,6 +220,8 @@ pub fn between(a: &Geometry, b: &Geometry, t: f64) -> Geometry {
             .filter_map(|(i, key)| key.map(|key| (key, i)))
             .collect();
         let mut matched = vec![false; before.items.len()];
+        // The old state's chrome that the new state draws alike stays; the rest fades out.
+        let mut chrome_kept = vec![false; before.items.len()];
         let mut grows = false;
         let mut items = Vec::with_capacity(panel.items.len());
         for ((item, key), same) in panel.items.iter().zip(&new).zip(&named) {
@@ -245,14 +298,30 @@ pub fn between(a: &Geometry, b: &Geometry, t: f64) -> Geometry {
                 _ if matches!(item.role(), Role::Label | Role::Annotation | Role::Leader) => {
                     fade(item, late)
                 }
+                _ if is_chrome(item) => {
+                    let alike = before.items.iter().enumerate().position(|(i, was)| {
+                        !chrome_kept[i] && is_chrome(was) && same_chrome(was, item)
+                    });
+                    match alike {
+                        Some(i) => {
+                            chrome_kept[i] = true;
+                            item.clone()
+                        }
+                        None => fade(item, swap),
+                    }
+                }
                 _ => item.clone(),
             };
             items.push(next);
         }
         // Marks the new state no longer has fade out where they were, and so do its labels,
         // quickly, so a name never lingers away from its mark.
+        // The old chrome fades under everything, as the chrome is drawn first.
+        let mut leaving: Vec<Item> = Vec::new();
         for (i, item) in before.items.iter().enumerate() {
-            if old[i].is_some() && !matched[i] {
+            if is_chrome(item) && !chrome_kept[i] {
+                leaving.push(fade(item, 1.0 - swap));
+            } else if old[i].is_some() && !matched[i] {
                 items.push(fade(item, 1.0 - t));
             } else if is_label(item) && !kept[i] && early > 0.0 {
                 items.push(fade(item, early));
@@ -267,7 +336,8 @@ pub fn between(a: &Geometry, b: &Geometry, t: f64) -> Geometry {
             let edge = mix(from, to, t);
             panel.plot.w = (edge - panel.plot.x).max(0.0);
         }
-        panel.items = items;
+        leaving.extend(items);
+        panel.items = leaving;
         // Readouts belong to the new state only once it has arrived.
         panel.observations.clear();
         if let Some(indexed) = out.indexed.get_mut(k) {
@@ -337,6 +407,107 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    /// Every text of `role` in `g`'s first panel, as (words, alpha).
+    fn texts_of(g: &Geometry, role: Role) -> Vec<(String, f32)> {
+        g.panels[0]
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                Item::Text(t) if t.role == role => Some((t.text.clone(), t.color.0[3])),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_axes_cross_fade_in_the_middle_of_a_glide_and_what_both_draw_stays() {
+        // Two states of one chart with controls: the plot keeps the room the wider axis needs.
+        let small_rows = [
+            json!({"x": "a", "y": 1, "s": "A"}),
+            json!({"x": "b", "y": 2, "s": "A"}),
+        ];
+        let large_rows = [
+            json!({"x": "a", "y": 1000, "s": "A"}),
+            json!({"x": "b", "y": 2000, "s": "A"}),
+        ];
+        let room = richview_chart::layout::Room::widest([
+            draw(&small_rows, "bar"),
+            draw(&large_rows, "bar"),
+        ]);
+        let block = ChartBlock::from_value(
+            &json!({"type": "bar", "title": "T", "encoding": {"x": "x", "y": "y", "color": "s"}}),
+        )
+        .unwrap();
+        let opts = Options {
+            width: 640.0,
+            room,
+            ..Options::default()
+        };
+        let small = layout(&block, &small_rows, &ChartTheme::default(), &opts);
+        let large = layout(&block, &large_rows, &ChartTheme::default(), &opts);
+        assert_eq!(
+            small.panels[0].plot, large.panels[0].plot,
+            "one plot in both states"
+        );
+        let full = |g: &Geometry| -> f32 {
+            texts_of(g, Role::AxisLabel)
+                .iter()
+                .map(|(_, a)| *a)
+                .fold(0.0, f32::max)
+        };
+        let words = |g: &Geometry| -> Vec<String> {
+            texts_of(g, Role::AxisLabel)
+                .into_iter()
+                .map(|(w, _)| w)
+                .collect()
+        };
+        let (old, new) = (words(&small), words(&large));
+        let alpha = |g: &Geometry, w: &str| -> f32 {
+            texts_of(g, Role::AxisLabel)
+                .iter()
+                .filter(|(x, _)| x == w)
+                .map(|(_, a)| *a)
+                .fold(0.0, f32::max)
+        };
+        let only_old = old
+            .iter()
+            .find(|w| !new.contains(w))
+            .expect("a tick only the small axis has");
+        let only_new = new
+            .iter()
+            .find(|w| !old.contains(w))
+            .expect("a tick only the large axis has");
+        let shared = old.iter().find(|w| new.contains(w));
+        // Early on the old axis holds; the new one has not appeared.
+        let early = between(&small, &large, 0.2);
+        assert_eq!(alpha(&early, only_old), full(&small));
+        assert_eq!(alpha(&early, only_new), 0.0);
+        // Halfway they cross; late on only the new one is left.
+        let half = between(&small, &large, 0.5);
+        assert!(alpha(&half, only_old) > 0.0 && alpha(&half, only_new) > 0.0);
+        let late = between(&small, &large, 0.8);
+        assert_eq!(alpha(&late, only_old), 0.0);
+        assert_eq!(alpha(&late, only_new), full(&large));
+        // What both states draw alike (the category names under the bars, a zero tick) never fades.
+        let shared = shared.expect("both axes start at zero");
+        assert_eq!(alpha(&half, shared), full(&large));
+        for name in ["a", "b"] {
+            assert_eq!(alpha(&half, name), full(&large), "{name}");
+        }
+        // The leaving chrome lies under the marks.
+        let first_mark = half.panels[0]
+            .items
+            .iter()
+            .position(|i| i.role() == Role::Mark)
+            .unwrap();
+        let leaving = half.panels[0]
+            .items
+            .iter()
+            .position(|i| matches!(i, Item::Text(t) if t.text == *only_old))
+            .unwrap();
+        assert!(leaving < first_mark);
     }
 
     #[test]

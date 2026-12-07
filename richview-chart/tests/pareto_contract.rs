@@ -269,3 +269,66 @@ fn the_note_names_the_axis_the_running_share_is_read_on() {
         assert!(note.starts_with("Bars are sorted"), "{orientation}: {note}");
     }
 }
+
+/// Where bars carry a hatch, the running-share line crossing them draws on a casing of the
+/// chart's surface, so its grey dashes do not vanish on dense hatch (Hand-drawn).
+#[test]
+fn the_running_share_line_is_cased_where_it_crosses_hatched_bars() {
+    use richview_chart::block::ChartBlock;
+    use richview_chart::layout::{ChartTheme, Options, layout};
+    let rows: Vec<Value> = [
+        ("Password resets", 410),
+        ("Printers", 260),
+        ("VPN", 190),
+        ("Email", 110),
+        ("Other", 90),
+    ]
+    .iter()
+    .map(|(c, n)| json!({"cause": c, "defects": n}))
+    .collect();
+    let theme = ChartTheme {
+        decals: true,
+        ..ChartTheme::default()
+    };
+    let block = ChartBlock::from_value(&spec()).unwrap();
+    let g = layout(
+        &block,
+        &rows,
+        &theme,
+        &Options {
+            width: 640.0,
+            ..Options::default()
+        },
+    );
+    let items = &g.panels[0].items;
+    let line = items
+        .iter()
+        .position(|i| matches!(i, Item::Line { role: Role::Mark, .. }))
+        .expect("the running share");
+    let Item::Line { stroke, path, .. } = &items[line] else {
+        unreachable!()
+    };
+    let casing = items[..line].iter().find_map(|i| match i {
+        Item::Line {
+            role: Role::Annotation,
+            stroke: s,
+            path: p,
+            ..
+        } if p == path => Some(s),
+        _ => None,
+    });
+    let casing = casing.expect("a casing under the line");
+    assert!(casing.width > stroke.width && casing.dash.is_empty());
+    // Without hatches there is no casing.
+    let plain = draw(&spec(), &rows);
+    let lines: Vec<_> = plain.panels[0]
+        .items
+        .iter()
+        .filter_map(|i| match i {
+            Item::Line { path, role, .. } => Some((path, *role)),
+            _ => None,
+        })
+        .collect();
+    let (share, _) = lines.iter().find(|(_, r)| *r == Role::Mark).unwrap();
+    assert!(!lines.iter().any(|(p, r)| *r == Role::Annotation && p == share));
+}

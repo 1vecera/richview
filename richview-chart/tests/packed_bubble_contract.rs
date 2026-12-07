@@ -55,6 +55,14 @@ fn labels(g: &Geometry) -> Vec<&richview_chart::geometry::Text> {
         .collect()
 }
 
+/// Whether `t` stands outside every circle: a name beside its bubble.
+fn outside_every_circle(g: &Geometry, t: &richview_chart::geometry::Text) -> bool {
+    let middle = t.bounds.center();
+    circles(g)
+        .iter()
+        .all(|(c, r, _)| (middle[0] - c[0]).hypot(middle[1] - c[1]) >= *r)
+}
+
 /// The lines written inside the circle at `centre`, from the top down.
 fn lines_in(g: &Geometry, centre: [f64; 2], radius: f64) -> Vec<&richview_chart::geometry::Text> {
     let mut lines: Vec<_> = labels(g)
@@ -114,19 +122,25 @@ fn area_is_proportional_to_the_value_and_circles_never_overlap() {
 }
 
 #[test]
-fn a_name_is_written_inside_its_circle_or_reported() {
+fn a_name_is_written_inside_its_circle_or_clear_of_every_circle_or_reported() {
     let (spec, rows) = fixture();
     for width in WIDTHS {
         let g = draw_at(&spec, &rows, width);
         let drawn = labels(&g);
         for t in &drawn {
+            let b = t.bounds;
             let inside = circles(&g).iter().any(|(c, r, _)| {
-                t.bounds.inside(
+                b.inside(
                     &richview_chart::geometry::Rect::new(c[0] - r, c[1] - r, 2.0 * r, 2.0 * r),
                     0.5,
                 )
             });
-            assert!(inside, "{width}: '{}' is not inside a circle", t.text);
+            // A name that does not fit its bubble stands beside it, over no circle.
+            let crosses = circles(&g).iter().any(|(c, r, _)| {
+                let near = [c[0].clamp(b.x, b.right()), c[1].clamp(b.y, b.bottom())];
+                (near[0] - c[0]).hypot(near[1] - c[1]) < r - 0.5
+            });
+            assert!(inside || !crosses, "{width}: '{}' lies half over a circle", t.text);
         }
         let written = names(&g);
         for name in &written {
@@ -135,8 +149,10 @@ fn a_name_is_written_inside_its_circle_or_reported() {
                 "{width}: '{name}' is a part's whole name"
             );
         }
+        // A name that stands beside its bubble is written too, outside every circle.
+        let beside = drawn.iter().filter(|t| outside_every_circle(&g, t)).count();
         assert_eq!(
-            written.len() + g.dropped.iter().filter(|d| d.kind.as_deref() == Some("bubble")).count(),
+            written.len() + beside + g.dropped.iter().filter(|d| d.kind.as_deref() == Some("bubble")).count(),
             rows.len(),
             "{width}: every name is drawn or reported"
         );
@@ -343,4 +359,40 @@ fn the_runtime_packs_the_parts_the_exact_rows_packed() {
     // 0.05 beside 1000 is zero on the grid, and 100.01 against 100.04 swap places in the order.
     let rows = parts(&[1000.0, 0.05, 100.01, 100.04, 300.5, 7.0]);
     runtime_matches_native(&spec(), &rows);
+}
+
+/// A name too long for its bubble stands just outside it, on the surface and clear of every
+/// circle, rather than leaving the bubble unnamed (the docs example on a phone).
+#[test]
+fn a_name_that_does_not_fit_its_bubble_stands_beside_it() {
+    let parts = [
+        ("Coffee", 480, "Farming"),
+        ("Flowers", 310, "Farming"),
+        ("Tea", 190, "Farming"),
+        ("Fruit", 90, "Farming"),
+        ("Tourism", 420, "Services"),
+        ("Shipping", 150, "Services"),
+        ("Textiles", 120, "Industry"),
+        ("Cement", 70, "Industry"),
+    ];
+    let rows: Vec<serde_json::Value> = parts
+        .iter()
+        .map(|(p, v, s)| serde_json::json!({"product": p, "usd": v, "sector": s}))
+        .collect();
+    let spec = serde_json::json!({"type": "packed-bubble", "title": "T",
+        "encoding": {"label": "product", "y": "usd", "color": "sector"}});
+    for width in [328.0, 390.0, 672.0] {
+        let g = draw_at(&spec, &rows, width);
+        let named: Vec<&str> = g.panels[0]
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                richview_chart::geometry::Item::Text(t) => Some(t.text.as_str()),
+                _ => None,
+            })
+            .collect();
+        let missing: Vec<_> = parts.iter().filter(|(p, ..)| !named.contains(p)).collect();
+        assert!(missing.is_empty(), "unnamed at {width} px: {missing:?}");
+        assert_eq!(joined_names(&g), None, "at {width} px");
+    }
 }

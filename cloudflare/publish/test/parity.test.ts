@@ -52,6 +52,12 @@
 //     the renderer now boxes every chart and its source note in `.rv-keep` (7d14fe5b), so the Rust Worker adds
 //     `.rv-report__body>.rv-keep>:is(.rv-chart,.rv-image,.rv-embed)` to that rule, and PR #70 has not. Only that
 //     added selector is cut from the Rust body.
+//  A13 A content frame's own `<meta>` policy now lists the hash of the height script the host appends (FRAME_HEIGHT_JS in
+//     routes.rs). PR #70 appended the same script without listing it, so browsers blocked it and every frame kept its fixed
+//     height. Only that one `'sha256-…' ` source is cut from the Rust body; the script and the rest of the policy must be equal.
+//  A14 `/_reading.js` ends with the story masthead's roll (ROLL_JS in routes.rs): on a story page the slim masthead slides away
+//     while the reader scrolls down and returns on the way up (the chart-first News design). PR #70 has no rolling masthead.
+//     Only that appended script, from ROLL_START to the end, is cut from the Rust body; everything before it must be equal.
 //  The A9 tags are not just dropped: the tag values of every story page are asserted against the release's own item in
 //  "link-preview tags carry the story's own values" below.
 //  Every normalization is in `normalize` below; there are no others. HEAD, writes, fonts and the desk are covered by
@@ -117,6 +123,11 @@ const scratch: string[] = [];
 
 const git = (...args: string[]) => execFileSync("git", args, { cwd: repoRoot, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 const sha = (data: string) => createHash("sha256").update(data).digest("hex");
+/** The height script both hosts append to a content frame, and its CSP source hash (A13). */
+const FRAME_HEIGHT_JS = 'new ResizeObserver(()=>parent.postMessage({type:"richview:height",height:Math.ceil(document.body.getBoundingClientRect().height)},"*")).observe(document.body);';
+const FRAME_HEIGHT_HASH = createHash("sha256").update(FRAME_HEIGHT_JS).digest("base64");
+/** Where the story masthead's roll starts in `/_reading.js` (A14); it runs to the end of the file. */
+const ROLL_START = "const head=document.querySelector('.page-story .site-head');";
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
@@ -351,6 +362,13 @@ function normalize(path: string, who: Actor, a: ReadResult, b: ReadResult): [Nor
 		if (y !== dec.decode(b.body)) accept("A10", path, who, "og.png Allow lines");
 		return [a, { ...b, body: Buffer.from(y) }];
 	}
+	if (path === "/_reading.js" && a.status === b.status) {
+		const y = dec.decode(b.body);
+		const at = y.indexOf(ROLL_START);
+		if (at < 0) return [a, b];
+		accept("A14", path, who, "story masthead roll");
+		return [a, { ...b, body: Buffer.from(y.slice(0, at)) }];
+	}
 	if (a.status >= 300 && a.status < 400 && a.body.length === 0 && b.body.length === 0) {
 		if (a.type !== b.type) accept("A6", path, who, "redirect content-type");
 		return [{ ...a, type: null }, { ...b, type: null }];
@@ -374,6 +392,10 @@ function normalize(path: string, who: Actor, a: ReadResult, b: ReadResult): [Nor
 		const boxed = y.replace(",.rv-report__body>.rv-keep>:is(.rv-chart,.rv-image,.rv-embed)", "");
 		if (boxed !== y) accept("A12", path, who, "embed width rule for boxed charts");
 		y = boxed;
+		// A13: the frame's own policy lists the appended height script's hash, which PR #70 left out.
+		const listed = y.replace(`&#39;sha256-${FRAME_HEIGHT_HASH}&#39; `, "");
+		if (listed !== y) accept("A13", path, who, "frame policy lists the height script");
+		y = listed;
 		return [{ ...a, body: Buffer.from(x) }, { ...b, body: Buffer.from(y) }];
 	}
 	return [a, b];
@@ -541,7 +563,7 @@ test("accepted difference A2: the builder's runtime names are served by Rust onl
 test("every accepted difference that was listed still occurs", { skip }, async () => {
 	// A1, A4 and A5 are scope notes; A8 is asserted in the migration test; failure pages are compared byte for byte.
 	const codes = new Set([...accepted.keys()].map((k) => k.split(" ")[0]));
-	for (const code of ["A2", "A6", "A7", "A9", "A10", "A11", "A12"]) assert.ok(codes.has(code), `${code} is listed but no longer occurs`);
+	for (const code of ["A2", "A6", "A7", "A9", "A10", "A11", "A12", "A13", "A14"]) assert.ok(codes.has(code), `${code} is listed but no longer occurs`);
 });
 
 test("link-preview tags carry the story's own values", { skip }, async () => {

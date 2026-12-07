@@ -41,6 +41,9 @@ struct TextLayoutKey {
     aside: bool,
 }
 
+/// The room the plot keeps at a width with the series hidden then ([`Chart::room_at`]).
+type RoomAt = (f64, Vec<String>, Option<richview_chart::layout::Room>);
+
 /// One state's preparations for the series hidden with them, over the rows and over the shown
 /// rows (PRF-19).
 #[derive(Debug, Clone)]
@@ -106,6 +109,9 @@ pub struct Chart {
     /// there (PRF-19).
     prepared: RefCell<Option<Preparations>>,
     mount_layout: RefCell<Option<(f64, Geometry)>>,
+    /// The room the plot keeps in every control state at a width, with the series hidden then,
+    /// so a control switch never moves it ([`Controls::room`]).
+    room_cache: RefCell<Option<RoomAt>>,
     /// The screen's theme, kept while the chart draws for paper in the payload's print theme
     /// (FEA-CH-67).
     screen_theme: Option<ChartTheme>,
@@ -288,6 +294,7 @@ impl Chart {
             embedded_cache: RefCell::default(),
             prepared: RefCell::default(),
             mount_layout: RefCell::default(),
+            room_cache: RefCell::default(),
             screen_theme: None,
             style_sizes,
             text_size: None,
@@ -784,6 +791,40 @@ impl Chart {
         )
     }
 
+    /// The room the plot keeps at `width` with `hidden` series hidden: the most any selector
+    /// state needs, so switching a control never moves the plot; `None` without controls.
+    fn room_at(&self, width: f64, hidden: &[String]) -> Option<richview_chart::layout::Room> {
+        if self.controls.is_empty() {
+            return None;
+        }
+        if let Some((w, h, room)) = &*self.room_cache.borrow()
+            && *w == width
+            && h.as_slice() == hidden
+        {
+            return *room;
+        }
+        let base = Options {
+            width,
+            hidden: hidden.to_vec(),
+            aside: self.aside,
+            ..self.base()
+        };
+        let room = match self.column_view(false, None) {
+            Some(view) => {
+                self.controls
+                    .room_columns(&self.payload.block, &view, &self.payload.theme, &base)
+            }
+            None => self.controls.room(
+                &self.payload.block,
+                &self.objects,
+                &self.payload.theme,
+                &base,
+            ),
+        };
+        *self.room_cache.borrow_mut() = Some((width, hidden.to_vec(), room));
+        room
+    }
+
     /// The chart's geometry at `width` CSS pixels with the reader's hidden series and zoom.
     pub fn geometry(&self, width: f64, hidden: &[String], zoom: Option<[f64; 2]>) -> Geometry {
         self.geometry_at_ratio(width, None, hidden, zoom)
@@ -883,6 +924,12 @@ impl Chart {
             view: self.turned(),
             aside: self.aside,
             derived: self.derived_for(&self.state),
+            // A ratio of the reader's own (a turned phone's dialog) lays out alone.
+            room: if ratio.is_none() {
+                self.room_at(width, hidden)
+            } else {
+                None
+            },
             ..base
         };
         let prepared = self.preparations(hidden).rows;
@@ -1194,6 +1241,7 @@ impl Chart {
             view: opts.view,
             aside: opts.aside,
             derived: opts.derived.clone(),
+            room: opts.room,
             ..base
         };
         let prepared = self.preparations(&opts.hidden).shown;

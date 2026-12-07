@@ -200,7 +200,7 @@ pub const CHART: Tag = Tag {
             Ty::Map,
             false,
             NO,
-            "Makes some series, categories or points the subject of a chart: they keep their colours, names and values, and with `mute` the rest draw in the style's quiet ink without the names and values the chart adds by itself."
+            "Makes some series, categories or points the subject of a chart: they keep their colours, names and values, and with `mute` the rest draw in the style's quiet ink without the values the chart adds by itself; a muted line or area keeps a quiet name where room is left."
         ),
         field!(
             "highlight.by",

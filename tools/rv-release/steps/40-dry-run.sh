@@ -6,7 +6,11 @@ save SIGNUP_AT_REVIEW "$(signup_http_state)"
 test "$(ref prod)" = "$BASE"
 unchanged_or_reviewed site-worker "$BASE" cloudflare/ wrangler.toml
 # A source change accepted by a recorded review leaves the review's digest in the journal, and the site's go is bound to it.
-if ! git diff --quiet "$BASE" "$FINAL" -- cloudflare/ wrangler.toml; then save REVIEW_SITE_WORKER "$(hashfile "$L/reviews/site-worker.json")"; fi
+if ! git diff --quiet "$BASE" "$FINAL" -- cloudflare/ wrangler.toml; then
+  save REVIEW_SITE_WORKER "$(hashfile "$L/reviews/site-worker.json")"
+  # A reviewed behaviour change is bound only if the packet Daniel reads names this very record (13-packet put the patch and the record's digest there).
+  if [[ $(jq -r .verdict "$L/reviews/site-worker.json") = behaviour-change ]]; then grep -Fq "$(get REVIEW_SITE_WORKER)" "$(get PACKET)" || die 'The packet does not show the Worker change this review records. Prepare the packet again.'; fi
+fi
 test ! -e "$SOUT/rollback.json"
 if [[ -e $SITEWT ]]; then clean_tree; fi
 node "$SITE" "${siteargs[@]}" | tee "$HERE/dry.log"
@@ -34,7 +38,7 @@ node "$S/audit-claims.mjs" source "$FINAL" "$OLD" > "$HERE/source-claims.tsv"
 node "$S/audit-claims.mjs" kept "$KEPT/dist/web" > "$HERE/site-claims.tsv"
 node "$S/check-homepage-a.mjs" "$SITEWT/dist/web/index.html" "$HERE/full-build-manifest.json"
 printf 'Review the homepage and the table of claims that differ from the live $PREV_TAG site against staged bytes. Type the candidate SHA to accept the coverage.\n'
-read -r reviewed; test "$reviewed" = "$FINAL"
+if ! promoted_release; then read -r reviewed; test "$reviewed" = "$FINAL"; fi
 save BEFORE_WORKER "$OLD_WORKER"; save DRY_SHA "$(hashfile "$HERE/reviewed-dry.json")"
 printf 'Read the packet, reviewed-dry.json, source-claims.tsv and site-claims.tsv before requesting the candidate-specific go.\n'
 finish

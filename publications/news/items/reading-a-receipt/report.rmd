@@ -14,13 +14,13 @@ publish:
   updated: "2026-10-18T09:00:00Z"
   state: "published"
   audience: "public"
-  figure: {value: "84 of 100", label: "Queries in the batch that returned a complete answer", as_of: "Illustrative batch"}
+  figure: {value: "84 of 100", label: "Queries in the batch that returned a complete answer", as_of: "Fictional batch"}
   kind: "report"
   aliases: []
   corrections: []
 ---
 
-**Example material · Synthetic observations · 18 October 2026**
+**Fictional example · Invented data · 18 October 2026**
 
 ## A chart with a memory
 
@@ -30,19 +30,19 @@ This invented mix of query outcomes is an example of the context an operator mig
 
 ```chart
 type: bar
-title: "Queries in an illustrative batch"
+title: "84 of 100 queries returned a complete answer"
 data:
   inline:
-    - {category: "Complete", value: 84}
-    - {category: "Empty", value: 9}
-    - {category: "Unavailable", value: 7}
-encoding: {x: category, y: value}
+    - {outcome: "Complete", queries: 84}
+    - {outcome: "Empty", queries: 9}
+    - {outcome: "Unavailable", queries: 7}
+encoding: {x: outcome, y: queries}
 axes:
-  x: {label: Category}
-  y: {label: "Queries in an illustrative batch"}
+  y: {label: "Queries in the batch"}
+highlight: {by: outcome, include: ["Complete"]}
 ```
 
-*Source: Synthetic demonstration of 100 imaginary query receipts.*
+*Source: Fictional data. A synthetic demonstration of 100 imaginary query receipts.*
 
 ## What to take away
 

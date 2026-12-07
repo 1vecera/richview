@@ -1,6 +1,6 @@
 {
 	"schema": 1,
-	"comment": "DEL-83: the parts of a release in their fixed order. `needs` are other parts whose same stage must have passed first; a part with no need on another never waits for it. Each stage lists kit steps (tools/rv-release/steps/<name>.sh, run through steps/run) and built-in checks (lib/predeploy.mts).",
+	"comment": "DEL-83: the parts of a release. Promoted releases schedule preparation using the previous step in the part and its explicit `after` inputs. `needs` are other parts whose same stage must have passed first; a part with no need on another never waits for it. Each stage lists kit steps (tools/rv-release/steps/<name>.sh, run through steps/run) and built-in checks (lib/predeploy.mts).",
 	"parts": [
 		{
 			"id": "shared",
@@ -8,17 +8,17 @@
 			"selectable": false,
 			"always": true,
 			"needs": [],
-			"prepare": [{ "step": "00-bind-full", "args": ["{full}"] }, { "step": "01-select-parts", "args": ["{parts}", "{goDate}"] }]
+			"prepare": [{ "step": "00-bind-full", "args": ["{full}"] }, { "step": "00-check-version", "args": [] }, { "step": "01-select-parts", "args": ["{parts}", "{goDate}"] }]
 		},
 		{
 			"id": "windows",
 			"title": "Windows walk",
 			"selectable": true,
 			"needs": [],
-			"authority": "the Windows ceiling answer on the board, and the go",
+			"authority": "the recorded Windows ceiling for the promoted full, or the ceiling and go for a historical descriptor",
 			"gated": ["prepare"],
 			"prepare": [
-				{ "step": "02-select-route", "args": [] },
+				{ "step": "02-select-route", "args": [], "after": ["01-select-parts"] },
 				{ "step": "10-cut", "args": ["{route}"] },
 				{ "step": "11-windows", "args": ["site"], "done": "WINDOWS_site" },
 				{ "step": "12-record-walk", "args": [] }
@@ -32,7 +32,7 @@
 			"needs": ["windows"],
 			"authority": "the go",
 			"gated": ["deploy"],
-			"prepare": [{ "step": "13-packet", "args": [] }],
+			"prepare": [{ "step": "13-packet", "args": [], "after": ["12-record-walk"] }],
 			"deploy": [{ "step": "14-private-prod", "args": [], "outward": "private origin/prod moves to the candidate" }],
 			"rollback": {
 				"title": "Restore private origin/prod to the previous candidate",
@@ -49,9 +49,9 @@
 			"implicitFor": ["hosted", "public"],
 			"needs": ["windows"],
 			"prepare": [
-				{ "step": "15-seed", "args": [] },
+				{ "step": "15-seed", "args": [], "after": ["01-select-parts"] },
 				{ "step": "16-macos", "args": [] },
-				{ "step": "17-linux", "args": [] }
+				{ "step": "17-linux", "args": [], "after": ["10-cut"] }
 			]
 		},
 		{
@@ -61,7 +61,7 @@
 			"needs": ["prod"],
 			"authority": "the go",
 			"gated": ["deploy"],
-			"checks": [{ "builtin": "site-baseline" }, { "step": "40-dry-run", "args": [] }, { "builtin": "site-edge" }],
+			"checks": [{ "builtin": "site-baseline", "after": ["13-packet"] }, { "step": "40-dry-run", "args": [] }, { "builtin": "site-edge" }],
 			"deploy": [
 				{ "step": "41-deploy", "args": [], "outward": "Worker richview-teaser is deployed" },
 				{ "step": "42-verify", "args": [] }
@@ -83,7 +83,7 @@
 			"authority": "the go",
 			"gated": ["deploy", "closing"],
 			"closingAfter": ["public"],
-			"checks": [{ "step": "49-archive", "args": [] }],
+			"checks": [{ "step": "49-archive", "args": [], "after": ["17-linux"] }],
 			"deploy": [
 				{ "step": "49b-preflight", "args": [] },
 				{ "step": "50-mail-window", "args": [], "outward": "sign-up is paused, the host is updated and mail is switched" }
@@ -104,8 +104,8 @@
 			"needs": ["windows", "prod", "build"],
 			"authority": "the go",
 			"gated": ["prepare", "deploy"],
-			"prepare": [{ "step": "11-windows", "args": ["bonus"], "done": "WINDOWS_bonus" }],
-			"checks": [{ "step": "18-stage", "args": [] }, { "step": "19-kit", "args": [] }],
+			"prepare": [{ "step": "11-windows", "args": ["bonus"], "done": "WINDOWS_bonus", "after": ["12-record-walk", "16-macos"] }],
+			"checks": [{ "step": "18-stage", "args": [], "after": ["17-linux"] }, { "step": "19-kit", "args": [] }],
 			"deploy": [
 				{ "step": "20-seed", "args": [] },
 				{ "step": "21-push", "args": [], "outward": "one commit is pushed to public main" },
@@ -114,7 +114,8 @@
 				{ "step": "31-downloads", "args": [] },
 				{ "step": "32-installers", "args": [] },
 				{ "step": "32w-public-walk", "args": [] },
-				{ "step": "33-windows", "args": [] }
+				{ "step": "33-windows", "args": [] },
+				{ "step": "34-update-manifest", "args": [], "outward": "the verified release manifest is published to the public cli-updates branch for richview.ai" }
 			],
 			"rollback": {
 				"title": "Add a revert commit to public main, and mark the previous release latest again",

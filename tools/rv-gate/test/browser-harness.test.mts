@@ -48,6 +48,28 @@ test('an incomplete staged site cannot silently use the source policy', async ()
   }
 });
 
+test('the staged site serves latest and versioned CLI manifests and rejects missing releases', async t => {
+  const dir = scratch();
+  t.after(() => rmSync(dir, { recursive: true }));
+  writeFileSync(join(dir, '_headers'), '');
+  writeFileSync(join(dir, 'richview_site_bg.wasm'), 'fixture');
+  const server = await serveStatic({ '/': dir });
+  t.after(() => server.close());
+  const url = server.base + '/releases/';
+  const latest = await fetch(url + 'latest.json');
+  assert.equal(latest.status, 200);
+  assert.equal(latest.headers.get('content-type'), 'application/json');
+  const manifest = await latest.json();
+  assert.equal(manifest.schema, 1);
+  const versioned = await fetch(url + manifest.version + '.json');
+  assert.equal(versioned.status, 200);
+  assert.deepEqual(await versioned.json(), manifest);
+  assert.match(versioned.headers.get('cache-control') ?? '', /immutable/);
+  assert.equal((await fetch(url + 'latest.json', { method: 'POST' })).status, 405);
+  assert.equal((await fetch(url + '999.0.0.json')).status, 404);
+  assert.equal((await fetch(url + 'lastest.json')).status, 404);
+});
+
 test('a report-only fixture can still use the source policy', async () => {
   const dir = scratch();
   let server;
@@ -55,6 +77,7 @@ test('a report-only fixture can still use the source policy', async () => {
     writeFileSync(join(dir, 'report.html'), '<!doctype html><title>Report</title>');
     server = await serveStatic({ '/': dir });
     assert.equal((await fetch(`${server.base}/report.html`)).status, 200);
+    assert.equal((await fetch(`${server.base}/releases/latest.json`)).status, 404);
   } finally {
     if (server) await server.close();
     rmSync(dir, { recursive: true });

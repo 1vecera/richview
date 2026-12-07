@@ -69,11 +69,15 @@ exports.run = async () => {
     choices=await vscode.commands.executeCommand<VSCode.CompletionList>('vscode.executeCompletionItemProvider',file,new vscode.Position(4,9));
     assert.ok(choices.items.some(item=>item.label==='low')&&choices.items.some(item=>item.label==='high'),'Interval bound fields come from the actual data');
   }
-  // insertSnippet writes into the active editor: VS Code 1.136's agent host can open its chat view
-  // and take focus, so show this document first and retry until the snippet has landed in it.
+  // insertSnippet writes into the focused editor, and VS Code 1.136's agent host can leave its chat
+  // input focused: showTextDocument does not take focus back while this document is already the
+  // active editor, so even an inline snippet then lands nowhere. Close the secondary side bar that
+  // holds the chat, focus the editor group and retry until the snippet has landed in the document.
+  await vscode.commands.executeCommand('workbench.action.closeAuxiliaryBar');
   await wait(async()=>{
     await replace('');
     await vscode.window.showTextDocument(document,{preview:false,preserveFocus:false});
+    await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');
     await vscode.commands.executeCommand('editor.action.insertSnippet',{langId:document.languageId,name:'interval'});
     return /type: interval/.test(document.getText());
   });

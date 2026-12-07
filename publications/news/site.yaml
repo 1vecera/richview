@@ -21,3 +21,4 @@ navigation:
   - {label: Field notes, path: /sections/fieldnotes}
   - {label: About, path: /about}
 lead: [measurement-gap, slower-is-clearer]
+banner: A demonstration of RichView Publish. Every article and number here is fictional.

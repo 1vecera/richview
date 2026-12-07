@@ -26,7 +26,7 @@ pub mod auth;
 mod deletion;
 pub mod governance;
 mod host_bar;
-pub use host_bar::public_report_example;
+pub use host_bar::{docs_report_page, public_report_example};
 pub mod hosted;
 mod hosted_auth;
 mod hosted_routes;

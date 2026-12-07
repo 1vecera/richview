@@ -3,6 +3,7 @@
 // the parts that do not need it still run, and the parts that do are skipped and named. With `stopOnFailure` (the run's
 // --first-failure-stops) the first part that fails or is refused stops the whole release instead: every part not yet finished is
 // skipped and names that failure, so no deploy follows it.
+import { prepareParts } from "./preparation.mts";
 import { activeParts } from "./parts.mts";
 import { runBuiltin } from "./predeploy.mts";
 import { verifiedGo } from "./go.mts";
@@ -23,7 +24,7 @@ export type PartState = {
 	carried?: boolean; updatedAt?: string;
 };
 export type Runner = {step(input: {step: string; args: string[]; part: string; stage: StageOrRollback; spec: Step}): {code?: number} | Promise<{code?: number}>};
-type RunOptions = {model: PartsModel; desc: ReleaseDescriptor; chosen: string[]; journal: Journal; runner: Runner; ctx: CheckContext; log?: (line: string) => void; now?: () => string; stubbed?: boolean; stopOnFailure?: boolean};
+type RunOptions = {phase?: "prepare" | "deploy"; model: PartsModel; desc: ReleaseDescriptor; chosen: string[]; journal: Journal; runner: Runner; ctx: CheckContext; log?: (line: string) => void; now?: () => string; stubbed?: boolean; stopOnFailure?: boolean};
 
 const BAD = new Set(["refused", "failed-unchanged", "failed-rolled-back", "failed-left", "skipped"]);
 export const isBad = (status: Status) => BAD.has(status);
@@ -50,7 +51,7 @@ const STAGES = ["prepare", "checks", "deploy"];
  * Run the stages over the active parts. `runner.step({step, args, part, stage})` returns `{code}`; `ctx` carries what the built-in
  * checks need (and `newWorker()`, which reads the Worker a failed deploy left). The result is the state of every part.
  */
-export async function runRelease({ model, desc, chosen, journal, runner, ctx, log = () => {}, now = () => new Date().toISOString(), stubbed = false, stopOnFailure = false }: RunOptions) {
+export async function runRelease({ phase, model, desc, chosen, journal, runner, ctx, log = () => {}, now = () => new Date().toISOString(), stubbed = false, stopOnFailure = false }: RunOptions) {
 	const active = activeParts(model, chosen), activeIds = new Set(active.map((p) => p.id));
 	const states = new Map<string, PartState>();
 	for (const part of model.parts) {
@@ -58,6 +59,11 @@ export async function runRelease({ model, desc, chosen, journal, runner, ctx, lo
 		if (!part.selectable && !isActive) continue;
 		const fresh: PartState = { id: part.id, title: part.title, status: isActive ? "pending" : "excluded", reason: "", steps: [], checks: [], rollback: null, done: {} };
 		const before = journal.readPart(part.id);
+		if (phase === "deploy" && isActive) {
+			if (journal.hasLatch(part.id) && !before?.done.deploy && before?.status === "pending") throw Error(`Reconcile FAILED.${part.id} before deploying`);
+			if (!before?.done.prepare || !before.done.checks) throw Error(`Incomplete preparation for ${part.id}`);
+			Object.assign(fresh, before, {status: before.status === "passed" || journal.hasLatch(part.id) ? before.status : before.done.deploy && part.closing ? "deployed" : "pending"});
+		}
 		if (before?.status === "passed") Object.assign(fresh, before, { carried: !isActive || undefined });
 		else if (before && isActive && journal.hasLatch(part.id)) Object.assign(fresh, before, { reason: `${before.reason} (latched: reconcile FAILED.${part.id} before a retry)`.trim() });
 		states.set(part.id, fresh);
@@ -113,6 +119,29 @@ export async function runRelease({ model, desc, chosen, journal, runner, ctx, lo
 		if (!(part.gated ?? []).includes(stage)) return null;
 		try { verifiedGo(journal, part.id, desc, { stubbed, stage: stage === "prepare" ? "prepare" : "deploy" }); return null; } catch (error) { return (error as Error).message; }
 	};
+
+	if (phase === "prepare") {
+		if (active.length !== model.parts.length) throw Error("Prepare every release part before selecting deployments.");
+		await prepareParts(active, async ({part, stage, item}) => {
+			if (journal.hasLatch(part.id)) { set(part.id, "refused", "Reconcile the part's failure latch before preparation"); return false; }
+			if (item.builtin) {
+				const result = await runBuiltin(item.builtin, ctx);
+				state(part.id).checks.push(result);
+				if (result.status !== "pass") { set(part.id, "refused", result.detail); return false; }
+			} else if (!await exec(part, stage, item as Step)) {
+				set(part.id, "failed-unchanged", `${item.step} failed during preparation`);
+				return false;
+			}
+			return true;
+		}, ({part}, reason) => {
+			if (!isBad(state(part.id).status)) set(part.id, "skipped", `needs ${reason}`);
+		}, stopOnFailure);
+		for (const part of active) {
+			if (!isBad(state(part.id).status)) state(part.id).done = {prepare: true, checks: true};
+			save(part.id);
+		}
+		return states;
+	}
 
 	// Stage 1: the work that needs no deploy.
 	for (const part of active) {
@@ -174,18 +203,18 @@ export async function runRelease({ model, desc, chosen, journal, runner, ctx, lo
 		save(part.id);
 		return { ...outcome, result: outcome.result };
 	}
-	for (const part of active) {
+	async function deploy(part: Part) {
 		const s = state(part.id);
-		if (s.status !== "pending" || !s.done.checks || s.done.deploy) continue;
-		if (!part.deploy) { s.done.deploy = true; if (!part.closing) set(part.id, "passed"); else save(part.id); continue; }
-		if (halt(part.id)) continue;
+		if (s.status !== "pending" || !s.done.checks || s.done.deploy) return;
+		if (!part.deploy) { s.done.deploy = true; if (!part.closing) set(part.id, "passed"); else save(part.id); return; }
+		if (halt(part.id)) return;
 		const why = blocker(part, "deploy");
-		if (why) { set(part.id, "skipped", `needs ${why}`); continue; }
+		if (why) { set(part.id, "skipped", `needs ${why}`); return; }
 		const missing = (part.rollback?.requires ?? []).filter((key) => journal.get(key) === undefined);
 		s.rollback = { title: part.rollback?.title, command: part.rollback?.command, automatic: !!part.rollback?.automatic, words: part.rollback?.words, ready: !missing.length };
-		if (missing.length) { set(part.id, "refused", `no rollback ready: the journal lacks ${missing.join(", ")}`); continue; }
+		if (missing.length) { set(part.id, "refused", `no rollback ready: the journal lacks ${missing.join(", ")}`); return; }
 		const closed = gate(part, "deploy");
-		if (closed) { set(part.id, "refused", closed); continue; }
+		if (closed) { set(part.id, "refused", closed); return; }
 		say(`${part.id}: rollback ready — ${part.rollback!.title}${part.rollback!.automatic ? `; it runs by itself if the checks after the deploy fail (${part.rollback!.basis})` : `; it needs Daniel's words (${part.rollback!.words ?? "recovery"})`}`);
 		let outward = false, failed = false;
 		for (const spec of part.deploy) {
@@ -201,9 +230,21 @@ export async function runRelease({ model, desc, chosen, journal, runner, ctx, lo
 			} else set(part.id, "failed-left", `${spec.step} failed after a change was made; ${part.rollback?.title ?? "inspect the journal"}: ${part.rollback?.command ?? "see the journal"} (needs Daniel's words: ${part.rollback?.words ?? "recovery"})`);
 			break;
 		}
-		if (failed) continue;
+		if (failed) return;
 		s.done.deploy = true;
 		if (part.closing) { s.status = "deployed"; save(part.id); say(`${part.id}: deployed`); } else set(part.id, "passed");
+	}
+
+	if (phase === "deploy" && !stopOnFailure) {
+		const running = new Map<string, Promise<void>>();
+		for (const part of active) {
+			// The site verifies the sign-up state it saw at review. Hosted may pause it only after that check settles.
+			const needs = [...part.needs, "shared", ...(part.id === "hosted" ? ["site"] : [])];
+			running.set(part.id, Promise.all(needs.map(id => running.get(id))).then(() => deploy(part)));
+		}
+		for (const result of await Promise.allSettled(running.values())) if (result.status === "rejected") throw result.reason;
+	} else {
+		for (const part of active) await deploy(part);
 	}
 
 	// Stage 4: the close-out. Sign-up reopens last, and only when the parts it waits for have passed.

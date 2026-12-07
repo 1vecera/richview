@@ -2,7 +2,10 @@
 //! `<!-- rv-site-header -->` and `<!-- rv-site-footer -->`; staging replaces them, so no page
 //! keeps its own navigation. A link here must point at a route the site serves (FEA-SF-62).
 
-const MARK: &str = r##"<svg viewBox="0 0 268.58 269.73" aria-hidden="true"><g fill="#1A6DAC"><path d="M221.4,51.39 H0 V0 h221.4 c7.32,0 13.25,5.93 13.25,13.25 v24.89 c0,7.32 -5.93,13.25 -13.25,13.25 z"/><path d="M255.32,124.17 H0 V72.78 h255.32 c7.32,0 13.25,5.93 13.25,13.25 v24.89 c0,7.32 -5.93,13.25 -13.25,13.25 z"/><path d="M221.4,196.95 H0 v-51.39 h221.4 c7.32,0 13.25,5.93 13.25,13.25 v24.89 c0,7.32 -5.93,13.25 -13.25,13.25 z"/><path d="M93.12,269.73 H0 v-51.39 h93.12 c7.32,0 13.25,5.93 13.25,13.25 v24.89 c0,7.32 -5.93,13.25 -13.25,13.25 z"/><circle cx="242.88" cy="244.04" r="25.7"/></g></svg>"##;
+/// The RichView lockup, the mark and the outlined wordmark as one drawing: the file Daniel approved
+/// (`assets/brand/richview-lockup.svg`, its paths unchanged) with the two fills as classes, so the
+/// header sets the mark in the style's blue and the word in the page's ink. No font draws the word.
+const LOCKUP: &str = r##"<svg viewBox="0 0 295 46" preserveAspectRatio="xMinYMid slice" aria-hidden="true" focusable="false"><g class="lm" fill="#1A6DAC"><path d="M43.5416 21.1782H0V12.4241H43.5416C44.79 12.4241 45.8012 13.4343 45.8012 14.6812V18.9211C45.8012 20.168 44.79 21.1782 43.5416 21.1782Z"/><path d="M37.757 8.78047H0V0.0264587H37.757C39.0053 0.0264587 40.0166 1.0366 40.0166 2.28353V6.52341C40.0166 7.77033 39.0053 8.78047 37.757 8.78047Z"/><path d="M37.757 33.5759H0V24.8218H37.757C39.0053 24.8218 40.0166 25.832 40.0166 27.0789V31.3188C40.0166 32.5657 39.0053 33.5759 37.757 33.5759Z"/><path d="M15.8804 45.9735H0V37.2195H15.8804C17.1288 37.2195 18.1401 38.2297 18.1401 39.4766V43.7165C18.1401 44.9634 17.1288 45.9735 15.8804 45.9735Z"/><path d="M41.4201 45.9735H41.4577C39.0377 45.9735 37.0748 44.0146 37.0748 41.5957C37.0748 39.1785 39.0377 37.2178 41.4577 37.2178H41.4201C43.8401 37.2178 45.803 39.1768 45.803 41.5957C45.8012 44.0129 43.8401 45.9735 41.4201 45.9735Z"/></g><g class="lw" fill="currentColor"><path d="M82.327 35.39L76.1023 26.4265C75.4731 26.4929 74.8438 26.5253 74.1497 26.5253H69.1154V35.3883H66.3664V11.3135H74.148C80.4715 11.3135 84.2131 14.3559 84.2131 18.9211C84.2131 22.2275 82.2604 24.7741 78.7832 25.866L85.5382 35.39H82.327ZM74.1804 24.0791C78.9145 24.0791 81.4657 22.1287 81.4657 18.9194C81.4657 15.7101 78.9162 13.7596 74.1804 13.7596H69.1154V24.0774H74.1804V24.0791Z"/><path d="M100.576 35.39H97.8271V11.3135H100.576V35.39Z"/><path d="M125.974 10.8502C130.311 10.8502 133.887 12.8347 136.039 16.0423L133.722 17.4306C131.999 14.8839 129.284 13.3951 125.974 13.3951C120.444 13.2963 116.504 17.8275 116.571 23.3501C116.504 28.8726 120.445 33.4038 125.974 33.305C129.284 33.305 131.999 31.8162 133.722 29.2695L136.039 30.6578C133.887 33.8331 130.245 35.85 125.974 35.85C119.054 35.9828 113.69 30.3274 113.789 23.3484C113.69 16.3404 119.054 10.7514 125.974 10.8502Z"/><path d="M152.104 22.0623H166.671V11.3135H169.453V35.39H166.671V24.5425H152.104V35.39H149.355V11.3135H152.104V22.0623Z"/><path d="M192.704 31.7838L200.617 11.3118H203.598L194.061 35.3883H191.248L181.711 11.3118H184.757L192.704 31.7838Z"/><path d="M218.602 35.39H215.853V11.3135H218.602V35.39Z"/><path d="M249.462 13.7596H235.821V22.0605H248.103V24.5408H235.821V32.9081H249.793V35.3883H233.074V11.3135H249.464V13.7596H249.462Z"/><path d="M270.394 31.4874L276.354 11.4464H279.267L285.226 31.4874L291.616 11.3135H294.563L286.65 35.39H283.834L277.775 15.8106L271.716 35.39H268.868L260.955 11.3135H263.968L270.394 31.4874Z"/></g></svg>"##;
 
 /// The footer links, in order. The playground joins at launch (FEA-SF-33).
 pub const LINKS: [(&str, &str); 3] = [
@@ -48,7 +51,7 @@ pub fn header() -> String {
 /// line with a dropdown to change styles"); every other page's header has no slot.
 pub fn header_with(slot: &str) -> String {
     format!(
-        "<header class=\"nav\"><a class=\"nav__brand\" href=\"/\" aria-label=\"RichView home\">{MARK}RichView</a>{slot}<nav class=\"nav__links\" aria-label=\"Main navigation\">{}</nav></header>",
+        "<header class=\"nav\"><a class=\"nav__brand\" href=\"/\" aria-label=\"RichView home\">{LOCKUP}</a>{slot}<nav class=\"nav__links\" aria-label=\"Main navigation\">{}</nav></header>",
         header_links()
     )
 }
@@ -810,6 +813,27 @@ mod tests {
         assert!(!header.contains("sign-up"));
         // The footer keeps the flagship report, which the header no longer names.
         assert!(footer().contains("Flagship report"));
+    }
+
+    #[test]
+    fn the_header_wears_the_approved_lockup_drawn_as_paths() {
+        fn paths(svg: &str) -> Vec<&str> {
+            svg.split("<path d=\"")
+                .skip(1)
+                .map(|rest| &rest[..rest.find('"').unwrap()])
+                .collect()
+        }
+        let header = header();
+        let brand = &header[..header.find("</a>").unwrap()];
+        let approved = include_str!("../../../assets/brand/richview-lockup.svg");
+        assert_eq!(paths(approved).len(), 13);
+        assert_eq!(paths(brand), paths(approved));
+        // The word is outlined: no text and no font draws it.
+        assert!(
+            !brand.contains("<text") && !brand.contains("font"),
+            "{brand}"
+        );
+        assert!(brand.ends_with("</svg>"), "{brand}");
     }
 
     #[test]

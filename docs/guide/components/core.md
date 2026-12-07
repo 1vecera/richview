@@ -213,7 +213,7 @@ These product-evidence entities belong to the core but are decided as types in P
 | F-CORE-LIMITS | 16 MiB source, 64 MiB report | TYP-43 |
 | F-CORE-PUBLISH-VALIDATION | Missing `title` or a non-semver `version` is an error; missing `description` only a warning | TYP-07, TYP-60, TYP-62 |
 | F-CORE-REPORT-FOLDER | One `.rmd` per folder; `report_relative_path` rejects escapes; output in `Rendered/` | TYP-39, TYP-42 |
-| F-CORE-LEARN | Five sections, `grammar`, `chart-contract`, `style`, `workflow`, `anti-slop`, written by hand (`crates/richview-core/src/knowledge.rs`) | FEA-SF-47, ARC-09 |
+| F-CORE-LEARN | Seven sections, `grammar`, `chart-contract`, `tables`, `style`, `workflow`, `anti-slop` and `slides`, written by hand (`crates/richview-core/src/knowledge.rs`) | FEA-SF-47, ARC-09 |
 | F-CORE-ASSET-REFERENCE | `AssetRef` with URL, size, SHA-256 and type; no block consumes it | TYP-41, ARC-34 |
 | F-CORE-COMPAT-API | `render_compat`, `parse_schema`, `create_publish_request`; the JavaScript `render` and `check` still route through `render_compat` | ARC-26, ARC-36, TYP-75 |
 | F-CORE-AUTHORING-TABLES | Completion tables for the editor and playground | ARC-09, TYP-03 |

@@ -14,9 +14,9 @@ const HATCH_FULL_SIDE: f64 = 40.0;
 /// How much coarser than the base pitch the hatch of a mark with no size gets.
 const HATCH_MOST: f64 = 2.5;
 /// Opacity of the box behind a label drawn over a hatch.
-const HALO_OPACITY: f64 = 0.88;
+pub(super) const HALO_OPACITY: f64 = 0.88;
 /// How far the box reaches past the label.
-const HALO_REACH: f64 = 1.5;
+pub(super) const HALO_REACH: f64 = 1.5;
 
 /// A mark's outline as closed contours; curves are sampled.
 type Contours = Vec<Vec<[f64; 2]>>;
@@ -27,6 +27,7 @@ pub(super) fn finish(out: &mut Painted, width: f64, surface: Rgba, ink: Rgba) {
         let shapes = scale_hatches(&mut panel.items);
         if !shapes.is_empty() {
             halo_labels(&mut panel.items, &shapes, surface, ink);
+            case_lines(&mut panel.items, surface);
         }
     }
     keep_text_inside(out, width);
@@ -123,13 +124,14 @@ fn scale_hatches(items: &mut [Item]) -> Vec<Contours> {
     shapes
 }
 
-/// Puts a surface-coloured box under every label that lies over a hatched mark. A turned label,
+/// Puts a surface-coloured box under every label, tick label or note that lies over a hatched
+/// mark: on dense hatch a rose's ring values or a radar's scale cannot be read. A turned label,
 /// such as a sunburst's name along its slice, gets the box turned with it about its anchor.
 fn halo_labels(items: &mut Vec<Item>, shapes: &[Contours], surface: Rgba, ink: Rgba) {
     let old = std::mem::take(items);
     for mut item in old {
         if let Item::Text(t) = &mut item
-            && t.role == Role::Label
+            && matches!(t.role, Role::Label | Role::AxisLabel | Role::Annotation)
         {
             let (sin, cos) = t.rotate.to_radians().sin_cos();
             let (x, y) = (t.x, t.y);
@@ -185,11 +187,65 @@ fn halo_labels(items: &mut Vec<Item>, shapes: &[Contours], surface: Rgba, ink: R
                 });
                 // The label now sits on the chart surface, so use that surface's ink rather
                 // than the light ink a painter may have selected for the dark mark beneath it.
-                t.color = ink;
+                if t.role == Role::Label {
+                    t.color = ink;
+                }
             }
         }
         items.push(item);
     }
+}
+
+/// How much wider than its line the surface-coloured casing under a line over a hatched bar is.
+const CASING: f64 = 3.0;
+
+/// Puts a surface-coloured casing under every series line that crosses a hatched bar drawn before
+/// it, such as a pareto's running share or a combo's line over Hand-drawn's black hatch: grey
+/// dashes on dense hatch vanish, on a paper band they read. Lines over areas keep no casing.
+fn case_lines(items: &mut Vec<Item>, surface: Rgba) {
+    let old = std::mem::take(items);
+    let mut hatched: Vec<Rect> = Vec::new();
+    for item in old {
+        match &item {
+            Item::Rect { rect, fill, .. } if fill.hatch.is_some() => hatched.push(*rect),
+            Item::Line {
+                path,
+                stroke,
+                role: Role::Mark,
+                series,
+                ..
+            } if !hatched.is_empty() && crosses(path, &hatched) => {
+                items.push(Item::Line {
+                    path: path.clone(),
+                    stroke: crate::geometry::Stroke {
+                        width: stroke.width + CASING,
+                        dash: Vec::new(),
+                        ..crate::geometry::Stroke::solid(surface, stroke.width + CASING)
+                    },
+                    role: Role::Annotation,
+                    series: *series,
+                    obs: None,
+                });
+            }
+            _ => {}
+        }
+        items.push(item);
+    }
+}
+
+/// Whether a line's path passes over the inside of any of `rects`, sampled every 2 px.
+fn crosses(path: &Path, rects: &[Rect]) -> bool {
+    contours(path).iter().any(|line| {
+        line.windows(2).any(|w| {
+            let len = (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]);
+            let steps = (len / 2.0).ceil().max(1.0) as usize;
+            (0..=steps).any(|k| {
+                let t = k as f64 / steps as f64;
+                let p = [w[0][0] + (w[1][0] - w[0][0]) * t, w[0][1] + (w[1][1] - w[0][1]) * t];
+                rects.iter().any(|r| r.inflate(-1.0).contains(p))
+            })
+        })
+    })
 }
 
 fn contours(path: &Path) -> Contours {

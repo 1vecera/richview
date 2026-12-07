@@ -15,7 +15,7 @@ const INK_FLOOR: f64 = 7.05;
 
 /// The rules of heat cells. The shade is the strongest one at the cell's share, over whatever the
 /// cell stands on; paper keeps it.
-pub(crate) const HEAT_CSS: &str = ".rv-report__body td.rv-heat{background-color:color-mix(in oklch,var(--rv-heat-up) var(--rv-heat,0%),transparent);-webkit-print-color-adjust:exact;print-color-adjust:exact}\n.rv-report__body td.rv-heat--neg{background-color:color-mix(in oklch,var(--rv-heat-down) var(--rv-heat,0%),transparent)}\n";
+pub(crate) const HEAT_CSS: &str = ".rv-report__body td.rv-heat{background-color:color-mix(in oklch,var(--rv-heat-up) var(--rv-heat,0%),transparent);-webkit-print-color-adjust:exact;print-color-adjust:exact}\n.rv-report__body td.rv-heat--neg{background-color:color-mix(in oklch,var(--rv-heat-down) var(--rv-heat,0%),transparent)}\n.rv-report__body td.rv-heat.rv-heat--bar{--rv-bar:color-mix(in oklch,var(--rv-heat-up) 62%,transparent);background-color:transparent;background-image:linear-gradient(90deg,transparent var(--rv-bar-from,0%),var(--rv-bar) var(--rv-bar-from,0%) var(--rv-bar-to,0%),transparent var(--rv-bar-to,0%));background-repeat:no-repeat;background-origin:content-box;background-clip:content-box;background-size:100% 100%}\n.rv-report__body td.rv-heat--neg.rv-heat--bar{--rv-bar:color-mix(in oklch,var(--rv-heat-down) 62%,transparent)}\n.rv-report__body td.rv-heat.rv-heat--text{background-color:transparent;background-image:none;color:color-mix(in oklch,var(--rv-heat-text-up) var(--rv-heat,0%),var(--rv-heat-ink-up,var(--rv-ink)))}\n.rv-report__body td.rv-heat--neg.rv-heat--text{color:color-mix(in oklch,var(--rv-heat-text-down) var(--rv-heat,0%),var(--rv-heat-ink-down,var(--rv-ink)))}\n";
 
 /// The strongest shade toward one of `stops` on `page`: the stop mixed into the page as far as
 /// `ink` keeps its floor, and of those the one that stands out most from the page.
@@ -70,6 +70,24 @@ pub(crate) fn shades(style: &ResolvedStyle) -> Option<(Oklch, Oklch)> {
     Some((up, down))
 }
 
+/// The colours that mark heat beside the shade itself: the legend's dots, held to 3:1 on
+/// the page as a graphic is, and the number's own colour, held to 4.5:1 as text is (STY-25).
+/// Each starts from the shade of its arm, so the dot, the coloured number and the shaded cell
+/// name one colour. A data bar is the shade itself.
+pub(crate) fn inks(style: &ResolvedStyle) -> Option<[Oklch; 4]> {
+    let page = style
+        .custom_properties
+        .get("--rv-bg")
+        .and_then(|css| color::parse(css))?;
+    let (up, down) = shades(style)?;
+    Some([
+        color::with_contrast(up, page, 3.05),
+        color::with_contrast(down, page, 3.05),
+        color::with_contrast(up, page, 4.55),
+        color::with_contrast(down, page, 4.55),
+    ])
+}
+
 /// The least distance between the two arms' shades at which a reader tells them apart by colour.
 const ARMS_APART: f64 = 0.04;
 
@@ -88,8 +106,34 @@ pub(crate) fn hatched(style: &ResolvedStyle) -> bool {
 /// prints with another cascade, on paper.
 pub(crate) fn css(screen: &ResolvedStyle, paper: Option<&ResolvedStyle>) -> String {
     let declare = |style: &ResolvedStyle| {
-        shades(style)
-            .map(|(up, down)| format!("--rv-heat-up:{};--rv-heat-down:{}", up.css(), down.css()))
+        shades(style).map(|(up, down)| {
+            let mut out = format!("--rv-heat-up:{};--rv-heat-down:{}", up.css(), down.css());
+            if let Some([dot_up, dot_down, text_up, text_down]) = inks(style) {
+                out.push_str(&format!(
+                    ";--rv-heat-dot-up:{};--rv-heat-dot-down:{};--rv-heat-text-up:{};--rv-heat-text-down:{}",
+                    dot_up.css(),
+                    dot_down.css(),
+                    text_up.css(),
+                    text_down.css()
+                ));
+                // Coloured numbers mix from the page's ink toward the heat colour in OKLCH. The
+                // ink is near grey, so it takes each arm's hue and the mix never sweeps through
+                // the hues between them.
+                if let Some(ink) = style
+                    .custom_properties
+                    .get("--rv-ink")
+                    .and_then(|css| color::parse(css))
+                {
+                    let toward = |arm: Oklch| Oklch { h: arm.h, ..ink }.css();
+                    out.push_str(&format!(
+                        ";--rv-heat-ink-up:{};--rv-heat-ink-down:{}",
+                        toward(text_up),
+                        toward(text_down)
+                    ));
+                }
+            }
+            out
+        })
     };
     let mut css = String::new();
     if let Some(declarations) = declare(screen) {
@@ -112,6 +156,148 @@ pub(crate) fn css(screen: &ResolvedStyle, paper: Option<&ResolvedStyle>) -> Stri
     }
     css
 }
+
+/// How far toward its strongest shade a marked cell's tint goes: clearly a mark, calmer than the
+/// strongest heat, and like every shade short of where the ink would lose its floor.
+const MARK_SHARE: f64 = 0.6;
+
+/// How far toward the accent's strongest shade a highlighted column or row goes.
+const BAND_SHARE: f64 = 0.28;
+
+/// The colours a dense table reads (FEA-RP-19, FEA-RP-69): the mark tint, toward the style's
+/// `up` colour and capped where `ink` keeps its floor, and the first eight series colours of the
+/// style's palette for headings that name entities, as charts colour them.
+fn dense_tokens(style: &ResolvedStyle, palette: &[String]) -> String {
+    let token = |name: &str| {
+        style
+            .custom_properties
+            .get(&format!("--rv-{name}"))
+            .and_then(|css| color::parse(css))
+    };
+    let mut out = String::new();
+    if let (Some(page), Some(ink)) = (token("bg"), token("ink")) {
+        let toward: Vec<Oklch> = token("up")
+            .or_else(|| token("accent"))
+            .into_iter()
+            .collect();
+        if let Some(strong) = strongest(page, ink, &toward) {
+            out.push_str(&format!(
+                "--rv-mark:{};",
+                color::mix(page, strong, MARK_SHARE).css()
+            ));
+        }
+        // The band behind a highlighted column or row: the style's accent, far lighter than a
+        // mark, so a marked cell inside a band still stands out.
+        let accent: Vec<Oklch> = token("accent").into_iter().collect();
+        if let Some(strong) = strongest(page, ink, &accent) {
+            out.push_str(&format!(
+                "--rv-hl:{};",
+                color::mix(page, strong, BAND_SHARE).css()
+            ));
+        }
+    }
+    for (slot, colour) in palette.iter().take(8).enumerate() {
+        if let Some(parsed) = color::parse(colour) {
+            out.push_str(&format!("--rv-entity-{slot}:{};", parsed.css()));
+        }
+    }
+    out
+}
+
+/// The rules of dense tables and the colours they read, on screen and on paper.
+pub(crate) fn dense_css(
+    screen: &ResolvedStyle,
+    screen_palette: &[String],
+    paper: Option<(&ResolvedStyle, &[String])>,
+) -> String {
+    let mut css = format!(
+        ":root{{{}}}\n{DENSE_CSS}",
+        dense_tokens(screen, screen_palette)
+    );
+    if let Some((paper, palette)) = paper {
+        css.push_str(&format!(
+            "@media print{{:root{{{}}}}}\n",
+            dense_tokens(paper, palette)
+        ));
+    }
+    css
+}
+
+/// Column groups, stubs, sections, compact density, marks, icons, the legend, a pivot's
+/// readout, the sort line and the phone layout (FEA-RP-19). Every colour is a style token, and
+/// every rule is scoped to a dense table. The wrapper is positioned so that a cell's visually
+/// hidden words stay inside its scroll box instead of widening a phone's page.
+const DENSE_CSS: &str = r#".rv-report__body .rv-table--dense{position:relative}
+.rv-table--dense .rv-table__desc{display:block;font:400 var(--rv-size-small)/1.4 var(--rv-font-text);color:var(--rv-ink-soft);padding-block-start:.2em;text-wrap:pretty}
+.rv-report__body .rv-table--dense :is(th,td).rv-table__gs{padding-inline-start:1.4em}
+.rv-report__body .rv-table--dense tr.rv-table__groups>:is(th,td){border-bottom:0;padding-block-end:.35em}
+.rv-report__body .rv-table--dense th.rv-table__group{position:relative;text-align:center;font-size:.86em;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+.rv-table--dense th.rv-table__group::after{content:"";position:absolute;inset-inline:1.1em 0;bottom:0;height:2px;background:var(--rv-rule)}
+.rv-table--dense:has(.rv-table__entity) th.rv-table__group::after{display:none}
+.rv-report__body .rv-table--dense th.rv-table__entity{position:relative;padding-block-start:.6em}
+.rv-table--dense th.rv-table__entity::before{content:"";position:absolute;inset-inline:0;top:0;height:3px;background:var(--rv-entity)}
+.rv-table--dense th.rv-table__entity.rv-table__gs::before{inset-inline-start:1.1em}
+.rv-report__body .rv-table--dense tbody th{font-weight:600;text-align:start;color:var(--rv-ink)}
+.rv-report__body .rv-table--dense tbody th.rv-table__stub[data-rv-label]{font-weight:400;color:var(--rv-ink-soft);white-space:nowrap}
+.rv-report__body .rv-table--dense th.rv-table__repeat{color:transparent}
+.rv-report__body .rv-table--stubs tbody tr:has(+tr:not([data-rv-start],.rv-table__band))>*{border-bottom-color:var(--rv-rule-soft,var(--rv-rule))}
+.rv-report__body .rv-table--stubs tbody tr:has(+tr:not([data-rv-start],.rv-table__band))>th.rv-table__outer{border-bottom-color:transparent}
+.rv-report__body .rv-table--dense tr.rv-table__band>th{text-align:start;font-size:.86em;letter-spacing:.05em;text-transform:uppercase;color:var(--rv-ink-soft);background:var(--rv-bg-elev);padding-block:.45em}
+.rv-table--dense tr.rv-table__band>th>span{position:sticky;inset-inline-start:.75em}
+.rv-report__body .rv-table--dense tr.rv-table__subtotal>*{font-weight:600;border-top:1px solid var(--rv-ink-faint,var(--rv-rule))}
+.rv-report__body .rv-table--dense td.rv-table__totalcol{font-weight:600}
+.rv-report__body .rv-table--dense .rv-table__sec{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+.rv-report__body .rv-table--dense[data-rv-flat] .rv-table__sec{position:static;width:auto;height:auto;margin:0;overflow:visible;clip-path:none;padding:calc(.5em * var(--rv-density)) .75em;border-bottom:1px solid var(--rv-rule)}
+.rv-report__body .rv-table--compact[data-rv-flat] .rv-table__sec{padding:calc(.32em * var(--rv-density)) .45em}
+.rv-report__body .rv-table--dense[data-rv-flat] td.rv-table__sec{color:var(--rv-ink-soft);font-size:.9em}
+.rv-report__body .rv-table--dense[data-rv-flat] tr.rv-table__band{display:none}
+.rv-report__body .rv-table--compact table>:is(thead,tbody,tfoot){font-size:calc(var(--rv-size-small) * .94);line-height:1.3}
+.rv-report__body .rv-table--compact :is(th,td){padding:calc(.32em * var(--rv-density)) .45em}
+.rv-report__body .rv-table--compact :is(th,td).rv-table__gs{padding-inline-start:1em}
+.rv-table--compact th.rv-table__group::after,.rv-table--compact th.rv-table__entity.rv-table__gs::before{inset-inline-start:.8em}
+.rv-report__body .rv-table--compact thead th{vertical-align:bottom}
+.rv-report__body .rv-table--dense :is(td,th).rv-table__hl:not(.rv-heat,.rv-table__em--background),.rv-report__body .rv-table--dense tr.rv-table__hl-row>:is(td,th):not(.rv-heat,.rv-table__em--background){background-image:linear-gradient(var(--rv-hl),var(--rv-hl));background-repeat:no-repeat;background-position:left top;background-size:100% calc(100% - 2px);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.rv-report__body .rv-table--dense thead th.rv-table__hl:not(.rv-heat,.rv-table__em--background){background-size:100% calc(100% - 6px)}
+.rv-report__body .rv-table--dense td.rv-table__mark.rv-table__em--background{background-color:var(--rv-mark);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.rv-report__body .rv-table--dense td.rv-table__mark.rv-table__em--bold{font-weight:650}
+.rv-report__body .rv-table--dense td.rv-table__mark.rv-table__em--italic{font-style:italic}
+.rv-report__body .rv-table--dense td.rv-heat.rv-table__mark.rv-table__em--background:not(.rv-heat--bar,.rv-heat--text){background-color:color-mix(in oklch,var(--rv-heat-up) var(--rv-heat,0%),transparent);box-shadow:inset 0 0 0 1.5px var(--rv-ink)}
+.rv-report__body .rv-table--dense td.rv-heat--neg.rv-table__mark.rv-table__em--background:not(.rv-heat--bar,.rv-heat--text){background-color:color-mix(in oklch,var(--rv-heat-down) var(--rv-heat,0%),transparent)}
+.rv-report__body .rv-table--dense td.rv-table__spark{white-space:nowrap}
+.rv-table--dense .rv-table__spark svg{display:inline-block;inline-size:4.2em;block-size:1.12em;vertical-align:middle;overflow:visible;color:var(--rv-entity-0,var(--rv-accent))}
+.rv-table--dense .rv-table__spark polyline{fill:none;stroke:currentColor;stroke-width:1.4px;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.rv-table--dense .rv-table__spark :is(rect,circle){fill:currentColor}
+.rv-table--dense .rv-table__spark--bars rect{opacity:.75}
+.rv-table__dot{display:inline-block;inline-size:.62em;block-size:.62em;border-radius:50%;margin-inline:.1em .25em;vertical-align:.02em;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.rv-table__dot--up{background:var(--rv-heat-dot-up,var(--rv-heat-up))}
+.rv-table__dot--down{background:var(--rv-heat-dot-down,var(--rv-heat-down))}
+.rv-table--dense .rv-table__icon{display:inline-block;width:.72em;height:.72em;fill:currentColor;margin-inline-end:.3em;vertical-align:-.02em}
+.rv-table--dense .rv-table__icon--good{color:var(--rv-up)}
+.rv-table--dense .rv-table__icon--bad{color:var(--rv-down)}
+.rv-table--dense .rv-table__icon--mark{color:var(--rv-accent)}
+.rv-table__legend{margin:.6em 0 0;font:400 var(--rv-size-small)/1.5 var(--rv-font-ui,var(--rv-font-text));color:var(--rv-ink-soft);display:flex;flex-wrap:wrap;gap:.3em 1.4em}
+.rv-table__ramp-end{white-space:nowrap}
+.rv-table__swatch{inline-size:1.8em;block-size:1.1em;padding:0}
+.rv-table__key{display:inline-flex;align-items:center;gap:.4em;max-inline-size:100%}
+.rv-table__key-text{min-inline-size:0}
+.rv-table__ramp{display:inline-block;width:5em;height:.7em;border-radius:2px;background:linear-gradient(90deg,transparent,var(--rv-heat-up));box-shadow:inset 0 0 0 1px var(--rv-rule);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.rv-table__ramp--diverging{background:linear-gradient(90deg,var(--rv-heat-down),transparent 50%,var(--rv-heat-up))}
+.rv-table__chip{display:inline-flex;align-items:center;padding:.05em .45em;border-radius:var(--rv-radius-s,3px);color:var(--rv-ink);font-variant-numeric:tabular-nums}
+.rv-table__chip.rv-table__em--background{background:var(--rv-mark);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.rv-table__chip.rv-table__em--bold{font-weight:650}
+.rv-table__chip.rv-table__em--italic{font-style:italic}
+.rv-table__chip.rv-table__band-chip{background:var(--rv-hl);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.rv-table__chip .rv-table__icon{margin:0}
+.rv-report__body .rv-table--dense td[data-rv-tip]{position:relative}
+@media (hover:hover){.rv-table--dense td[data-rv-tip]:hover::after{content:attr(data-rv-tip);position:absolute;z-index:3;bottom:calc(100% + 4px);inset-inline-end:0;font:400 var(--rv-size-small)/1.4 var(--rv-font-ui,var(--rv-font-text));color:var(--rv-ink);background:var(--rv-bg);border:1px solid var(--rv-rule);box-shadow:var(--rv-shadow-float,0 4px 16px oklch(0% 0 0/.12));border-radius:var(--rv-radius-m,6px);padding:.4em .6em;white-space:nowrap;text-align:start;pointer-events:none}}
+.rv-table__sorting{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.25em 1em;margin:0 0 .4em;font:400 var(--rv-size-small)/1.4 var(--rv-font-ui,var(--rv-font-text));color:var(--rv-ink-soft)}
+.rv-table__sorting[hidden]{display:none}
+.rv-table__sorting b{font-weight:600;color:var(--rv-ink)}
+.rv-table__sorting label{display:inline-flex;align-items:center;gap:.35em;color:var(--rv-ink);white-space:nowrap;cursor:pointer}
+.rv-table__sorting input{accent-color:var(--rv-link);margin:0}
+@media screen and (max-width:640px){.rv-report__body .rv-table--dense .rv-table__outer{display:none}.rv-report__body .rv-table--dense :is(th.rv-table__stub,th.rv-table__stubhead,td.rv-table__pin):not(.rv-table__outer){position:sticky;inset-inline-start:0;z-index:1;background:var(--rv-bg);box-shadow:6px 0 6px -6px color-mix(in oklch,var(--rv-ink) 30%,transparent)}.rv-report__body .rv-table--stubs tr[data-rv-start] th.rv-table__stub[data-rv-label]::before{content:attr(data-rv-label);display:block;font-weight:600;color:var(--rv-ink);white-space:normal}.rv-report__body .rv-table--stubs tbody tr[data-rv-start]>*{vertical-align:bottom}.rv-report__body .rv-table--stubs tbody tr:has(+tr:not([data-rv-start],.rv-table__band))>th.rv-table__stub{border-bottom-color:var(--rv-rule-soft,var(--rv-rule))}}
+@media print{.rv-table__sorting{display:none}.rv-report__body .rv-table--dense td[data-rv-tip]:hover::after{display:none}}
+"#;
 
 #[cfg(test)]
 mod tests {

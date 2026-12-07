@@ -1,5 +1,7 @@
 check_pack_slot() {
   local hold="$HOME/tmp/richview-rewrite/target/.rv-gate-release"
+  # Preparation may run the AWS guest while macOS owns the release profile. The pack's Cargo command still queues behind it.
+  if [[ -f $hold && ! -L $hold && -n ${RV_RELEASE_RUNNER_PID:-} && $(cat "$hold") = "$RV_RELEASE_RUNNER_PID" ]]; then return 0; fi
   [[ ! -e $hold && ! -L $hold ]] || { echo "Shared release target held at $hold. Wait for the full to finish." >&2; return 1; }
 }
 check_release() {

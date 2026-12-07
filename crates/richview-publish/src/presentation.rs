@@ -6,7 +6,7 @@ pub const CSS: &str = concat!(
     include_str!("../assets/publication.css")
 );
 /// The RichView glyph (four rounded bars and a dot), coloured by the publication accent.
-const GLYPH: &str = r#"<svg class="glyph" viewBox="0 0 268.58 269.73" aria-hidden="true" focusable="false"><path d="M221.4 51.39H0V0h221.4c7.32 0 13.25 5.93 13.25 13.25v24.89c0 7.32-5.93 13.25-13.25 13.25z"/><path d="M255.32 124.17H0V72.78h255.32c7.32 0 13.25 5.93 13.25 13.25v24.89c0 7.32-5.93 13.25-13.25 13.25z"/><path d="M221.4 196.95H0v-51.39h221.4c7.32 0 13.25 5.93 13.25 13.25v24.89c0 7.32-5.93 13.25-13.25 13.25z"/><path d="M93.12 269.73H0v-51.39h93.12c7.32 0 13.25 5.93 13.25 13.25v24.89c0 7.32-5.93 13.25-13.25 13.25z"/><circle cx="242.88" cy="218.33" r="25.7"/></svg>"#;
+const GLYPH: &str = r#"<svg class="glyph" viewBox="0 0 268.58 269.73" aria-hidden="true" focusable="false"><path d="M221.4 51.39H0V0h221.4c7.32 0 13.25 5.93 13.25 13.25v24.89c0 7.32-5.93 13.25-13.25 13.25z"/><path d="M255.32 124.17H0V72.78h255.32c7.32 0 13.25 5.93 13.25 13.25v24.89c0 7.32-5.93 13.25-13.25 13.25z"/><path d="M221.4 196.95H0v-51.39h221.4c7.32 0 13.25 5.93 13.25 13.25v24.89c0 7.32-5.93 13.25-13.25 13.25z"/><path d="M93.12 269.73H0v-51.39h93.12c7.32 0 13.25 5.93 13.25 13.25v24.89c0 7.32-5.93 13.25-13.25 13.25z"/><circle cx="242.88" cy="244.04" r="25.7"/></svg>"#;
 
 fn theme_name(site: &Site) -> &'static str {
     match site.theme {
@@ -130,7 +130,15 @@ fn cover_img(
 }
 
 pub fn shell(site: &Site, title: &str, summary: &str, path: &str, main: &str) -> String {
-    shell_in(site, title, summary, path, path, main)
+    shell_in(site, title, summary, path, path, Page::Listing, main)
+}
+
+/// What a page is, for the masthead: a story's masthead is slim, sticks to the top and rolls away
+/// while the reader scrolls down (`/_reading.js`).
+#[derive(Clone, Copy, PartialEq)]
+pub enum Page {
+    Listing,
+    Story,
 }
 
 /// The page shell; `current` names the navigation entry to mark, such as a story's section.
@@ -140,6 +148,7 @@ pub fn shell_in(
     summary: &str,
     path: &str,
     current: &str,
+    page: Page,
     main: &str,
 ) -> String {
     let canonical = format!("{}{}", site.base_url.trim_end_matches('/'), path);
@@ -171,13 +180,23 @@ pub fn shell_in(
     } else {
         "light"
     };
+    let banner = site
+        .banner
+        .as_deref()
+        .map(|b| format!("<p class=\"banner\" role=\"note\">{}</p>", escape(b)))
+        .unwrap_or_default();
+    let page_class = if page == Page::Story {
+        " page-story"
+    } else {
+        ""
+    };
     let page_title = if path == "/" {
         escape(&site.title)
     } else {
         format!("{} — {}", escape(title), escape(&site.title))
     };
     format!(
-        r##"<!doctype html><html lang="en" class="theme-{theme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{page_title}</title><meta name="description" content="{description}"><link rel="canonical" href="{canonical}"><meta property="og:title" content="{title}"><meta property="og:description" content="{description}"><meta property="og:type" content="website"><meta property="og:url" content="{canonical}"><meta name="color-scheme" content="{scheme}"><link rel="preload" href="/_fonts/newsreader-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/_fonts/source-serif-4-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin><script src="/_reading.js" defer></script><link rel="alternate" type="application/rss+xml" title="{masthead}" href="/feed.xml"><style>{root}{css}</style></head><body class="{layout}"><a class="skip" href="#main">Skip to content</a><div class="wrap"><header class="masthead"><a class="brand" href="/" aria-label="{masthead}, front page">{glyph}<span class="wordmark">{masthead}</span></a><nav class="sections" aria-label="Sections"><ul>{navigation}</ul></nav></header></div><main id="main" tabindex="-1" class="wrap">{main}</main><footer class="site-footer"><div class="wrap footer-grid"><div><a class="brand" href="/">{glyph}<span class="footer-wordmark">{masthead}</span></a><p class="footer-mission">{tagline}</p></div><ul class="footer-links"><li><a href="/about">About &amp; corrections</a></li><li><a href="/archive">Archive</a></li><li><a href="/feed.xml">RSS</a></li><li><a href="/internal">Member edition</a></li><li><a href="/_editor/">Editorial desk</a></li></ul><p class="footer-made"><a href="https://richview.ai">Made with RichView</a><a class="release" href="/_status">Release <!--PUBLISH:RELEASE--></a></p></div></footer></body></html>"##,
+        r##"<!doctype html><html lang="en" class="theme-{theme}{page_class}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{page_title}</title><meta name="description" content="{description}"><link rel="canonical" href="{canonical}"><meta property="og:title" content="{title}"><meta property="og:description" content="{description}"><meta property="og:type" content="website"><meta property="og:url" content="{canonical}"><meta name="color-scheme" content="{scheme}"><link rel="preload" href="/_fonts/newsreader-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/_fonts/source-serif-4-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin><script src="/_reading.js" defer></script><link rel="alternate" type="application/rss+xml" title="{masthead}" href="/feed.xml"><style>{root}{css}</style></head><body class="{layout}"><a class="skip" href="#main">Skip to content</a>{banner}<div class="site-head"><div class="wrap"><header class="masthead"><a class="brand" href="/" aria-label="{masthead}, front page">{glyph}<span class="wordmark">{masthead}</span></a><nav class="sections" aria-label="Sections"><ul>{navigation}</ul></nav></header></div></div><main id="main" tabindex="-1" class="wrap">{main}</main><footer class="site-footer"><div class="wrap footer-grid"><div><a class="brand" href="/">{glyph}<span class="footer-wordmark">{masthead}</span></a><p class="footer-mission">{tagline}</p></div><ul class="footer-links"><li><a href="/about">About &amp; corrections</a></li><li><a href="/archive">Archive</a></li><li><a href="/feed.xml">RSS</a></li><li><a href="/internal">Member edition</a></li><li><a href="/_editor/">Editorial desk</a></li></ul><p class="footer-made"><a href="https://richview.ai">Made with RichView</a><a class="release" href="/_status">Release <!--PUBLISH:RELEASE--></a></p></div></footer></body></html>"##,
         title = escape(title),
         masthead = escape(&site.title),
         description = escape(summary),
@@ -189,9 +208,82 @@ pub fn shell_in(
     )
 }
 
-/// A text-led list row: date | title and one-line standfirst | section, with an optional
-/// small cover thumbnail on the right.
-pub fn card(site: &Site, meta: &Metadata, title: &str, route: &str) -> String {
+/// The picture a story card leads with, chosen in this order (the front page's Latest grid).
+pub enum CardVisual {
+    /// The story's first chart, laid out at card width (`card.svg`).
+    Chart,
+    /// The story's cover photo or image.
+    Cover,
+    /// The story's headline figure, set large.
+    Figure,
+    /// The story's section name, set large.
+    Section,
+}
+
+impl CardVisual {
+    pub fn choose(meta: &Metadata, chart: bool) -> Self {
+        if chart {
+            Self::Chart
+        } else if meta.cover.is_some() {
+            Self::Cover
+        } else if meta.figure.is_some() {
+            Self::Figure
+        } else {
+            Self::Section
+        }
+    }
+}
+
+/// Asset name of the first chart laid out at card width.
+pub const CARD_CHART: &str = "card.svg";
+/// Cover width requested for a card; cards are at most about 380 CSS pixels wide.
+const CARD_WIDTH: u32 = 800;
+
+/// A card's picture: a link to the story that screen readers skip, since the title links there too.
+fn card_visual(site: &Site, meta: &Metadata, route: &str, visual: &CardVisual) -> String {
+    let (kind, inner) = match visual {
+        CardVisual::Chart => (
+            "chart",
+            format!(
+                "<img src=\"/_content/{}/{CARD_CHART}\" alt=\"\" loading=\"lazy\">",
+                meta.id
+            ),
+        ),
+        CardVisual::Cover => (
+            "cover",
+            format!(
+                "<img src=\"{}\" alt=\"\" loading=\"lazy\" width=\"3\" height=\"2\">",
+                escape(&cover_src(meta, CARD_WIDTH).unwrap_or_default())
+            ),
+        ),
+        CardVisual::Figure => (
+            "figure",
+            meta.figure
+                .as_ref()
+                .map(|f| {
+                    format!(
+                        "<b>{}</b><span>{}</span>",
+                        escape(&f.value),
+                        escape(&f.label)
+                    )
+                })
+                .unwrap_or_default(),
+        ),
+        CardVisual::Section => (
+            "section",
+            format!("<b>{}</b>", escape(section_title(site, &meta.section))),
+        ),
+    };
+    format!(
+        "<a class=\"card-visual card-visual--{kind}\" href=\"{}\" tabindex=\"-1\" aria-hidden=\"true\">{inner}</a>",
+        escape(route)
+    )
+}
+
+/// One story in a list: a text-led row (date | title and one-line standfirst | section, with an
+/// optional small cover thumbnail) that the front page's Latest grid shows as a card led by its
+/// picture.
+pub fn card(site: &Site, meta: &Metadata, title: &str, route: &str, visual: &CardVisual) -> String {
     let thumb = cover_src(meta, THUMB_WIDTH)
         .map(|src| {
             format!(
@@ -203,8 +295,9 @@ pub fn card(site: &Site, meta: &Metadata, title: &str, route: &str) -> String {
         .unwrap_or_default();
     let credit = cover_credit(meta, cover::compact);
     format!(
-        "<article class=\"row\" data-item=\"{id}\"><div class=\"row-copy\"><h3 class=\"row-title\"><a href=\"{route}\">{title}</a></h3><p class=\"row-summary\">{summary}</p>{credit}</div><div class=\"row-meta\">{date}<p class=\"row-section\"><a href=\"/sections/{section}\">{section_title}</a></p></div>{thumb}</article>",
+        "<article class=\"row\" data-item=\"{id}\">{visual}<div class=\"row-copy\"><h3 class=\"row-title\"><a href=\"{route}\">{title}</a></h3><p class=\"row-summary\">{summary}</p>{credit}</div><div class=\"row-meta\">{date}<p class=\"row-section\"><a href=\"/sections/{section}\">{section_title}</a></p></div>{thumb}</article>",
         id = meta.id,
+        visual = card_visual(site, meta, route, visual),
         route = escape(route),
         title = escape(title),
         summary = escape(first_sentence(&meta.summary)),
@@ -247,6 +340,9 @@ pub struct LeadChart {
     pub source: Option<String>,
     /// Series names and validated CSS colours, for charts whose compact frame keys series in HTML.
     pub legend: Vec<(String, String)>,
+    /// Whether the same chart is also laid out at card width (`card.svg`); phones show that one,
+    /// so its text keeps its size instead of shrinking with the lead's wider layout.
+    pub narrow: bool,
 }
 
 pub fn lead(
@@ -258,10 +354,19 @@ pub fn lead(
 ) -> String {
     let visual = match (chart, &meta.figure) {
         (Some(chart), _) => format!(
-            "<figure class=\"lead-chart\"><a href=\"{route}\" tabindex=\"-1\"><img src=\"/_content/{id}/thumbnail.svg\" alt=\"Chart: {caption}\" loading=\"eager\"></a>{legend}<figcaption><strong>{caption}</strong>{source}</figcaption></figure>",
+            "<figure class=\"lead-chart\"><a href=\"{route}\" tabindex=\"-1\"><img class=\"lead-chart-wide\" src=\"/_content/{id}/thumbnail.svg\" alt=\"Chart: {caption}\" loading=\"eager\">{narrow}</a>{legend}<figcaption><strong>{caption}</strong>{source}</figcaption></figure>",
             route = escape(route),
             id = meta.id,
             caption = escape(&chart.title),
+            narrow = if chart.narrow {
+                format!(
+                    "<img class=\"lead-chart-narrow\" src=\"/_content/{}/{CARD_CHART}\" alt=\"Chart: {}\" loading=\"lazy\">",
+                    meta.id,
+                    escape(&chart.title)
+                )
+            } else {
+                String::new()
+            },
             legend = if chart.legend.is_empty() {
                 String::new()
             } else {
@@ -314,7 +419,7 @@ pub fn lead(
         String::new()
     };
     format!(
-        "<article class=\"lead{photo_modifier}{modifier}\" data-item=\"{id}\">{photo}<div class=\"lead-copy\"><h2 class=\"lead-title\"><a href=\"{route}\">{title}</a></h2><p class=\"standfirst\">{summary}</p><p class=\"meta\"><a href=\"/sections/{section}\">{section_title}</a> · {date} · {byline}</p></div>{visual}</article>",
+        "<article class=\"lead{photo_modifier}{modifier}\" data-item=\"{id}\">{photo}<div class=\"lead-copy\"><p class=\"kicker\">Lead story</p><h2 class=\"lead-title\"><a href=\"{route}\">{title}</a></h2><p class=\"standfirst\">{summary}</p><p class=\"meta\"><a href=\"/sections/{section}\">{section_title}</a> · {date} · {byline}</p></div>{visual}</article>",
         photo_modifier = if photo.is_empty() { "" } else { " lead--photo" },
         modifier = if visual.is_empty() {
             ""
@@ -332,7 +437,13 @@ pub fn lead(
     )
 }
 
-pub fn article(site: &Site, item: &Item) -> String {
+/// Reading time at about 230 words a minute, never under one minute.
+pub fn reading_minutes(words: usize) -> usize {
+    words.div_ceil(230).max(1)
+}
+
+/// A story page; `minutes` is its reading time, shown in the kicker beside its section.
+pub fn article(site: &Site, item: &Item, minutes: usize) -> String {
     let m = &item.meta;
     let corrections = m
         .corrections
@@ -346,20 +457,25 @@ pub fn article(site: &Site, item: &Item) -> String {
             "<aside class=\"corrections\" aria-labelledby=\"corrections\"><h2 id=\"corrections\">Corrections and updates</h2><ul>{corrections}</ul></aside>"
         )
     };
-    let meta = if m.kind == Kind::Page {
-        String::new()
+    let (kicker, meta) = if m.kind == Kind::Page {
+        (String::new(), String::new())
     } else {
         let updated = if m.updated.get(..10) == m.published.get(..10) {
             String::new()
         } else {
             format!(" · Updated {}", time(&m.updated))
         };
-        format!(
-            "<p class=\"meta\"><a href=\"/sections/{section}\">{section_title}</a> · Published {published}{updated} · {byline}</p>",
-            section = m.section,
-            section_title = escape(section_title(site, &m.section)),
-            published = time(&m.published),
-            byline = escape(&m.byline),
+        (
+            format!(
+                "<p class=\"kicker\"><a href=\"/sections/{section}\">{section_title}</a> · {minutes} min read</p>",
+                section = m.section,
+                section_title = escape(section_title(site, &m.section)),
+            ),
+            format!(
+                "<p class=\"meta\">Published {published}{updated} · {byline}</p>",
+                published = time(&m.published),
+                byline = escape(&m.byline),
+            ),
         )
     };
     let cover_figure = if remote_cover(m) {
@@ -383,7 +499,7 @@ pub fn article(site: &Site, item: &Item) -> String {
         String::new()
     };
     let main = format!(
-        r#"<article class="story"><header class="story-head"><h1>{title}</h1><p class="standfirst">{summary}</p>{meta}{cover_figure}</header><noscript><style>.report{{height:6000px}}</style><p class="noscript-note">Scripts are off, so this page cannot size the report to its full length. <a href="/_content/{id}/report.html" target="_blank" rel="noopener">Open the full report</a> to read all of it.</p></noscript><iframe class="report" title="{title}" src="/_content/{id}/report.html?embed=1" sandbox="allow-scripts allow-downloads allow-popups allow-popups-to-escape-sandbox" loading="eager"></iframe><p class="open-report"><a href="/_content/{id}/report.html" target="_blank" rel="noopener">Open the full report</a></p>{correction_block}{more}</article>"#,
+        r#"<article class="story"><header class="story-head">{kicker}<h1>{title}</h1><p class="standfirst">{summary}</p>{meta}{cover_figure}</header><noscript><style>.report{{height:6000px}}</style><p class="noscript-note">Scripts are off, so this page cannot size the report to its full length. <a href="/_content/{id}/report.html" target="_blank" rel="noopener">Open the full report</a> to read all of it.</p></noscript><iframe class="report" title="{title}" src="/_content/{id}/report.html?embed=1" sandbox="allow-scripts allow-downloads allow-popups allow-popups-to-escape-sandbox" loading="eager"></iframe><p class="open-report"><a href="/_content/{id}/report.html" target="_blank" rel="noopener">Open the full report</a></p>{correction_block}{more}</article>"#,
         title = escape(&item.title),
         summary = escape(&m.summary),
         id = m.id,
@@ -398,7 +514,15 @@ pub fn article(site: &Site, item: &Item) -> String {
     } else {
         format!("/sections/{}", m.section)
     };
-    let page = shell_in(site, &item.title, &m.summary, &item.route, &current, &main);
+    let page = shell_in(
+        site,
+        &item.title,
+        &m.summary,
+        &item.route,
+        &current,
+        Page::Story,
+        &main,
+    );
     if m.kind == Kind::Page {
         page
     } else {
@@ -412,9 +536,114 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_mark_keeps_its_dot_level_with_the_lowest_bar() {
+        // The lowest bar runs from y 218.34 to 269.73, so its centre is 244.04; the dot sits there.
+        assert!(GLYPH.contains("M93.12 269.73H0v-51.39h93.12"));
+        assert!(GLYPH.contains("<circle cx=\"242.88\" cy=\"244.04\" r=\"25.7\"/>"));
+    }
+
+    #[test]
     fn ink_accent_keeps_the_brand_cobalt_and_lifts_custom_accents() {
         assert_eq!(ink_accent("#1A6DAC"), "#5aa2db");
         assert_eq!(ink_accent("#000000"), "#666666");
+    }
+
+    fn site() -> Site {
+        serde_json::from_value(serde_json::json!({
+            "title": "News", "description": "d", "base_url": "https://n.example", "layout": "broadsheet",
+            "mode": "external", "sections": [{"id": "research", "title": "Research", "description": "r"}],
+            "navigation": [], "lead": []
+        }))
+        .unwrap()
+    }
+
+    fn meta(extra: serde_json::Value) -> Metadata {
+        let mut value = serde_json::json!({
+            "id": "story", "slug": "story", "summary": "A summary.", "byline": "Desk", "section": "research",
+            "tags": [], "published": "2026-10-18T09:00:00Z", "updated": "2026-10-18T09:00:00Z",
+            "state": "published", "audience": "public", "kind": "report"
+        });
+        value
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        serde_json::from_value(value).unwrap()
+    }
+
+    #[test]
+    fn a_card_leads_with_its_chart_then_its_cover_then_its_figure_then_its_section() {
+        let site = site();
+        let figure = serde_json::json!({"figure": {"value": "84%", "label": "Share & more", "as_of": "Oct"}});
+        let mut both = figure.clone();
+        both.as_object_mut().unwrap().extend(
+            serde_json::json!({"cover": "cover.svg", "cover_alt": "A diagram."})
+                .as_object()
+                .unwrap()
+                .clone(),
+        );
+        let card = |m: &Metadata, chart: bool| {
+            card(
+                &site,
+                m,
+                "T",
+                "/stories/story",
+                &CardVisual::choose(m, chart),
+            )
+        };
+        let full = meta(both);
+        assert!(card(&full, true).contains(
+            "<a class=\"card-visual card-visual--chart\" href=\"/stories/story\" tabindex=\"-1\" aria-hidden=\"true\"><img src=\"/_content/story/card.svg\""
+        ));
+        assert!(card(&full, false).contains("card-visual--cover\" href=\"/stories/story\" tabindex=\"-1\" aria-hidden=\"true\"><img src=\"/_content/story/cover\""));
+        let figure = card(&meta(figure), false);
+        assert!(
+            figure.contains("card-visual--figure")
+                && figure.contains("<b>84%</b><span>Share &amp; more</span>")
+        );
+        let bare = card(&meta(serde_json::json!({})), false);
+        assert!(bare.contains("card-visual--section") && bare.contains("<b>Research</b>"));
+        // The picture comes first, so the grid can show it above the copy.
+        assert!(bare.find("card-visual").unwrap() < bare.find("row-copy").unwrap());
+    }
+
+    #[test]
+    fn a_story_page_has_one_title_under_a_kicker_and_a_page_has_no_kicker() {
+        let mut site = site();
+        site.banner = Some("Every <number> here is fictional.".into());
+        let item = |kind: &str| Item {
+            title: "A title".into(),
+            source: "items/story/report.rmd".into(),
+            route: "/stories/story".into(),
+            article: String::new(),
+            content: String::new(),
+            card: String::new(),
+            lead: String::new(),
+            stat: String::new(),
+            meta: meta(serde_json::json!({"kind": kind})),
+            assets: Default::default(),
+        };
+        let story = article(&site, &item("report"), 3);
+        assert_eq!(story.matches("<h1").count(), 1);
+        assert!(story.contains("<p class=\"kicker\"><a href=\"/sections/research\">Research</a> · 3 min read</p><h1>A title</h1>"));
+        assert!(story.contains("<html lang=\"en\" class=\"theme-paper page-story\">"));
+        assert!(story.contains("<p class=\"banner\" role=\"note\">Every &lt;number&gt; here is fictional.</p><div class=\"site-head\">"));
+        let page = article(&site, &item("page"), 3);
+        assert!(!page.contains("class=\"kicker\"") && page.contains("page-story"));
+        let listing = shell(&site, "T", "S", "/archive", "<p>x</p>");
+        assert!(
+            listing.contains("<html lang=\"en\" class=\"theme-paper\">")
+                && listing.contains("class=\"banner\"")
+        );
+        site.banner = None;
+        assert!(!shell(&site, "T", "S", "/", "").contains("class=\"banner\""));
+        assert_eq!(
+            (
+                reading_minutes(0),
+                reading_minutes(230),
+                reading_minutes(231)
+            ),
+            (1, 1, 2)
+        );
     }
 
     #[test]

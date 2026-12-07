@@ -404,7 +404,7 @@ export const STEPS: GateStep[] = [
 		id: "report-motion",
 		tier: "integration",
 		needs: "build",
-		cards: ["FEA-RP-35", "FEA-RP-36", "FEA-RP-48"],
+		cards: ["FEA-RP-03", "FEA-RP-35", "FEA-RP-36", "FEA-RP-48"],
 		title: "Report entrances, reduced motion and scrollytelling in every style",
 		run: [{ ...node("scripts/verify-report-motion.ts"), entry: "scripts/verify-report-motion.ts" }],
 	},

@@ -1955,6 +1955,11 @@ async fn fetch_report(
     // The bar above a hosted report, on the report host only; a public report's is everyone's.
     let hosted_bar =
         !raw && state.access.is_hosted() && super::origin::on_report_origin(&state, &headers);
+    // The page's own path on the report host, under which its download route sits.
+    let page_path = match &version {
+        Some(version) => format!("/r/{slug}/v/{version}"),
+        None => format!("/r/{slug}"),
+    };
     let read_storage = storage.clone();
     match tokio::task::spawn_blocking(move || {
         let result = read_storage.read_page(&slug, version.as_deref(), raw, hosted_bar);
@@ -1981,6 +1986,7 @@ async fn fetch_report(
                     &state,
                     &caller.principal,
                     &card_slug,
+                    &page_path,
                     public,
                     page.publisher.as_deref(),
                 )

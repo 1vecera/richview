@@ -69,9 +69,6 @@ fn icon(id: &str) -> String {
     format!("<svg class=\"ic\" aria-hidden=\"true\"><use href=\"#i-{id}\"/></svg>")
 }
 
-/// The mark, in the colour of the text around it (white on the ink rail, STY-03).
-const MARK: &str = "<svg class=\"app-mark\" viewBox=\"0 0 268.58 269.73\" aria-hidden=\"true\"><g fill=\"currentColor\"><path d=\"M221.4,51.39 H0 V0 h221.4 c7.32,0 13.25,5.93 13.25,13.25 v24.89 c0,7.32 -5.93,13.25 -13.25,13.25 z\"/><path d=\"M255.32,124.17 H0 V72.78 h255.32 c7.32,0 13.25,5.93 13.25,13.25 v24.89 c0,7.32 -5.93,13.25 -13.25,13.25 z\"/><path d=\"M221.4,196.95 H0 v-51.39 h221.4 c7.32,0 13.25,5.93 13.25,13.25 v24.89 c0,7.32 -5.93,13.25 -13.25,13.25 z\"/><path d=\"M93.12,269.73 H0 v-51.39 h93.12 c7.32,0 13.25,5.93 13.25,13.25 v24.89 c0,7.32 -5.93,13.25 -13.25,13.25 z\"/><circle cx=\"242.88\" cy=\"244.04\" r=\"25.7\"/></g></svg>";
-
 /// The first letters of a name's first and last words, as an avatar shows them.
 pub(in crate::server) fn initials(name: &str) -> String {
     let words: Vec<&str> = name.split_whitespace().collect();
@@ -204,8 +201,10 @@ fn app_chrome(
         String::new()
     };
     let tabs = if nav.single() { " app-nav--fade" } else { "" };
+    // The site's lockup, white on the ink rail (STY-03).
+    let lockup = super::lockup();
     format!(
-        "<aside class=\"app-rail\"><div class=\"app-rail__in\"><a class=\"app-brand\" href=\"/\">{MARK}<span>RichView</span></a>{organization}<nav class=\"app-nav{tabs}\" aria-label=\"Account navigation\">{}{}{}{}<a class=\"app-nav__docs\" href=\"https://richview.ai/docs/\">{}<span>Docs</span></a></nav><div class=\"app-me\"><span class=\"app-me__avatar\" aria-hidden=\"true\">{}</span><span class=\"app-me__who\"><strong>{}</strong><span>{}</span></span><form method=\"post\" action=\"/ui/sign-out\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><button class=\"app-me__out\" type=\"submit\">{}<span>Sign out</span></button></form></div></div></aside><header class=\"app-top{people}\"><p class=\"app-crumbs\">{crumbs}{place}</p>{search}</header>",
+        "<aside class=\"app-rail\"><div class=\"app-rail__in\"><a class=\"app-brand\" href=\"/\" aria-label=\"RichView\">{lockup}</a>{organization}<nav class=\"app-nav{tabs}\" aria-label=\"Account navigation\">{}{}{}{}<a class=\"app-nav__docs\" href=\"https://richview.ai/docs/\">{}<span>Docs</span></a></nav><div class=\"app-me\"><span class=\"app-me__avatar\" aria-hidden=\"true\">{}</span><span class=\"app-me__who\"><strong>{}</strong><span>{}</span></span><form method=\"post\" action=\"/ui/sign-out\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><button class=\"app-me__out\" type=\"submit\">{}<span>Sign out</span></button></form></div></div></aside><header class=\"app-top{people}\"><p class=\"app-crumbs\">{crumbs}{place}</p>{search}</header>",
         link("/", "Reports", "reports", "report"),
         if nav.single() {
             if matches!(nav.role, Some("Admin" | "Owner")) {
@@ -861,6 +860,8 @@ pub(super) struct Change<'a> {
     pub server: &'a str,
     /// Whether the person turned on editing in the browser.
     pub editing: bool,
+    /// Whether the page opens on the agent's words: the bar's Change asks for them.
+    pub open: bool,
 }
 
 /// What the docs say about changing a published report, which the agent's words follow.
@@ -961,9 +962,23 @@ fn change_section(page: &ReportPage<'_>, change: &Change<'_>) -> String {
     } else {
         "<p class=\"change__browser change__browser--off\">Editing in the browser is an experiment you can turn on in <a href=\"/account#editing\">Account</a>.</p>".to_owned()
     };
+    // Folded until asked for: the bar's Change opens it (`?show=change`), as does a notice that
+    // editing is off, which points here.
+    let open = change.open || page.notice.starts_with(EDITING_OFF);
     format!(
-        "<section class=\"change\" id=\"change\"><h2>Change this report</h2><p>Ask your agent, in the folder the report was published from: paste this into Claude Code, Codex, Cursor or another coding agent and say what to change. It publishes a new version at the same link. <a href=\"{CHANGE_DOCS}\">How changing a report works</a></p>{}{browser}</section>",
+        "<details class=\"fold change\" id=\"change\"{}><summary><span class=\"fold__title\">Change this report</span><span class=\"fold__now\">Ask your agent. It publishes a new version at the same link.</span></summary><div class=\"fold__body\"><p>In the folder the report was published from, paste this into Claude Code, Codex, Cursor or another coding agent and say what to change. <a href=\"{CHANGE_DOCS}\">How changing a report works</a></p>{}{browser}</div></details>",
+        if open { " open" } else { "" },
         ask_agent(&prompt)
+    )
+}
+
+/// A folded part of a report's page: its name and its current state on one line, the controls
+/// that change it under the line (Daniel, 4 Dec: the page was "too tedious"; what a reader needs
+/// first is the report, its link and who can open it).
+fn fold(id: &str, title: &str, now: &str, open: bool, body: &str) -> String {
+    format!(
+        "<details class=\"fold\" id=\"{id}\"{}><summary><span class=\"fold__title\">{title}</span><span class=\"fold__now\">{now}</span></summary><div class=\"fold__body\">{body}</div></details>",
+        if open { " open" } else { "" }
     )
 }
 
@@ -1080,19 +1095,30 @@ pub(super) fn report(page: &ReportPage<'_>) -> String {
                 }
             )
         };
-        body.push_str(&format!(
-            "<section><h2>Who can open it</h2><p>One of three. A change takes effect at once, and you can change it back.</p><form class=\"open-ways\" method=\"post\" action=\"/ui/share/{key}\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\">{}{}{}</form></section>",
+        // After a change to who can open it or to the people, both stay open to show the result.
+        let acted = !page.notice.is_empty() && !page.notice.starts_with(EDITING_OFF);
+        let now = match page.visibility {
+            "org" => format!("Every member of {organization}"),
+            "public" => "Anyone with the link".to_owned(),
+            _ => format!("Only you, the admins of {organization} and the people you name"),
+        };
+        let ways = format!(
+            "<p>One of three. A change takes effect at once, and you can change it back.</p><form class=\"open-ways\" method=\"post\" action=\"/ui/share/{key}\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\">{}{}{}</form>",
             way(
                 "private",
                 page.organization,
-                &format!("Only the owner, the owners and admins of {organization}, and the people named below."),
+                &format!(
+                    "Only the owner, the owners and admins of {organization}, and the people named below."
+                ),
                 "Make private",
                 "docs-button--secondary",
             ),
             way(
                 "org",
                 page.organization,
-                &format!("Every member of {organization} can open it. Nobody outside can, unless you name them below."),
+                &format!(
+                    "Every member of {organization} can open it. Nobody outside can, unless you name them below."
+                ),
                 &format!("Share with {organization}"),
                 "docs-button--secondary",
             ),
@@ -1103,7 +1129,8 @@ pub(super) fn report(page: &ReportPage<'_>) -> String {
                 "Make public",
                 "docs-button--danger",
             ),
-        ));
+        );
+        body.push_str(&fold("open", "Who can open it", &now, acted, &ways));
         let group = |who: &str, why: &str, can: &str| {
             format!(
                 "<li><div class=\"who\"><strong>{who}</strong><span class=\"quiet\">{why}</span></div><div class=\"cells\">{can}</div><div class=\"acts\"></div></li>"
@@ -1120,21 +1147,25 @@ pub(super) fn report(page: &ReportPage<'_>) -> String {
                 "They get a mail with a link to the report. Someone without an account sets one up from that link and sees this report only.",
             )
         };
-        body.push_str(&format!(
-            "<section><h2>People</h2><p>{audience}</p><form class=\"share-form\" method=\"post\" action=\"/ui/reports/{key}/people\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><div class=\"field\"><label for=\"share-email\">Email</label><input id=\"share-email\" type=\"email\" name=\"email\" required autocomplete=\"off\"></div><div class=\"field\"><label for=\"share-role\">Can</label><select id=\"share-role\" name=\"role\"><option value=\"viewer\">Read</option><option value=\"editor\">Read and publish versions</option></select></div><button type=\"submit\">Share</button><p class=\"hint\">{delivery}</p></form><ul class=\"rows rows--3\"><li><div class=\"who\"><strong>{}</strong> <span class=\"tag\">Owner</span><span class=\"quiet\">{}</span></div><div class=\"cells\">Everything</div><div class=\"acts\"></div></li>{}",
+        let mut people = format!(
+            "<p>{audience}</p><form class=\"share-form\" method=\"post\" action=\"/ui/reports/{key}/people\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><div class=\"field\"><label for=\"share-email\">Email</label><input id=\"share-email\" type=\"email\" name=\"email\" required autocomplete=\"off\"></div><div class=\"field\"><label for=\"share-role\">Can</label><select id=\"share-role\" name=\"role\"><option value=\"viewer\">Read</option><option value=\"editor\">Read and publish versions</option></select></div><button type=\"submit\">Share</button><p class=\"hint\">{delivery}</p></form><ul class=\"rows rows--3\"><li><div class=\"who\"><strong>{}</strong> <span class=\"tag\">Owner</span><span class=\"quiet\">{}</span></div><div class=\"cells\">Everything</div><div class=\"acts\"></div></li>{}",
             escape(sharing.owner_name),
             escape(sharing.owner_email),
-            group(&format!("Owners and admins of {organization}"), "Organization", "Everything"),
-        ));
+            group(
+                &format!("Owners and admins of {organization}"),
+                "Organization",
+                "Everything"
+            ),
+        );
         if page.visibility != "private" {
-            body.push_str(&group(
+            people.push_str(&group(
                 &format!("Every member of {organization}"),
                 "Organization",
                 "Read",
             ));
         }
         if page.visibility == "public" {
-            body.push_str(&group("Anyone with the link", "Public link", "Read"));
+            people.push_str(&group("Anyone with the link", "Public link", "Read"));
         }
         // The notice after sharing names the address first; that person's row says what happens next.
         let notice = page.notice.to_lowercase();
@@ -1152,7 +1183,7 @@ pub(super) fn report(page: &ReportPage<'_>) -> String {
             let just_shared = !page.nav.single()
                 && notice.starts_with(&format!("shared with {}.", person.email.to_lowercase()))
                 && !notice.contains("could not be sent");
-            body.push_str(&format!(
+            people.push_str(&format!(
                 "<li{}><div class=\"who\">{who}</div><div class=\"cells\">{}{}</div><div class=\"acts\"><form method=\"post\" action=\"/ui/reports/{key}/people/remove\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\"><input type=\"hidden\" name=\"email\" value=\"{email}\"><button class=\"act--danger\" type=\"submit\" aria-label=\"Remove {email}\">Remove</button></form></div>{}</li>",
                 if just_shared { " class=\"is-new\"" } else { "" },
                 if person.role == "editor" {
@@ -1174,12 +1205,18 @@ pub(super) fn report(page: &ReportPage<'_>) -> String {
                 }
             ));
         }
-        body.push_str("</ul></section>");
+        people.push_str("</ul>");
+        let named = match sharing.people.len() {
+            0 => "Nobody named yet".to_owned(),
+            1 => "1 person named".to_owned(),
+            n => format!("{n} people named"),
+        };
+        body.push_str(&fold("people", "People", &named, acted, &people));
     }
-    body.push_str("<section><h2>Versions</h2><ul class=\"rows rows--3 narrow\">");
+    let mut versions = String::from("<ul class=\"rows rows--3 narrow\">");
     for (version, date) in page.versions {
         let v = escape(version);
-        body.push_str(&format!(
+        versions.push_str(&format!(
             "<li><div class=\"who\"><strong>v{v}</strong>{}</div><div class=\"cells\">{}</div><div class=\"acts\"><a class=\"act\" href=\"/r/{key}/v/{v}\" aria-label=\"Open version {v}\">Open</a></div></li>",
             if version == page.latest {
                 " <span class=\"tag\">Latest</span>"
@@ -1189,7 +1226,18 @@ pub(super) fn report(page: &ReportPage<'_>) -> String {
             escape(date)
         ));
     }
-    body.push_str("</ul></section>");
+    versions.push_str("</ul>");
+    let count = match page.versions.len() {
+        1 => "1 version".to_owned(),
+        n => format!("{n} versions"),
+    };
+    body.push_str(&fold(
+        "versions",
+        "Versions",
+        &format!("Latest v{}{date} · {count}", escape(page.latest)),
+        false,
+        &versions,
+    ));
     if page.can_delete {
         let versions = match page.versions.len() {
             1 => "its one version".to_owned(),
@@ -2802,11 +2850,13 @@ mod report_tests {
             slug: "report",
             server: "https://app.example/",
             editing: false,
+            open: false,
         });
         let html = report(&page);
-        assert!(
-            html.contains("<section class=\"change\" id=\"change\"><h2>Change this report</h2>")
-        );
+        // Folded under its one line until asked for.
+        assert!(html.contains(
+            "<details class=\"fold change\" id=\"change\"><summary><span class=\"fold__title\">Change this report</span>"
+        ));
         // The words follow the publishing docs: the same address, a higher version, the app's server.
         assert!(html.contains(
             "Change my RichView report “&lt;Revenue&gt;” (https://example.test/r/ab123456/report): [say what to change]."
@@ -2828,6 +2878,7 @@ mod report_tests {
             slug: "report",
             server: "",
             editing: true,
+            open: false,
         });
         let html = report(&page);
         assert!(html.contains("href=\"/reports/ab123456/report/edit\""));

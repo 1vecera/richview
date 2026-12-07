@@ -33,6 +33,9 @@
      leaves half a page empty to keep a one-line colophon beside it (the colophon then opens the
      last page alone). */
   .rv-report__body:has(> :is(p, ul, ol, blockquote, .rv-callout, .rv-metric):last-child) + .rv-report__footer { break-before: avoid; }
+  /* The colophon's link is 80 % opaque on a screen; on paper its grey is its own, as an opacity would
+     make Chrome draw it as a transparency group, a form the PDF checks do not take for a drawing. */
+  .rv-report .rv-report__colophon a { opacity: 1; }
   .rv-report__body :is(p, li) { orphans: 3; widows: 3; }
   .rv-report__body > .rv-keep { display: block; max-width: 100%; }
   .rv-keep > .rv-chart { margin-bottom: calc(var(--rv-line) * .25); }

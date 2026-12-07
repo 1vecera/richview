@@ -628,3 +628,10 @@ fn a_small_card_is_the_card_drawn_small_at_its_aspect() {
     assert!(card_png_small(&svg, 0).is_err());
     assert!(card_png_small(&svg, WIDTH).is_err());
 }
+
+#[test]
+fn the_mark_keeps_its_dot_level_with_the_lowest_bar() {
+    // The lowest bar runs from y 218.34 to 269.73, so its centre is 244.04; the dot sits there.
+    assert!(GLYPH.contains("M93.12 269.73H0v-51.39h93.12"));
+    assert!(GLYPH.contains("<circle cx=\"242.88\" cy=\"244.04\" r=\"25.7\"/>"));
+}

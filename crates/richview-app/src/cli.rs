@@ -43,6 +43,7 @@ impl From<PageSize> for richview_core::document::Page {
 #[derive(Parser)]
 #[command(
     name = "richview",
+    version,
     about = "Rich Markdown: render, check and publish reports from your agent",
     // The result contract of TYP-54, where an agent looks first.
     after_help = "init, validate, check, generate, publish and report exit 0 when no finding is an error, 1 on any error (a draft with block errors is still written) and 2 on a usage error. With --format json each prints one object: ok, status (clean or issues), output (the file written, or null) and diagnostics. learn prints text, and serve, server and mcp run until stopped. asset and image print their own JSON and exit 2 on invalid input or configuration, 3 when a transfer or Unsplash fails and, for asset, 4 on a verification mismatch."
@@ -164,6 +165,8 @@ impl ReportCommand {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Update the installer-owned CLI and SQL worker, or restore the previous release
+    Update(crate::update::Options),
     /// Write the self-contained report, or a PDF, into the report folder's Rendered/
     ///
     /// A deck, a `.rslide` file, is written as slides: one screen for each slide, and a PDF of one
@@ -223,7 +226,7 @@ enum Command {
     },
     /// Print the authoring guide, or one section of it
     Learn {
-        /// grammar, chart-contract, style, workflow, anti-slop or slides
+        /// grammar, chart-contract, tables, style, workflow, anti-slop or slides
         section: Option<String>,
     },
     /// Serve the RichView tools to an agent over MCP (stdio)
@@ -765,6 +768,9 @@ async fn server_command(args: ServerArgs) -> Result<(), String> {
 
 pub async fn run() -> Result<(), String> {
     // `--version` names the build commit and the embedded runtime's hash (ARC-07).
+    if std::env::args_os().nth(1).as_deref() != Some(std::ffi::OsStr::new("update")) {
+        crate::update::daily().await;
+    }
     let version: &'static str = Box::leak(crate::runtime::version_text().into_boxed_str());
     let matches = Cli::command().version(version).get_matches();
     let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
@@ -957,6 +963,9 @@ fn publish_summary(result: &Value, server: &str) -> String {
 
 async fn execute(command: Command) -> Result<(), Failure> {
     match command {
+        Command::Update(options) => crate::update::run(options)
+            .await
+            .map_err(|e| e.to_string())?,
         Command::Generate {
             args,
             output,

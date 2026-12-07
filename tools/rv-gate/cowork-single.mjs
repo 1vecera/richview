@@ -141,6 +141,18 @@ try {
     await page.goto(app + `/reports/${slug}`);
     await page.getByRole('link', {name: 'Open report', exact: true}).click();
     await page.locator('article.rv-report').waitFor({timeout: 15000});
+    // FEA-RP-03: a self-hosted server adds no bar of its own, so the report shows its own, and it stays at the top of the window while the reader scrolls, down and back up.
+    const bar = page.locator('.rv-report__bar[data-live]');
+    await bar.waitFor({timeout: 15000});
+    await page.evaluate(() => { const room = document.createElement('div'); room.style.height = '5000px'; document.body.append(room); });
+    const tops = [];
+    for (const y of [0, 700, 2500, 1200, 300, 0]) {
+      await page.evaluate(top => window.scrollTo({top, behavior: 'instant'}), y);
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      tops.push(await bar.evaluate(node => Math.round(node.getBoundingClientRect().top * 10) / 10));
+    }
+    assert.deepEqual(tops, [0, 0, 0, 0, 0, 0], `the bar stays at the top of the window: ${tops}`);
+    assert.equal(await bar.evaluate(node => getComputedStyle(node).boxShadow), 'none', 'the pinned bar casts no shadow');
   });
   await page.goto(app + '/account');
   await page.getByRole('button', {name: 'Connect organization sign-in'}).click();
@@ -151,6 +163,8 @@ try {
   await signed.getByRole('heading', {name: 'Reports', exact: true}).waitFor();
   await oidc.close();
   await page.goto(app + `/reports/${slug}`);
+  // The report page folds People under one line (Daniel, 4 Dec): open it as a reader would.
+  await page.locator('details#people > summary').click();
   const share = page.locator(`form[action="/ui/reports/${slug}/people"]`);
   await share.locator('input[name=email]').fill(reader);
   await share.getByRole('button').click();

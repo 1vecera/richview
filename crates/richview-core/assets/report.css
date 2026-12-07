@@ -181,10 +181,14 @@ html, body { margin: 0; padding: 0; background: var(--rv-bg); color: var(--rv-in
 .rv-report__body pre[tabindex] { border-inline-end: 3px solid var(--rv-rule); }
 /* A heading belongs to what follows it: the next block adds no space of its own. */
 .rv-report__body :is(h1, h2, h3) + *, .rv-report__body :is(h1, h2, h3) + .rv-keep > :first-child { margin-top: 0; }
+/* The colophon (FEA-RP-06) is one quiet line at the end, on the right: grey, small, no rule, the
+   whole phrase the link; it darkens on hover and focus. */
 .rv-report__footer {
-  max-width: var(--rv-measure-w); border-top: 1px solid var(--rv-rule); padding-top: calc(var(--rv-line) * .75); color: var(--rv-ink-soft); font-size: var(--rv-size-small);
+  max-width: var(--rv-measure-w); padding-top: calc(var(--rv-line) * .75); color: var(--rv-ink-soft); font-family: var(--rv-font-ui); font-size: .75rem; text-align: end;
 }
-.rv-report__footer a { color: var(--rv-ink-soft); }
+.rv-report__colophon { margin: 0; }
+.rv-report__colophon a { color: var(--rv-ink-soft); opacity: .8; text-decoration: none; transition: opacity 150ms ease-out, color 150ms ease-out; }
+.rv-report__colophon a:hover, .rv-report__colophon a:focus-visible { color: var(--rv-ink); opacity: 1; text-decoration: underline; text-underline-offset: .2em; }
 
 /* Rich blocks */
 .rv-chart, .rv-table, .rv-image, .rv-video, .rv-audio, .rv-embed { margin: var(--rv-block-gap) 0; }
@@ -292,3 +296,40 @@ p.rv-callout__title { margin: 0 0 calc(var(--rv-line) * .25); }
 .rv-enter.rv-entered { opacity: 1; transform: none; transition: opacity var(--rv-motion-duration, 300ms) var(--rv-motion-easing, ease-out), transform var(--rv-motion-duration, 300ms) var(--rv-motion-easing, ease-out); }
 @media (prefers-reduced-motion: reduce) { .rv-enter { opacity: 1; transform: none; } }
 .rv-report[data-motion="off"] .rv-enter { opacity: 1; transform: none; transition: none; }
+
+/* The report's own bar (FEA-RP-03 as amended, shell::brand_bar): the style's mark and company name,
+   or the report's title, in one slim line above the report. Its room is kept from the first paint, so
+   nothing below it moves when the runtime arrives: until then the bar stands there empty (with scripts
+   off it shows as it is, without the mark), and the header's own mark is left out of the screen page
+   because the bar carries it. The runtime shows the bar outside frames and only where no host bar
+   sits above the report, then pins it: it sticks to the top of the window the whole time the reader
+   scrolls, in both directions, on its rule line. A frame, which has no bar, keeps the header's mark. A branded bar names the report
+   after the company from the start, cut with an ellipsis where it does not fit. It takes the page's
+   own surface, ink and rule, and no shadow, pinned or not: only floating things cast one (STY-37). */
+.rv-report__bar { display: block; box-sizing: border-box; width: 100%; background: var(--rv-bg); border-bottom: 1px solid var(--rv-rule); color: var(--rv-ink); font: 600 .875rem/1.3 var(--rv-font-ui); }
+.rv-report__bar[hidden] { visibility: hidden; }
+.rv-report__bar[data-rv-framed] { display: none; }
+@media (scripting: none) { .rv-report__bar[hidden] { visibility: visible; } }
+.rv-report__bar-in { display: flex; align-items: center; gap: .625rem; max-width: 1280px; min-height: 44px; margin: 0 auto; padding: 0 clamp(1rem, 4.4vw, 3.5rem); min-width: 0; }
+.rv-report__bar-mark { display: inline-flex; flex: none; align-items: center; line-height: 0; }
+.rv-report__bar-mark:empty { display: none; }
+.rv-report__bar-mark .rv-report__logo { margin: 0; }
+.rv-report__bar-mark .rv-report__logo .rv-report__logo-light, .rv-report__bar-mark .rv-report__logo .rv-report__logo-dark { width: auto; max-width: 180px; height: 24px; }
+.rv-report__bar-mark .rv-report__logo--plate { padding: 2px 4px; }
+.rv-report__bar-name { flex: 0 1 auto; min-width: 0; max-width: 60%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.rv-report__bar-name:last-child { max-width: none; }
+/* A lockup carries the name: once its copy is in, the bar shows the mark alone (the name stays for screen readers). */
+html[data-rv-brand] .rv-report__bar--lockup .rv-report__bar-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.rv-report__bar-title { min-width: 0; flex: 1 1 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--rv-ink-soft); font-weight: 400; }
+.rv-report__bar-title::before { content: ""; display: inline-block; width: 1px; height: 1em; margin: 0 .625rem 0 0; vertical-align: -.15em; background: var(--rv-rule); }
+.rv-report__bar[data-live] { position: sticky; top: 0; z-index: 30; }
+@media screen and (scripting: enabled) { html:not([data-rv-framed]) body:has(> .rv-report__bar) .rv-report__header > .rv-report__logo { display: none; } }
+html[data-rv-bar] { scroll-padding-top: 72px; }
+html[data-rv-bar] .rv-report--toc > .rv-toc { top: calc(2rem + 45px); max-height: calc(100vh - 4rem - 45px); }
+html[data-rv-bar] .rv-scrolly__stage { top: 45px; }
+@media (min-width: 900px) { html[data-rv-bar] .rv-scrolly__stage { top: calc(1.5rem + 45px); } }
+@media (max-width: 639px) {
+  .rv-report__bar { font-size: .8125rem; }
+  .rv-report__bar-mark .rv-report__logo .rv-report__logo-light, .rv-report__bar-mark .rv-report__logo .rv-report__logo-dark { max-width: 120px; height: 20px; }
+}
+@media print { .rv-report__bar { display: none !important; } }

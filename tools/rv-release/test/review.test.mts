@@ -2,11 +2,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { checkReview, diffDigest, pathsDigest, REVIEWS, textDigest, VERDICT } from "../lib/review.mts";
+import { CHANGE, changeEvidence, checkReview, diffDigest, patchText, pathsDigest, REVIEWS, textDigest, VERDICT } from "../lib/review.mts";
 import { KINDS, normalizeBundle, normalizeConfig, normalizeWalk, unequal, writeReview } from "../lib/review-write.mts";
+import type { Accepted } from "../lib/review-write.mts";
 import type { Review } from "../lib/review.mts";
 import { FIXTURE_32 } from "./world.mts";
 
@@ -29,14 +30,14 @@ function repoWith(states: Record<string, string>[]) {
 
 const PATHS = ["src/", "conf.toml"];
 /** What a review of the two commits records: the digests git computes, one stored pair that is equal, a verdict. */
-function recorded(repo: string, old: string, final: string, change: (review: Review) => void = () => {}) {
+function recorded(repo: string, old: string, final: string, change: (review: Review) => void = () => {}, paths = PATHS) {
 	const release = mkdtempSync(join(tmpdir(), "rvrel-")), key = "site-worker", folder = join(release, REVIEWS, key);
 	mkdirSync(folder, { recursive: true });
 	const text = "bundle bytes\n";
 	for (const file of ["bundle-old.js", "bundle-new.js"]) writeFileSync(join(folder, file), text);
 	const review: Review = {
-		schema: 1, key, paths: PATHS, method: "test", verdict: VERDICT, at: "2026-11-27T12:00:00Z",
-		old: { commit: old, digest: pathsDigest(repo, old, PATHS) }, new: { commit: final, digest: pathsDigest(repo, final, PATHS) }, diffSha256: diffDigest(repo, old, final, PATHS),
+		schema: 1, key, paths, method: "test", verdict: VERDICT, at: "2026-11-27T12:00:00Z",
+		old: { commit: old, digest: pathsDigest(repo, old, paths) }, new: { commit: final, digest: pathsDigest(repo, final, paths) }, diffSha256: diffDigest(repo, old, final, paths),
 		equal: [{ name: "the bundle", old: textDigest(text), new: textDigest(text), artifacts: ["bundle-old.js", "bundle-new.js"] }],
 		artifacts: ["bundle-old.js", "bundle-new.js"].map((name) => ({ name, file: name, sha256: textDigest(text) })),
 	};
@@ -177,4 +178,217 @@ test("the Windows walk review is recorded when the stamped installer and the res
 	const none = mkdtempSync(join(tmpdir(), "rvout-"));
 	assert.throws(() => writeReview({ kind: "windows-walk", repo: changed.repo, old: changed.commits[0], final: changed.commits[1], out: none, wrangler: "unused", nodeModules: "unused" }), /NOT behaviour-neutral: the installer the walk stamps for the machine/);
 	assert.throws(() => readFileSync(join(none, REVIEWS, "windows-walk.json")), /ENOENT/);
+});
+
+// A behaviour change the website's Worker makes on purpose (a new route) has no equal bundle to compare. It is accepted only as a recorded review of the exact
+// patch, with the reviewer's reason, and the release packet shows the patch to Daniel.
+const SITE = KINDS["site-worker"];
+const ACCEPTED: Accepted = { reviewer: "the release lead", reason: "the Worker now serves the CLI's update manifests" };
+const workerWorld = () => repoWith([
+	{ "cloudflare/interest-worker.ts": "export default { fetch: () => new Response(\"a\") };\n", "wrangler.toml": 'main = "cloudflare/interest-worker.ts"\n' },
+	{ "cloudflare/interest-worker.ts": "export default { fetch: (r: Request) => (r.url.includes(\"/releases/\") ? proxy(r) : new Response(\"a\")) };\n", "wrangler.toml": 'main = "cloudflare/interest-worker.ts"\nroutes = ["richview.ai/releases/*"]\n' },
+	{ "cloudflare/interest-worker.ts": "export default {};\n" },
+]);
+/** Record the behaviour change of the first two commits of the worker world into a fresh release folder. */
+function accepted(repo: string, old: string, final: string, who: Accepted = ACCEPTED) {
+	const out = mkdtempSync(join(tmpdir(), "rvrel-"));
+	const review = writeReview({ kind: "site-worker", repo, old, final, out, wrangler: "unused", nodeModules: "unused", accepted: who });
+	return { out, review, record: join(out, REVIEWS, "site-worker.json"), patch: join(out, REVIEWS, "site-worker", "change.patch") };
+}
+const checkSite = (repo: string, out: string, old: string, final: string, key = "site-worker", paths = SITE) => checkReview({ repo, releaseDir: out, key, paths, old, final });
+const edit = (record: string, change: (review: Review) => void) => { const review = JSON.parse(readFileSync(record, "utf8")) as Review; change(review); writeFileSync(record, JSON.stringify(review)); };
+
+test("a reviewed behaviour change of the Worker is recorded with its exact patch, reviewer and reason, and the check accepts it", () => {
+	const { repo, commits: [old, final] } = workerWorld();
+	const made = accepted(repo, old, final), review = checkSite(repo, made.out, old, final);
+	assert.equal(review.verdict, CHANGE);
+	assert.equal(review.reviewer, ACCEPTED.reviewer);
+	assert.equal(review.reason, ACCEPTED.reason);
+	assert.deepEqual(review.equal, [], "nothing is compared for a behaviour change");
+	assert.deepEqual(review.paths, SITE);
+	assert.deepEqual([review.old.commit, review.new.commit], [old, final]);
+	assert.equal(review.old.digest, pathsDigest(repo, old, SITE));
+	assert.equal(review.new.digest, pathsDigest(repo, final, SITE));
+	assert.equal(review.diffSha256, diffDigest(repo, old, final, SITE), "it keeps the raw diff digest");
+	const patch = readFileSync(made.patch);
+	assert.deepEqual(review.artifacts, [{ name: "change.patch", file: "change.patch", sha256: textDigest(patch) }]);
+	assert.equal(review.patch, "change.patch");
+	assert.deepEqual(patch, patchText(repo, old, final, SITE), "the stored patch is git's patch for the two commits");
+	assert.match(patch.toString("utf8"), /^diff --git a\/cloudflare\/interest-worker\.ts b\/cloudflare\/interest-worker\.ts\n/);
+	assert.match(patch.toString("utf8"), /^\+routes = \["richview\.ai\/releases\/\*"\]$/m);
+	assert.throws(() => writeReview({ kind: "site-worker", repo, old, final, out: made.out, wrangler: "unused", nodeModules: "unused", accepted: ACCEPTED }), /already exists/);
+});
+
+test("the stored patch is the same bytes whatever the order of the paths or the git settings of the machine", () => {
+	const { repo, commits: [old, final] } = workerWorld();
+	const plain = patchText(repo, old, final, SITE);
+	assert.deepEqual(patchText(repo, old, final, [...SITE].reverse()), plain);
+	for (const [key, value] of [["diff.noprefix", "true"], ["diff.context", "0"], ["diff.algorithm", "patience"], ["diff.renames", "copies"], ["diff.mnemonicPrefix", "true"], ["diff.suppressBlankEmpty", "true"], ["core.quotePath", "false"]]) git(repo, "config", key, value);
+	assert.deepEqual(patchText(repo, old, final, SITE), plain);
+});
+
+test("a behaviour change needs a reviewer, a reason in one line and a change to review, and the Windows walk accepts none", () => {
+	const { repo, commits: [old, final] } = workerWorld();
+	const write = (kind: "site-worker" | "windows-walk", who: Accepted | undefined, from = old, to = final) => () => writeReview({ kind, repo, old: from, final: to, out: mkdtempSync(join(tmpdir(), "rvrel-")), wrangler: "unused", nodeModules: "unused", accepted: who });
+	assert.throws(write("site-worker", { reviewer: "", reason: "r" }), /needs a reviewer, in one line/);
+	assert.throws(write("site-worker", { reviewer: "me", reason: "two\nlines" }), /needs a reason, in one line/);
+	assert.throws(write("site-worker", { reviewer: "me", reason: "  " }), /needs a reason, in one line/);
+	assert.throws(write("site-worker", ACCEPTED, old, old), /are the same at both commits; there is no change to review/);
+	assert.throws(write("windows-walk", ACCEPTED), /accepted for site-worker only; windows-walk stays behaviour-neutral/);
+	// a record that claims a behaviour change under the Windows walk's key is refused by the check, whatever else it holds
+	const made = accepted(repo, old, final);
+	edit(made.record, (r) => { r.key = "windows-walk"; r.paths = KINDS["windows-walk"]; });
+	writeFileSync(join(made.out, REVIEWS, "windows-walk.json"), readFileSync(made.record));
+	assert.throws(() => checkSite(repo, made.out, old, final, "windows-walk", KINDS["windows-walk"]), /a behaviour-change is accepted for site-worker only, not for windows-walk/);
+});
+
+test("a behaviour-change record is refused after a changed stored patch, another pair of commits or paths, or a later edit", () => {
+	const { repo, commits: [old, final, later] } = workerWorld();
+	const refuse = (made: {out: string}, pattern: RegExp, from = old, to = final, paths = SITE) => assert.throws(() => checkSite(repo, made.out, from, to, "site-worker", paths), pattern);
+	const fresh = () => accepted(repo, old, final);
+	assert.doesNotThrow(() => checkSite(repo, fresh().out, old, final));
+	// one byte of the stored patch
+	const edited = fresh();
+	writeFileSync(edited.patch, readFileSync(edited.patch, "utf8").replace("+routes", "+route5"));
+	refuse(edited, /the stored file change\.patch is missing or changed/);
+	const gone = fresh();
+	edit(gone.record, (r) => { r.artifacts[0].file = "nowhere.patch"; });
+	refuse(gone, /the stored file nowhere\.patch is missing or changed/);
+	// a patch that is not the change, stored consistently with its digest in the record
+	const forged = fresh(), text = "diff --git a/cloudflare/interest-worker.ts b/cloudflare/interest-worker.ts\n+nothing to see\n";
+	writeFileSync(forged.patch, text);
+	edit(forged.record, (r) => { r.artifacts[0].sha256 = textDigest(text); });
+	refuse(forged, /the stored patch change\.patch is not the patch of the change between the two commits/);
+	// the record without its patch, reviewer or reason
+	const bare = fresh();
+	edit(bare.record, (r) => { r.patch = "other.patch"; });
+	refuse(bare, /it names no stored patch/);
+	const nobody = fresh();
+	edit(nobody.record, (r) => { r.reviewer = " "; });
+	refuse(nobody, /it names no reviewer \(one line\)/);
+	const noreason = fresh();
+	edit(noreason.record, (r) => { delete r.reason; });
+	refuse(noreason, /it names no reason \(one line\)/);
+	// another pair of commits, or other paths
+	refuse(fresh(), /it reviews/, final, old);
+	refuse(fresh(), /it reviews/, old, later);
+	refuse(fresh(), /it covers cloudflare\/ wrangler\.toml, not these paths/, old, final, ["cloudflare/"]);
+	// a later edit of the reviewed paths: the record holds the earlier commit's name but the later paths
+	const sneaky = accepted(repo, old, later);
+	edit(sneaky.record, (r) => { r.new.commit = final; });
+	refuse(sneaky, /the paths at .* are not the ones it digests/);
+	const stale = fresh();
+	edit(stale.record, (r) => { r.diffSha256 = "0".repeat(64); });
+	refuse(stale, /the change between the two commits is not the one it reviewed/);
+	// the behaviour-neutral rules still hold for a record that says so: it must compare something
+	const neutral = recorded(repo, old, final, (r) => { r.equal = []; }, SITE);
+	refuse({ out: neutral.release }, /compares nothing/);
+	const wrong = recorded(repo, old, final, (r) => { r.verdict = "behaviour-better" as typeof VERDICT; }, SITE);
+	refuse({ out: wrong.release }, /its verdict is "behaviour-better", not "behaviour-neutral" or "behaviour-change"/);
+});
+
+test("the packet section shows the heading, the reviewer, the reason, the digests and the exact patch, and only for a behaviour change", () => {
+	const { repo, commits: [old, final] } = workerWorld();
+	const made = accepted(repo, old, final), evidence = changeEvidence(made.out, "site-worker")!;
+	const record = textDigest(readFileSync(made.record));
+	assert.match(evidence.section, /^## Website Worker change in this release\n/);
+	assert.ok(evidence.section.includes(`${ACCEPTED.reviewer} read the patch below and accepted it. Reason: ${ACCEPTED.reason}`));
+	assert.ok(evidence.section.includes(`\`${record}\``), "the digest of the record Daniel's go is bound to");
+	assert.ok(evidence.section.includes(`\`${textDigest(readFileSync(made.patch))}\``), "the digest of the stored patch");
+	assert.ok(evidence.section.includes(`\`${old}\``) && evidence.section.includes(`\`${final}\``));
+	assert.ok(evidence.section.includes(`\`\`\`diff\n${readFileSync(made.patch, "utf8").replace(/\n$/, "")}\n\`\`\`\n`), "the patch text, in a diff block");
+	assert.deepEqual(evidence.files, [made.record, made.patch]);
+	// a patch that holds a fence of its own cannot end the block early
+	const fenced = repoWith([{ "cloudflare/a.ts": "a\n", "wrangler.toml": "x\n" }, { "cloudflare/a.ts": "a\n````\n", "wrangler.toml": "x\n" }]);
+	assert.match(changeEvidence(accepted(fenced.repo, fenced.commits[0], fenced.commits[1]).out, "site-worker")!.section, /\n`{5}diff\n[\s\S]*\n`{5}\n$/);
+	// nothing for no record, a behaviour-neutral one or another key; a stored patch that changed is not shown
+	assert.equal(changeEvidence(mkdtempSync(join(tmpdir(), "rvrel-")), "site-worker"), undefined);
+	assert.equal(changeEvidence(recorded(repo, old, final, () => {}, SITE).release, "site-worker"), undefined);
+	assert.equal(changeEvidence(made.out, "windows-walk"), undefined);
+	writeFileSync(made.patch, "changed\n");
+	assert.throws(() => changeEvidence(made.out, "site-worker"), /The stored patch change\.patch of the review of site-worker is missing or changed/);
+});
+
+/** A release descriptor for the worker world's commits, in the release folder `out`, as the kit reads it. */
+function descriptorIn(out: string, final: string) {
+	const raw = JSON.parse(readFileSync(FIXTURE_32, "utf8"));
+	Object.assign(raw, { final, full: `full-20261126T234532Z-${final.slice(0, 10)}` });
+	const file = join(out, "release.json");
+	writeFileSync(file, JSON.stringify(raw));
+	return file;
+}
+
+test("the CLI accepts a behaviour change through the review and prints its section for the packet only after the check", () => {
+	const { repo, commits: [old, final] } = workerWorld();
+	const made = accepted(repo, old, final), descriptor = descriptorIn(made.out, final);
+	const run = (...extra: string[]) => spawnSync(process.execPath, [join(KIT, "release.mjs"), "review-check", "--release", descriptor, "--repo", repo, "--key", "site-worker", "--old", old, "--paths", "cloudflare/,wrangler.toml", ...extra], { encoding: "utf8" });
+	const accepts = run();
+	assert.equal(accepts.status, 0, accepts.stderr);
+	assert.match(accepts.stdout, new RegExp(`Recorded review site-worker: ${old.slice(0, 10)} [0-9a-f]{64} to ${final.slice(0, 10)} [0-9a-f]{64}, behaviour-change .*: ${ACCEPTED.reason}`));
+	const section = run("--section");
+	assert.equal(section.status, 0, section.stderr);
+	assert.equal(section.stdout, changeEvidence(made.out, "site-worker")!.section);
+	// one byte of the stored patch: refused, and nothing is printed for the packet
+	writeFileSync(made.patch, readFileSync(made.patch, "utf8").replace("+routes", "+route5"));
+	for (const extra of [[], ["--section"]]) {
+		const refused = run(...extra);
+		assert.equal(refused.status, 1);
+		assert.equal(refused.stdout, "");
+		assert.match(refused.stderr, /the stored file change\.patch is missing or changed/);
+	}
+});
+
+test("the review command records a behaviour change from the command line, for the Worker only", () => {
+	const { repo, commits: [old, final] } = workerWorld();
+	const out = mkdtempSync(join(tmpdir(), "rvrel-")), command = join(KIT, "steps/review-baseline.mjs");
+	const run = (...args: string[]) => spawnSync(process.execPath, [command, ...args, "--repo", repo, "--old", old, "--final", final, "--out", out], { encoding: "utf8" });
+	assert.equal(run("site-worker", "--behaviour-change", "--reviewer", "the lead").status, 3, "a reason is needed");
+	assert.equal(run("site-worker", "--reviewer", "the lead", "--reason", "x").status, 2, "reviewer and reason belong to --behaviour-change");
+	assert.equal(run("windows-walk", "--behaviour-change", "--reviewer", "the lead", "--reason", "x").status, 3);
+	const recorded = run("site-worker", "--behaviour-change", "--reviewer", "the lead", "--reason", "a new route");
+	assert.equal(recorded.status, 0, recorded.stderr);
+	assert.match(recorded.stdout, /^Recorded review site-worker: .*, behaviour-change\n  patch  [0-9a-f]{64}  the lead: a new route\n$/);
+	assert.doesNotThrow(() => checkSite(repo, out, old, final));
+	assert.ok(!existsSync(join(out, REVIEWS, "windows-walk.json")));
+});
+
+test("the website packet shows a reviewed Worker change in full, and nothing for an unchanged or behaviour-neutral Worker", () => {
+	const { repo, commits: [old, final] } = workerWorld();
+	const authority = readFileSync(join(KIT, "steps/site-authority.sh"), "utf8");
+	const fn = /^site_packet\(\) \{\n[\s\S]*?\n\}$/m.exec(authority)?.[0];
+	assert.ok(fn, "site-authority.sh defines site_packet");
+	const packet = (out: string, from: string, to: string) => {
+		const here = mkdtempSync(join(tmpdir(), "rvhere-")), steps = mkdtempSync(join(tmpdir(), "rvsteps-"));
+		writeFileSync(join(out, "visitor-table.md"), "## Candidate changes\n\nthe visitor table\n");
+		// the gate's packet retention is its own step; here it only has to name a file
+		writeFileSync(join(steps, "packet-directory.mjs"), 'import { writeFileSync } from "node:fs"; writeFileSync(`${process.argv[4]}/retained.md`, "retained\\n"); console.log(`${process.argv[4]}/retained.md`);\n');
+		const script = `set -euo pipefail; ${fn}
+hashfile() { shasum -a 256 "$1" | awk '{print $1}'; }
+get() { echo full-x; }
+save() { :; }
+cd '${repo}'; export HERE='${here}' S='${steps}' L='${out}' D='${descriptorIn(out, to)}' KITROOT='${KIT}' BASE=${from} FINAL=${to} C=candidate/1 RV_RELEASE_REPO='${repo}'
+site_packet gate.md`;
+		const result = spawnSync("bash", ["-c", script], { encoding: "utf8" });
+		return { result, cover: join(here, "website-review.md") };
+	};
+	const made = accepted(repo, old, final), shown = packet(made.out, old, final);
+	assert.equal(shown.result.status, 0, shown.result.stderr);
+	const cover = readFileSync(shown.cover, "utf8");
+	assert.ok(cover.includes(changeEvidence(made.out, "site-worker")!.section), "the cover holds the section the check printed");
+	assert.match(cover, /^# Website review for candidate\/1 at [0-9a-f]{40}\n\n## Candidate changes\n\nthe visitor table\n\n## Website Worker change in this release\n/);
+	assert.ok(cover.includes(textDigest(readFileSync(made.record))), "it names the digest of the record the site's go binds");
+	assert.match(cover, /\n\+routes = \["richview\.ai\/releases\/\*"\]\n/);
+	// a stored patch that changed after the review refuses the packet and writes none
+	writeFileSync(made.patch, "changed\n");
+	const refused = packet(made.out, old, final);
+	assert.notEqual(refused.result.status, 0);
+	assert.match(refused.result.stderr, /the stored file change\.patch is missing or changed/);
+	assert.ok(!existsSync(refused.cover));
+	// a Worker that did not change, and a behaviour-neutral review of one that did, add no section
+	const same = packet(mkdtempSync(join(tmpdir(), "rvrel-")), old, old);
+	assert.equal(same.result.status, 0, same.result.stderr);
+	assert.doesNotMatch(readFileSync(same.cover, "utf8"), /Website Worker change/);
+	const neutral = packet(recorded(repo, old, final, () => {}, SITE).release, old, final);
+	assert.equal(neutral.result.status, 0, neutral.result.stderr);
+	assert.doesNotMatch(readFileSync(neutral.cover, "utf8"), /Website Worker change/);
 });

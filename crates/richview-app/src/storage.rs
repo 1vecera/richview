@@ -10,6 +10,19 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+/// `variable` when it is absolute, then `fallback` below `HOME`, then the folder the Windows
+/// variable `windows` names, where `HOME` is usually unset.
+pub(crate) fn xdg_dir(variable: &str, fallback: &str, windows: &str) -> Option<PathBuf> {
+    let absolute = |name: &str| {
+        std::env::var_os(name)
+            .map(PathBuf::from)
+            .filter(|dir| dir.is_absolute())
+    };
+    absolute(variable)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(fallback)))
+        .or_else(|| absolute(windows))
+}
+
 /// Fonts shipped with the application are public. Fonts uploaded with a report follow
 /// that report's access rules and stay embedded in its HTML.
 static PUBLIC_FONTS: std::sync::LazyLock<std::collections::BTreeSet<String>> =

@@ -21,7 +21,7 @@ publish:
   cover_alt: "A diagram of separate pages coming together into a single release."
 ---
 
-**Example material · Synthetic observations · 18 October 2026**
+**Fictional example · Invented data · 18 October 2026**
 
 ## One coherent moment
 
@@ -31,20 +31,20 @@ This fictional inventory separates content files from the routes that help reade
 
 ```chart
 type: bar
-title: "Routes in this example"
+title: "Stories are most of the routes a release must keep"
 data:
   inline:
-    - {category: "Stories", value: 12}
-    - {category: "Sections", value: 3}
-    - {category: "Feeds", value: 2}
-    - {category: "Static pages", value: 2}
-encoding: {x: category, y: value}
+    - {kind: "Stories", routes: 12}
+    - {kind: "Sections", routes: 3}
+    - {kind: "Feeds", routes: 2}
+    - {kind: "Static pages", routes: 2}
+encoding: {x: kind, y: routes}
 axes:
-  x: {label: Category}
-  y: {label: "Routes in this example"}
+  y: {label: "Routes"}
+highlight: {by: kind, include: ["Stories"]}
 ```
 
-*Source: Synthetic route inventory for the RichView News demonstration.*
+*Source: Fictional data. A synthetic route inventory for the RichView News demonstration.*
 
 ## What to take away
 

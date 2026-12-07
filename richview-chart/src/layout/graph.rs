@@ -1188,9 +1188,31 @@ pub(super) fn paint_flows(ctx: &mut Ctx, facets: &Facets, flows: &[Result<Flow, 
             let b = t.bounds;
             // A name between columns must end before the next column's bars.
             let before_next = n.column == last || n.column + 1 >= xs.len() || b.right() <= xs[n.column + 1] - 3.0;
+            // A middle column's name lies over the ribbons that leave its node, so it sits on a
+            // box of the chart's surface, as a name over a hatch does, and never reads as part of
+            // a ribbon.
+            let middle = n.column != 0 && n.column != last;
+            let backing = |rect: Rect| Item::Rect {
+                rect: rect.inflate(super::finish::HALO_REACH),
+                fill: Fill::solid(surface.with_alpha(super::finish::HALO_OPACITY)),
+                stroke: None,
+                radius: [0.0; 4],
+                role: Role::Annotation,
+                series: None,
+                obs: None,
+            };
             if before_next && b.inside(&plot, 0.0) && taken.iter().all(|o| !o.overlaps(&b, 0.0)) {
                 taken.push(b);
+                if middle {
+                    texts.push(backing(b));
+                }
                 texts.push(Item::Text(t));
+            } else if let Some(turned) = turned_name(ctx, &n.name, n.column, last, &xs, nw, cy, &plot, &taken) {
+                // Where columns stand too close for a name across the gap, as on a phone, a
+                // middle column's name turns to read up its node's side, in the gap.
+                taken.push(turned.1);
+                texts.push(backing(turned.1));
+                texts.push(Item::Text(turned.0));
             } else {
                 ctx.drop_label(&n.name, DropReason::Collision, "node", Some(b));
             }
@@ -1220,4 +1242,48 @@ pub(super) fn paint_flows(ctx: &mut Ctx, facets: &Facets, flows: &[Result<Flow, 
         legend: None,
         failure: None,
     }
+}
+
+/// A middle column's node name turned to read upwards, in the gap right of its node, centred on
+/// the node: the text and the box it takes on the page, or `None` where it would reach the next
+/// column, leave the plot or touch a name already placed.
+#[allow(clippy::too_many_arguments)]
+fn turned_name(
+    ctx: &Ctx,
+    name: &str,
+    column: usize,
+    last: usize,
+    xs: &[f64],
+    nw: f64,
+    cy: f64,
+    plot: &Rect,
+    taken: &[Rect],
+) -> Option<(crate::geometry::Text, Rect)> {
+    if column == 0 || column == last || column + 1 >= xs.len() {
+        return None;
+    }
+    let probe = ctx.text(name, 0.0, 0.0, Anchor::Middle, Face::Data, Role::Label, ctx.style.ink);
+    let (tw, th) = (probe.bounds.w, probe.bounds.h);
+    let cx = xs[column] + nw + 4.0 + th / 2.0;
+    let page = Rect::new(cx - th / 2.0, cy - tw / 2.0, th, tw);
+    let fits = page.right() <= xs[column + 1] - 3.0
+        && page.inside(plot, 0.0)
+        && taken.iter().all(|o| !o.overlaps(&page, -2.0));
+    if !fits {
+        return None;
+    }
+    // `rotate` turns the text about its baseline anchor; put the middle of the box on the centre.
+    let (ascent, descent) = ctx.style.font.vertical();
+    let lift = (ascent - descent) * ctx.size() / 2.0;
+    let mut text = ctx.text(
+        name,
+        cx + lift,
+        cy,
+        Anchor::Middle,
+        Face::Data,
+        Role::Label,
+        ctx.style.ink,
+    );
+    text.rotate = -90.0;
+    Some((text, page))
 }

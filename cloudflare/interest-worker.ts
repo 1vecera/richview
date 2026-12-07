@@ -36,9 +36,32 @@ async function boundedJson(request: Request): Promise<InterestInput | null> {
   } catch { return null; }
 }
 
+// The release kit writes one immutable manifest after verifying the published archives.
+export async function releaseManifest(request: Request, get: typeof fetch = fetch): Promise<Response> {
+  const match = /^\/releases\/(latest|\d+\.\d+\.\d+)\.json$/.exec(new URL(request.url).pathname);
+  if (!match) return new Response(null, { status: 404 });
+  if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD' } });
+  let version = match[1];
+  try {
+    if (version === 'latest') {
+      const latest = await get('https://github.com/1vecera/richview/releases/latest', { redirect: 'manual' });
+      const tag = /^https:\/\/github\.com\/1vecera\/richview\/releases\/tag\/v(\d+\.\d+\.\d+)$/.exec(latest.headers.get('Location') ?? '');
+      if (latest.status < 300 || latest.status >= 400 || !tag) return new Response(null, { status: 503 });
+      version = tag[1];
+    }
+    const manifest = await get(`https://raw.githubusercontent.com/1vecera/richview/refs/heads/cli-updates/${version}.json`);
+    if (manifest.status !== 200) return new Response(null, { status: manifest.status === 404 ? 404 : 503 });
+    return new Response(request.method === 'HEAD' ? null : manifest.body, { headers: {
+      'Content-Type': 'application/json', 'Cache-Control': match[1] === 'latest' ? 'public, max-age=60' : 'public, max-age=31536000, immutable',
+      'X-Content-Type-Options': 'nosniff',
+    } });
+  } catch { return new Response(null, { status: 503 }); }
+}
+
 export default {
   async fetch(request: Request, env: InterestBindings) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith('/releases/')) return releaseManifest(request);
     if (url.pathname !== '/api/interest') {
       // No subscriber listing/export endpoint. Other routes belong to static RichView assets.
       if (url.pathname.startsWith('/api/')) return reply(404, { ok: false, message: 'Not found.' });

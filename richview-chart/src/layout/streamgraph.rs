@@ -20,6 +20,9 @@ use crate::numbers;
 use crate::rows::{self, Num};
 use serde_json::json;
 
+/// Least room between a stream's name and either end of the plot, where the stream is cut off:
+/// a name flush with the end reads as cut off with it.
+const NAME_INSET: f64 = 8.0;
 const RATIO: f64 = 16.0 / 9.0;
 /// Opacity of a stream, so the surface still shows through a little.
 const OPACITY: f64 = 0.92;
@@ -419,10 +422,13 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
                     if i >= n {
                         break;
                     }
-                    if bottoms[i] - tops[i] < lh * 1.05 || plot.w < text_w + 4.0 {
+                    if bottoms[i] - tops[i] < lh * 1.05 || plot.w < text_w + 2.0 * NAME_INSET {
                         break;
                     }
-                    let cx = px[i].clamp(plot.x + text_w / 2.0 + 2.0, plot.right() - text_w / 2.0 - 2.0);
+                    let cx = px[i].clamp(
+                        plot.x + text_w / 2.0 + NAME_INSET,
+                        plot.right() - text_w / 2.0 - NAME_INSET,
+                    );
                     let cy = lerp_at(&px, &mids, cx);
                     let fits = (0..=8).all(|s| {
                         let sx = cx - text_w / 2.0 + text_w * f64::from(s) / 8.0;

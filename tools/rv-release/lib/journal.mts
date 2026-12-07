@@ -20,7 +20,7 @@ export function parseSteps(text: string) {
 	return map;
 }
 
-function atomic(path: string, text: string) {
+export function atomic(path: string, text: string) {
 	const tmp = `${path}.${randomUUID()}.tmp`;
 	writeFileSync(tmp, text, { mode: 0o600, flag: "wx" });
 	renameSync(tmp, path);

@@ -22,7 +22,8 @@ node=$(command -v node)
 section 'Source, refs and receipts'
 check "FINAL $FINAL is a commit (tree $TREE)" git cat-file -e "$FINAL^{commit}"
 if [[ $network = yes ]]; then
-  check "origin $CN is FINAL" test "$(ref "$CN")" = "$FINAL"
+  candidate_head=$(ref "$CN")
+  if promoted_release && [[ -z $candidate_head ]]; then wait_for "the allocator will cut $CN from the promoted source"; else check "origin $CN is FINAL" test "$candidate_head" = "$FINAL"; fi
   check 'origin pre-prod is FINAL' test "$(ref pre-prod)" = "$FINAL"
   check "origin prod is $OLD_CANDIDATE ($OLD8)" test "$(ref prod)" = "$OLD"
   check "no candidate/$NEXTN exists" test -z "$(ref "candidate/$NEXTN")"
@@ -36,7 +37,14 @@ check 'the gate would select this receipt for FINAL' node --input-type=module -e
 import {listReceipts} from './tools/rv-gate/lib/store.mjs';
 const r=listReceipts().filter(r=>r.commit==='$FINAL'&&['full','affected'].includes(r.kind)).at(-1);
 if(r?.id!=='$RFULL') throw Error('gate would pick '+r?.id);"
+if promoted_release; then
+  check 'preparation journal belongs to this source and full' test "$(get FINAL)" = "$FINAL"
+  check 'bound receipt' test "$(get R)" = "$RFULL"
+  check 'release is clear to prepare' bash -c "test ! -e '$L/STOP' && ! ls '$HERE'/FAILED* >/dev/null 2>&1"
+else
 check "no journal, STOP, FINAL pointer or latch exists yet in $RELNAME" bash -c "test ! -e '$HERE/steps.tsv' && ! ls '$HERE'/FAILED* >/dev/null 2>&1 && test ! -e '$L/STOP' && test ! -e '$L/FINAL'"
+
+fi
 
 section 'Kept build and retained manifest'
 check 'retained manifest equals the kept build manifest' cmp "$L/retained-full/$RFULL/build-manifest.json" "$KEPT/build-manifest.json"
@@ -59,7 +67,7 @@ check 'controller files equal the reviewed hashes' bash -c "cd '$P' && shasum -a
 check 'AWS config file is the reviewed two-line file' cmp -s "$AWS_CONFIG_FILE" <(printf '[default]\ncli_history = disabled\n')
 check "cloudflare/ and wrangler.toml are unchanged from $OLD8, or the change has a recorded review" unchanged_or_reviewed site-worker "$OLD" cloudflare/ wrangler.toml
 check 'the Windows walk driver and first-boot template are unchanged, or the change has a recorded review' unchanged_or_reviewed windows-walk "$OLD" tools/windows-e2e/walk.sh tools/windows-e2e/first-boot.ps1.template
-for key in site-worker windows-walk; do [[ -f "$L/reviews/$key.json" ]] && printf 'INFO  recorded review %s: %s\n' "$key" "$(jq -r '"\(.old.commit[0:10]) \(.old.digest) to \(.new.commit[0:10]) \(.new.digest)"' "$L/reviews/$key.json")"; done
+for key in site-worker windows-walk; do [[ -f "$L/reviews/$key.json" ]] && printf 'INFO  recorded review %s: %s\n' "$key" "$(jq -r '"\(.old.commit[0:10]) \(.old.digest) to \(.new.commit[0:10]) \(.new.digest), \(.verdict)"' "$L/reviews/$key.json")"; done
 
 section 'Inputs from the previous release'
 check "warehouse fixture of $OLD8 verifies" bash -c "cd '$PREV/windows-$OLD' && shasum -a 256 -c warehouse.sha256"
@@ -86,7 +94,7 @@ section 'Hosted controller state (local file, no AWS call)'
 check "app.richview.ai replaces $HOSTED_OLD_CANDIDATE (${HOSTED_OLD:0:8}), an ancestor of FINAL" git merge-base --is-ancestor "$HOSTED_OLD" "$FINAL"
 check "state: provisioned, SMTP, update complete, candidate = ${HOSTED_OLD:0:8}, volume $(dget .hosted.volume)" jq -e --arg c "$HOSTED_OLD" --arg s "$STACK" --arg v "$(dget .hosted.volume)" '.phase=="provisioned" and .stack==$s and .region=="eu-central-1" and .candidate==$c and .mailTransport=="smtp" and .update.stage=="complete" and .volume==$v' "$STATE"
 if [[ -n $HOSTED_UPDATE_SNAPSHOT ]]; then check 'the previous update snapshot is the one in the state file' jq -e --arg s "$HOSTED_UPDATE_SNAPSHOT" '.update.snapshot==$s' "$STATE"; fi
-check "the compatibility note of the hosted update exists ($(basename "$COMPAT"))" test -s "$COMPAT"
+if promoted_release && [[ ! -s $COMPAT ]]; then wait_for "49-archive will bind the compatibility finding and source diff to the packet"; else check 'hosted compatibility note exists' test -s "$COMPAT"; fi
 check 'the visitor table of the website packet exists' test -s "$L/visitor-table.md"
 
 section 'Public repository and GitHub'
@@ -140,9 +148,11 @@ if [[ $lenovo = yes ]]; then
   local_sums=$(cd "$kit" && shasum -a 256 import-bundle.sh native-build.sh verify-installer.sh check-seed-history.sh docker-env/docker | awk '{print $1"  "$2}')
   remote_sums=$(ssh -o BatchMode=yes -o ConnectTimeout=10 lenovo "cd '$lkit' && sha256sum import-bundle.sh native-build.sh verify-installer.sh check-seed-history.sh docker-env/docker" 2>&1)
   check 'Lenovo cutover-kit helpers are byte-identical to Claw Mini (import-bundle, native-build, verify-installer, check-seed-history, docker-env)' test "$local_sums" = "$remote_sums"
-  check 'Lenovo repository holds FINAL and its tree' ssh -o BatchMode=yes lenovo "cd $LENOVO_REPO && git cat-file -e $FINAL'^{commit}' && test \"\$(git rev-parse $FINAL'^{tree}')\" = $TREE"
+  if promoted_release; then wait_for '17-linux fetches the exact candidate and verifies its checkout before building'; else check 'Lenovo repository holds FINAL and its tree' ssh -o BatchMode=yes lenovo "cd $LENOVO_REPO && git cat-file -e $FINAL'^{commit}' && test \"\$(git rev-parse $FINAL'^{tree}')\" = $TREE"
+  fi
   check "Lenovo docker wrapper of $LENOVO_DOCKER_RELEASE (the last release that built there) equals the pinned digest" bash -c "test \"\$(ssh -o BatchMode=yes lenovo \"sha256sum '$(dirname "$LENOVO_REL")/$LENOVO_DOCKER_RELEASE/lenovo-bin/docker'\" | cut -d' ' -f1)\" = '$(dget .pins.dockerSha256)'"
-  check "Lenovo has no $RELNAME folder or $RELNAME-private worktree yet" bash -c "! ssh -o BatchMode=yes lenovo 'ls $LENOVO_REL $LENOVO_REPO/.claude/worktrees/$RELNAME-private-$FINAL' >/dev/null 2>&1"
+  if promoted_release; then wait_for '17-linux validates existing remote work against the candidate and seed'; else check "Lenovo has no $RELNAME folder or $RELNAME-private worktree yet" bash -c "! ssh -o BatchMode=yes lenovo 'ls $LENOVO_REL $LENOVO_REPO/.claude/worktrees/$RELNAME-private-$FINAL' >/dev/null 2>&1"
+  fi
   free=$(ssh -o BatchMode=yes lenovo "df -k $LENOVO_HOME | awk 'NR==2{print \$4}'" 2>/dev/null); if [[ $free =~ ^[0-9]+$ && $free -ge 104857600 ]]; then ok 'Lenovo has 100 GiB free on /home'; else bad 'Lenovo has under 100 GiB free on /home'; fi
   check 'Lenovo toolchain: node 26.5.0, wasm-bindgen 0.2.129, docker present' ssh -o BatchMode=yes lenovo 'export PATH=$HOME/.local/share/mise/installs/node/26.5.0/bin:$HOME/.cargo/bin:$PATH; test "$(node --version)" = v26.5.0 && test "$(wasm-bindgen --version)" = "wasm-bindgen 0.2.129" && test -x /usr/bin/docker'
 else wait_for 'Lenovo not read (--no-lenovo)'; fi

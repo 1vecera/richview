@@ -293,6 +293,13 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
                     .filter_map(|p| omitted_anchor(room, packed_center(p), p.radius * scale).map(|at| (p, at))),
             );
         }
+        // Every drawn circle, which a name set outside its own bubble keeps clear of.
+        let circles: Vec<([f64; 2], f64)> = visible
+            .iter()
+            .filter(|(b, _)| b.drawn)
+            .map(|(b, _)| (packed_center(b), b.radius * scale))
+            .collect();
+        let mut outside: Vec<(&str, [f64; 2], f64)> = Vec::new();
         for (b, share) in visible {
             total_parts += 1;
             let centre = if b.drawn {
@@ -411,12 +418,47 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
                     labels.push(Item::Text(row));
                 }
             } else {
-                ctx.drop_label(
-                    &b.name,
+                outside.push((&b.name, centre, r));
+            }
+        }
+        // A name that fits neither line inside its bubble stands just outside it, on the
+        // surface, clear of every circle and name; with no such place it is reported.
+        let mut taken: Vec<Rect> = labels
+            .iter()
+            .filter_map(|i| match i {
+                Item::Text(t) => Some(t.bounds),
+                _ => None,
+            })
+            .collect();
+        for (label, centre, r) in outside {
+            let w = ctx.text_width(label);
+            let gap = 3.0;
+            let spots = [
+                (Anchor::Middle, centre[0], centre[1] - r - gap - lh / 2.0),
+                (Anchor::Middle, centre[0], centre[1] + r + gap + lh / 2.0),
+                (Anchor::Start, centre[0] + r + gap, centre[1]),
+                (Anchor::End, centre[0] - r - gap, centre[1]),
+            ];
+            let free = |rect: &Rect| {
+                rect.inside(&plot, 0.0)
+                    && circles.iter().all(|(c, cr)| !circle_meets_rect(*c, *cr + 1.0, rect))
+                    && taken.iter().all(|t| !super::place::crowds(t, rect))
+            };
+            let placed = spots.iter().find_map(|&(anchor, x, y)| {
+                let t = ctx.text_mid(label, x, y, anchor, Face::Data, Role::Label, ctx.style.ink);
+                free(&t.bounds).then_some(t)
+            });
+            match placed {
+                Some(t) => {
+                    taken.push(t.bounds);
+                    labels.push(Item::Text(t));
+                }
+                None => ctx.drop_label(
+                    label,
                     DropReason::Density,
                     "bubble",
-                    Some(Rect::new(centre[0] - r, centre[1] - r, 2.0 * r, 2.0 * r)),
-                );
+                    Some(Rect::new(centre[0] - w / 2.0, centre[1] - r, w, 2.0 * r)),
+                ),
             }
         }
         items.extend(labels);
@@ -459,6 +501,13 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
         legend,
         failure: None,
     }
+}
+
+/// Whether the circle at `c` of radius `r` reaches into `rect`.
+fn circle_meets_rect(c: [f64; 2], r: f64, rect: &Rect) -> bool {
+    let nx = c[0].clamp(rect.x, rect.right());
+    let ny = c[1].clamp(rect.y, rect.bottom());
+    (c[0] - nx).hypot(c[1] - ny) < r
 }
 
 #[cfg(test)]

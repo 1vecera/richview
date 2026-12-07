@@ -21,6 +21,11 @@ repository=https://github.com/${PUBLIC#git@github.com:}
 node "$S/kit/verify-vsix.mjs" --release "$NEXT/release" --checkout "$NEXT/checkout" --version "$BINVER" --repository "${repository%.git}" "${vsix_args[@]}" | tee "$HERE/vsix-verification.log"
 LC_ALL=C sort -k3,3 "$ASSET_LIST" | cmp - "$HERE/stage.tsv"
 cat "$HERE/stage.tsv" "$NOTES"
-read -r -p "After reviewing final release notes, site claims and the $ASSET_COUNT assets, type the public seed: " confirmation
-test "$confirmation" = "$SEED"; save ASSETS_HASH "$(hashfile "$HERE/stage.tsv")"; save NOTES_HASH "$(hashfile "$NOTES")"
+if promoted_release; then
+  node "$S/windows/cost.mjs" "$WIN" public > "$HERE/projected-public-walk.json"
+else
+  read -r -p "After reviewing final release notes, site claims and the $ASSET_COUNT assets, type the public seed: " confirmation
+  test "$confirmation" = "$SEED"
+fi
+save ASSETS_HASH "$(hashfile "$HERE/stage.tsv")"; save NOTES_HASH "$(hashfile "$NOTES")"
 finish

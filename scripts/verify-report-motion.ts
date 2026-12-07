@@ -1,5 +1,6 @@
 // Host reason (ARC-03): browser behavior and filmstrips for report entrances, the whole-page
-// reduced-motion floor and scrollytelling (FEA-RP-35/36/48). Curves and visual quality are judged
+// reduced-motion floor and scrollytelling (FEA-RP-35/36/48), and the report's own bar staying pinned
+// to the top while the page scrolls both ways (FEA-RP-03). Curves and visual quality are judged
 // separately. Default scope is all five styles at desktop and 390 px, one browser at a time.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -119,6 +120,81 @@ const laterComponentMotion = (page: import('playwright').Page) => page.evaluate(
   ]) sheet!.insertRule(rule, sheet!.cssRules.length);
   return document.getAnimations().filter(a => (a as Movement).animationName === 'report-proof').length;
 });
+
+/**
+ * The report's own bar (FEA-RP-03) stays at the top of the window while the reader scrolls down and
+ * back up, on its rule line and without a shadow, and the page's anchors and the pinned story figure
+ * stop below it. Scrolling jumps, so no transition is mid-way when the bar is read.
+ */
+async function pinnedBar(page: import('playwright').Page) {
+  const bar = page.locator('.rv-report__bar');
+  await page.waitForFunction(() => document.querySelector('.rv-report__bar')?.hasAttribute('data-live'));
+  const settled = async () => {
+    let last = -1;
+    await frames(page);
+    for (let i = 0; i < 20; i++) {
+      const now = await page.evaluate(() => scrollY);
+      if (now === last) return;
+      last = now;
+      await frames(page);
+    }
+  };
+  const scrollTo = async (top: number) => { await page.evaluate(y => window.scrollTo({ top: y, behavior: 'instant' }), top); await settled(); };
+  const read = () => bar.evaluate(node => { const box = node.getBoundingClientRect(), css = getComputedStyle(node); return { top: box.top, height: box.height, shadow: css.boxShadow, rule: css.borderBottomWidth, position: css.position }; });
+  const start = await read();
+  assert.ok(Math.abs(start.height - 44) <= 1, `the bar is 44 px tall: ${start.height}`);
+  assert.equal(start.position, 'sticky');
+  assert.equal(start.shadow, 'none', 'the bar casts no shadow');
+  assert.equal(start.rule, '1px', 'the bar keeps its rule line');
+  const room = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+  assert.ok(room > 3000, `the fixture scrolls: ${room}`);
+  const seen = [];
+  for (const share of [0, 0.1, 0.4, 0.9, 0.6, 0.2, 0.01, 0]) {
+    await scrollTo(Math.round(room * share));
+    const now = await read();
+    seen.push({ share, top: now.top, shadow: now.shadow });
+  }
+  assert.ok(seen.every(s => Math.abs(s.top) < 0.5 && s.shadow === 'none'), `the bar stays at the top, down and up: ${JSON.stringify(seen)}`);
+  // A jump to a section lands below the bar, as does the story figure that stays while its steps pass.
+  await page.evaluate(() => { location.hash = 'after-stories'; });
+  await settled();
+  const heading = await page.evaluate(() => document.getElementById('after-stories')!.getBoundingClientRect().top);
+  assert.ok(heading >= start.height - 0.5, `a jump target lands below the bar: ${heading}`);
+  const middle = await page.evaluate(() => {
+    const story = document.querySelector('[data-rv-scrolly]')!.getBoundingClientRect();
+    return scrollY + story.top + story.height / 2 - innerHeight / 2;
+  });
+  await scrollTo(Math.round(middle));
+  const stage = await page.evaluate(() => document.querySelector('[data-rv-scrolly] .rv-scrolly__stage')!.getBoundingClientRect().top);
+  assert.ok(stage >= start.height - 0.5 && stage <= start.height + 40, `the story figure stops below the bar: ${stage}`);
+  return { height: start.height, seen: seen.length, heading, stage };
+}
+
+/**
+ * The static page already holds the bar's room (FEA-RP-03): a page whose runtime has not started puts
+ * the first paragraph where the page puts it once the runtime has shown the bar, so nothing below the
+ * bar moves when the runtime arrives.
+ */
+async function staticRoom(page: import('playwright').Page, style: string, width: number) {
+  const stalled = await browser!.newContext({ viewport: { width, height: HEIGHT }, reducedMotion: 'reduce' });
+  await stalled.addInitScript(() => { Object.defineProperty(window, 'WebAssembly', { value: undefined, configurable: true }); });
+  try {
+    const waiting = await stalled.newPage();
+    await waiting.goto(`${inputs.base}/${style}/report.html`);
+    await waiting.evaluate(() => document.fonts.ready);
+    assert.equal(await waiting.evaluate(() => document.documentElement.hasAttribute('data-rv-runtime')), false, 'the runtime has not started');
+    const first = (p: import('playwright').Page) => p.evaluate(() => ({
+      top: document.querySelector('.rv-report__body > p')!.getBoundingClientRect().top + scrollY,
+      bar: document.querySelector('.rv-report__bar')!.getBoundingClientRect().height,
+    }));
+    const kept = await first(waiting);
+    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+    const now = await first(page);
+    assert.ok(kept.bar > 40, `the static page keeps the bar's room: ${kept.bar}`);
+    assert.ok(Math.abs(now.top - kept.top) <= 1, `the first paragraph moved ${(now.top - kept.top).toFixed(1)} px when the runtime arrived`);
+    return { kept: kept.top, now: now.top };
+  } finally { await stalled.close(); }
+}
 
 async function entrances(page: import('playwright').Page, record: MotionCase) {
   const inventory = await page.evaluate((selector: string) => {
@@ -342,6 +418,7 @@ try {
           await check(record, 'entrances', () => entrances(page, record));
           await check(record, 'stories', () => stories(page, record, false));
           await check(record, 'changedPreference', () => reduceInFlight(page, style));
+          await check(record, 'pinnedBar', () => pinnedBar(page));
         } else {
           await check(record, 'visible', async () => {
             const blocks = await visibleBlocks(page);
@@ -353,6 +430,8 @@ try {
             await laterComponentMotion(page);
             await check(record, 'cssFloor', async () => assert.deepEqual(await cssFloor(page), []));
             await check(record, 'stories', () => stories(page, record, true));
+            await check(record, 'staticRoom', () => staticRoom(page, style, width));
+            await check(record, 'pinnedBar', () => pinnedBar(page));
             await check(record, 'disclosuresAndExpand', async () => {
               const summaries = page.locator('.rv-report details > summary');
               assert.ok(await summaries.count() >= 2, 'table overflow and transcript disclosures are exercised');
@@ -370,6 +449,12 @@ try {
               await page.locator('dialog[open]').waitFor({ state: 'hidden' });
             });
           } else {
+            await check(record, 'barWithoutRuntime', async () => {
+              const bar = page.locator('.rv-report__bar');
+              assert.equal(await bar.isVisible(), true, 'with scripts off the bar shows as it is');
+              assert.match(await bar.textContent() ?? '', /Report motion behavior/, 'and names the report');
+              assert.equal(await bar.locator('.rv-report__bar-mark img').count(), 0, 'without a mark, which the runtime copies in');
+            });
             await check(record, 'storyOrder', async () => {
               const texts = await page.locator('[data-rv-scrolly] .rv-scrolly__step').allTextContents();
               assert.equal(texts.length, 6);

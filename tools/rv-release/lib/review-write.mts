@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkReview, diffDigest, pathsDigest, REVIEWS, textDigest, VERDICT } from "./review.mts";
+import { CHANGE, CHANGE_KEYS, checkReview, diffDigest, patchText, pathsDigest, REVIEWS, textDigest, VERDICT } from "./review.mts";
 import type { Artifact, Equal, Review } from "./review.mts";
 
 export type Kind = "site-worker" | "windows-walk";
@@ -100,20 +100,33 @@ function windowsWalk(repo: string, old: string, final: string) {
 /** What differs, when the two sides of a compared pair are not equal: the names, so the lead is told which behaviour moved. */
 export const unequal = (equal: Equal[]) => equal.filter((e) => e.old !== e.new).map((e) => e.name);
 
-/** Build the evidence at both commits and write the review into `<out>/reviews/`; throws, writing nothing, when anything compared is not equal. */
-export function writeReview({ kind, repo, old, final, out, wrangler, nodeModules, force = false, now = () => new Date().toISOString() }: {kind: Kind; repo: string; old: string; final: string; out: string; wrangler: string; nodeModules: string; force?: boolean; now?: () => string}) {
+/** Who accepted a behaviour change and why: one line each, which the packet shows Daniel. */
+export type Accepted = {reviewer: string; reason: string};
+const oneLine = (what: string, text: string | undefined) => { if (!text?.trim() || /[\r\n]/.test(text)) throw new Error(`A behaviour change needs ${what}, in one line`); return text.trim(); };
+
+/**
+ * Build the evidence at both commits and write the review into `<out>/reviews/`; throws, writing nothing, when anything compared is not equal.
+ * With `accepted` (the website's Worker only) nothing is built or compared: the record stores the exact patch of the change and the reviewer's reason, and the
+ * verdict is a behaviour change, which the release packet shows to Daniel.
+ */
+export function writeReview({ kind, repo, old, final, out, wrangler, nodeModules, force = false, accepted, now = () => new Date().toISOString() }: {kind: Kind; repo: string; old: string; final: string; out: string; wrangler: string; nodeModules: string; force?: boolean; accepted?: Accepted; now?: () => string}) {
 	const paths = KINDS[kind];
-	const made = kind === "site-worker" ? siteWorker(repo, old, final, wrangler, nodeModules) : windowsWalk(repo, old, final);
+	if (accepted && !Object.hasOwn(CHANGE_KEYS, kind)) throw new Error(`A behaviour change is accepted for ${Object.keys(CHANGE_KEYS).join(", ")} only; ${kind} stays behaviour-neutral`);
+	const who = accepted && { reviewer: oneLine("a reviewer", accepted.reviewer), reason: oneLine("a reason", accepted.reason) };
+	const patch = who ? patchText(repo, old, final, paths) : undefined;
+	if (patch && !patch.length) throw new Error(`${paths.join(" ")} are the same at both commits; there is no change to review`);
+	const made = who ? { method: `the exact patch of git diff between the two commits, read and accepted by ${who.reviewer}; nothing built or compared`, equal: [] as Equal[], stored: [{ name: "change.patch", text: patch! }] }
+		: kind === "site-worker" ? siteWorker(repo, old, final, wrangler, nodeModules) : windowsWalk(repo, old, final);
 	const different = unequal(made.equal);
 	if (different.length) throw new Error(`NOT behaviour-neutral: ${different.join("; ")}`);
 	const file = join(out, REVIEWS, `${kind}.json`), folder = join(out, REVIEWS, kind);
 	if (existsSync(file) && !force) throw new Error(`${file} already exists; a recorded review is replaced only with --force`);
 	mkdirSync(folder, { recursive: true });
-	const artifacts: Artifact[] = made.stored.map(({ name, text }) => { writeFileSync(join(folder, name), text, { mode: 0o600 }); return { name, file: name, sha256: textDigest(text) }; });
+	const artifacts: Artifact[] = made.stored.map(({ name, text }: {name: string; text: string | Buffer}) => { writeFileSync(join(folder, name), text, { mode: 0o600 }); return { name, file: name, sha256: textDigest(text) }; });
 	const review: Review = {
-		schema: 1, key: kind, paths, method: made.method, verdict: VERDICT, at: now(),
+		schema: 1, key: kind, paths, method: made.method, verdict: who ? CHANGE : VERDICT, at: now(),
 		old: { commit: old, digest: pathsDigest(repo, old, paths) }, new: { commit: final, digest: pathsDigest(repo, final, paths) },
-		diffSha256: diffDigest(repo, old, final, paths), equal: made.equal, artifacts,
+		diffSha256: diffDigest(repo, old, final, paths), equal: made.equal, artifacts, ...(who && { ...who, patch: "change.patch" }),
 	};
 	writeFileSync(file, `${JSON.stringify(review, null, 1)}\n`, { mode: 0o600 });
 	checkReview({ repo, releaseDir: out, key: kind, paths, old, final }); // the record must satisfy the check that will read it

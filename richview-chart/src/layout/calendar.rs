@@ -1,6 +1,7 @@
 //! Calendar charts: one square per day in week columns, Monday at the top, a strip for each
 //! calendar year with its months labelled and outlined, coloured by value on the heatmap's ramp
-//! (FEA-CH-75). A strip covers whole months from the first month of the data to the last. A day
+//! (FEA-CH-75). A strip covers whole months from the first month of the data to the last, a year
+//! wrapping into strips of fewer months where the column is too narrow to name every weekday. A day
 //! without a row is an empty outline, never a zero. A key under the strips decodes the colour. A
 //! date may appear once per panel, and a calendar spans at most twelve years.
 
@@ -51,28 +52,39 @@ struct Strip {
     weeks: usize,
 }
 
-fn strips(first: i64, last: i64) -> Vec<Strip> {
+/// The strips from the month of `first` to the month of `last`: one per calendar year, or, where a
+/// year is too wide for its column, one per `span` months of it (6, 4, 3, 2 or 1, so a strip always
+/// starts a half, a third, a quarter or a month of the year).
+fn strips(first: i64, last: i64, span: u32) -> Vec<Strip> {
     let (y0, m0, _) = time::civil_from_days(first);
     let (y1, m1, _) = time::civil_from_days(last);
-    (y0..=y1)
-        .map(|year| {
-            let a = if year == y0 { m0 } else { 1 };
-            let b = if year == y1 { m1 } else { 12 };
-            let start = time::days_from_civil(year, a, 1);
-            let end = time::days_from_civil(year, b, time::days_in_month(year, b));
+    let mut out = Vec::new();
+    for year in y0..=y1 {
+        let a = if year == y0 { m0 } else { 1 };
+        let b = if year == y1 { m1 } else { 12 };
+        let mut from = a;
+        while from <= b {
+            let to = ((from - 1) / span * span + span).min(b);
+            let start = time::days_from_civil(year, from, 1);
+            let end = time::days_from_civil(year, to, time::days_in_month(year, to));
             let monday = start - (start + 3).rem_euclid(7);
-            Strip {
+            out.push(Strip {
                 year,
-                first: a,
-                last: b,
+                first: from,
+                last: to,
                 start,
                 end,
                 monday,
                 weeks: ((end - monday).div_euclid(7) + 1) as usize,
-            }
-        })
-        .collect()
+            });
+            from = to + 1;
+        }
+    }
+    out
 }
+
+/// The months a strip spans, from a whole year down to one month.
+const SPANS: [u32; 6] = [12, 6, 4, 3, 2, 1];
 
 /// Row of a day in its week column: 0 for Monday.
 fn weekday(day: i64) -> usize {
@@ -286,23 +298,38 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
     let title_room = if block.encoding.facet.is_some() { lh + 6.0 } else { 0.0 };
     let columns = super::facet_columns(facets.len(), width);
     let pw = (width - 24.0 * (columns as f64 - 1.0)) / columns as f64;
-    let panel_strips: Vec<Vec<Strip>> = panel_days
-        .iter()
-        .zip(&failures)
-        .map(|(d, f)| match (f, d.first(), d.last()) {
-            (None, Some(a), Some(b)) => strips(a.day, b.day),
-            _ => Vec::new(),
-        })
-        .collect();
     let year_w = ctx.text_width("0000");
-    let name_w = [0usize, 2, 4]
-        .iter()
-        .map(|&r| ctx.text_width(weekday_name(ctx.locale, r)))
+    let name_w = (0..7)
+        .map(|r| ctx.text_width(weekday_name(ctx.locale, r)))
         .fold(0.0, f64::max);
     let gutter = year_w.max(name_w) + LABEL_GAP;
-    let max_weeks = panel_strips.iter().flatten().map(|s| s.weeks).max().unwrap_or(1);
+    // Every weekday and every month is named, so a day row is never shorter than a name and its
+    // gap. A year too wide for that at the column's width wraps into strips of fewer months, down
+    // to one month a strip, rather than leave a name out.
+    let (vertical_ascent, vertical_descent) = ctx.style.font.vertical();
+    let least_pitch = (vertical_ascent + vertical_descent) * size + 2.0;
+    let room = pw - gutter - 12.0;
+    let strips_at = |span: u32| -> Vec<Vec<Strip>> {
+        panel_days
+            .iter()
+            .zip(&failures)
+            .map(|(d, f)| match (f, d.first(), d.last()) {
+                (None, Some(a), Some(b)) => strips(a.day, b.day, span),
+                _ => Vec::new(),
+            })
+            .collect()
+    };
+    let widest = |all: &[Vec<Strip>]| all.iter().flatten().map(|s| s.weeks).max().unwrap_or(1);
+    let mut panel_strips = strips_at(SPANS[0]);
+    for &span in &SPANS[1..] {
+        if room / widest(&panel_strips) as f64 >= least_pitch {
+            break;
+        }
+        panel_strips = strips_at(span);
+    }
+    let max_weeks = widest(&panel_strips);
     let most_strips = panel_strips.iter().map(Vec::len).max().unwrap_or(1);
-    let pitch = ((pw - gutter - 12.0) / max_weeks as f64).clamp(2.0, MAX_PITCH);
+    let pitch = (room / max_weeks as f64).clamp(2.0, MAX_PITCH);
     let gap = (pitch * 0.14).clamp(0.5, 3.0);
     let side = pitch - gap;
     let month_row = lh + 4.0;
@@ -341,9 +368,13 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
                 Role::AxisLabel,
                 ctx.style.ink,
             );
-            let mut placed: Vec<Rect> = vec![t.bounds];
-            let mut month_right = t.bounds.right();
-            items.push(Item::Text(Text { weight: 600, ..t }));
+            // A year wrapped into several strips names itself once, on its first.
+            let names_year = k == 0 || s.first == 1;
+            let mut placed: Vec<Rect> = if names_year { vec![t.bounds] } else { Vec::new() };
+            let mut month_right = if names_year { t.bounds.right() } else { outer.x };
+            if names_year {
+                items.push(Item::Text(Text { weight: 600, ..t }));
+            }
             for m in s.first..=s.last {
                 let first_day = time::days_from_civil(s.year, m, 1);
                 let col = (first_day - s.monday).div_euclid(7);
@@ -364,7 +395,7 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
                 month_right = t.bounds.right();
                 items.push(Item::Text(t));
             }
-            for row in [2usize, 0, 4] {
+            for row in 0..7usize {
                 let label = weekday_name(ctx.locale, row);
                 let t = ctx.text_mid(
                     label,

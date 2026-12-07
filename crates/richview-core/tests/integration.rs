@@ -26,6 +26,8 @@ mod contracts;
 mod csv_decimal_source;
 #[path = "data_typing.rs"]
 mod data_typing;
+#[path = "dense_tables.rs"]
+mod dense_tables;
 #[path = "document_api.rs"]
 mod document_api;
 #[path = "expand_and_code.rs"]

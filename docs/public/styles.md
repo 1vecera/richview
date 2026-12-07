@@ -112,6 +112,22 @@ motion: xsmall
 
 The steps are built to combine. The type scale moves as one, so headings stay clearly larger than body text. Space between blocks follows the text size. On phones text moves at most a tenth either way and gaps half as far. Colours are derived after the steps, so `tint` and `gridlines` never take text below its contrast floor, and the faintest gridlines stay visible. Page width and the reading measure stay fixed. Reduced-motion preferences are always honoured.
 
+## Put your name on it
+
+Every report opens under a slim header. With a `company` in the style file, the header shows its logo and name and then the report's title, cut short on a narrow screen; without one, it shows the title alone:
+
+```yaml style context=examples/company-style
+preset: air
+company:
+  name: Your Company Name Inc.
+  logo: logo.png
+  logo-dark: logo-dark.png
+```
+
+The logo is a still PNG, JPEG or WebP in the report folder. A logo more than 2.5 times wider than it is tall already carries your name, so it shows alone. The header sits above the report at the top of the page and stays there while a reader scrolls, in both directions. It is not printed: on paper the logo stays above the title. A report opened on RichView's hosted service or in these docs shows the host's bar in its place, so there is always one header.
+
+At its end, every report carries a small grey "Made with RichView" link on the right. To leave it out, for example in a house style for client work, add `colophon: hide` to the style file.
+
 ## Put it on a background
 
 Charts and tables sit directly on the report, with chart captions in plain text and the table rules visible. Hand-drawn starts with a soft paper grain, and other presets start with a flat page. Choose a background or turn off the grain in the report's frontmatter (`background: dots`, `background: none`) or in a style file. The [backgrounds guide](https://richview.ai/docs/backgrounds) shows the options live.

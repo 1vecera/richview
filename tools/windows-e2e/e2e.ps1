@@ -107,6 +107,11 @@ if (-not $SkipPrevious) {
   & $rv generate (Join-Path $kept 'report.rmd')
   Check 'the previous release generates a report' ($LASTEXITCODE -eq 0 -and (Test-Path (Join-Path $kept 'Rendered\report.html')))
 
+  # Retain this actual installed release as a loopback downgrade fixture, without installer metadata.
+  $oldArchive = Join-Path $root 'release\previous.tar.gz'
+  tar.exe -czf $oldArchive -C $prefix --exclude=.richview-install --exclude=.richview-files .
+  if ($LASTEXITCODE -ne 0) { throw 'Could not stage the previous installed release' }
+  $oldHash = (Get-FileHash -LiteralPath $rv -Algorithm SHA256).Hash
   Step 'upgrade: uninstall the previous release, install the candidate'
   powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $prefix 'uninstall.ps1') -Uninstall -Prefix $prefix
   Check 'the previous release uninstalls' ($LASTEXITCODE -eq 0 -and -not (Test-Path -LiteralPath $prefix))
@@ -122,8 +127,30 @@ $printed
 Check 'the version names the commit' ("$printed" -match [regex]::Escape($Commit.Substring(0, 10)))
 if ($Version) { Check "the version is $Version" ("$printed" -match ('^richview ' + [regex]::Escape($Version) + ' ')) }
 if (-not $SkipPrevious) {
+  Step 'exercise the candidate updater against the retained release on loopback'
+  $previousVersion = ($previous -split ' ')[1]
+  $platform = 'x86_64-pc-windows-msvc'
+  $asset = @{ url='http://127.0.0.1:8765/previous.tar.gz'; size=(Get-Item $oldArchive).Length; sha256=(Get-FileHash $oldArchive -Algorithm SHA256).Hash.ToLowerInvariant() }
+  $manifest = @{ schema=1; version=$previousVersion; released_at='2026-01-01T00:00:00Z'; notes_url="https://github.com/1vecera/richview/releases/tag/v$previousVersion"; targets=@{ $platform=$asset } }
+  [IO.File]::WriteAllText((Join-Path $root 'release\latest.json'), ($manifest | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding($false)))
+  $env:RICHVIEW_UPDATE_TEST_MANIFEST = 'http://127.0.0.1:8765/latest.json'
+  $candidateHash = (Get-FileHash $rv -Algorithm SHA256).Hash
+  & $rv update --allow-downgrade
+  $switched = $LASTEXITCODE -eq 0 -and (Get-FileHash $rv -Algorithm SHA256).Hash -eq $oldHash
+  if ($switched) {
+    $oldHelp = & $rv --help
+    if ($oldHelp -match '^\s+update\s') {
+      & $rv update --rollback
+    } else {
+      # Bootstrap release: the previous public binary has no update command.
+      powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $prefix 'uninstall.ps1') -Uninstall -Prefix $prefix
+      powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'release\install.ps1') -Prefix $prefix
+    }
+  }
+  $restored = $switched -and $LASTEXITCODE -eq 0 -and (Get-FileHash $rv -Algorithm SHA256).Hash -eq $candidateHash
+  Remove-Item Env:RICHVIEW_UPDATE_TEST_MANIFEST
   & $rv check (Join-Path $kept 'report.rmd')
-  Check 'the kept report checks with the candidate' ($LASTEXITCODE -eq 0)
+  Check 'the verified CLI update switches packages and the restored candidate checks the kept report' ($restored -and $LASTEXITCODE -eq 0)
 }
 
 Step 'init, write, check, generate'

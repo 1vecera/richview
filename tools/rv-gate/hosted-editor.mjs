@@ -160,6 +160,19 @@ try {
     assert.equal(await page.getByRole('textbox', {name: 'Link to this report'}).inputValue(), reports + `/r/${key}`);
     await page.getByRole('link', {name: 'Open report', exact: true}).click();
     await page.locator('article.rv-report').waitFor({timeout: 15000});
+    // FEA-SF-66: the host's bar stands in for the report's own and stays at the top of the window while the reader scrolls, down and back up.
+    const bar = page.locator('.rv-host-bar[data-live]');
+    await bar.waitFor({timeout: 15000});
+    assert.equal(await page.locator('.rv-report__bar').isVisible(), false, 'one bar, never two');
+    await page.evaluate(() => { const room = document.createElement('div'); room.style.height = '5000px'; document.body.append(room); });
+    const tops = [];
+    for (const y of [0, 700, 2500, 1200, 300, 0]) {
+      await page.evaluate(top => window.scrollTo({top, behavior: 'instant'}), y);
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      tops.push(await bar.evaluate(node => Math.round(node.getBoundingClientRect().top * 10) / 10));
+    }
+    assert.deepEqual(tops, [0, 0, 0, 0, 0, 0], `the host bar stays at the top of the window: ${tops}`);
+    assert.equal(await bar.evaluate(node => getComputedStyle(node).boxShadow), 'none', 'the pinned bar casts no shadow');
   });
   await check('cross-site editor link with valid app session', async () => {
     await context.clearCookies({name: 'rv_report'});
@@ -183,7 +196,8 @@ try {
       await page.goto('https://outside.test/editor');
       await page.getByRole('link', {name: 'Shared report'}).click();
       if (await page.getByRole('link', {name: 'Continue', exact: true}).count()) await page.getByRole('link', {name: 'Continue', exact: true}).click();
-      await page.getByRole('heading', {name: 'Change this report'}).waitFor({timeout: 15000});
+      // The notice that editing is off opens the folded words for the agent.
+      await page.locator('details#change[open] > summary', {hasText: 'Change this report'}).waitFor({timeout: 15000});
       assert.equal(new URL(page.url()).pathname, `/reports/${key}`);
       await page.getByText('Editing in the browser is off.', {exact: false}).waitFor();
       assert.equal(await page.getByRole('button', {name: 'Sign in', exact: true}).count(), 0);

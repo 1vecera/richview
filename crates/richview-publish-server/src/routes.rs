@@ -30,7 +30,13 @@ const MONTH_NAMES: [&str; 12] = [
     "November",
     "December",
 ];
+/// The reading page's script: the report frame's height and the phone section bar's scroll edges;
+/// `/_reading.js` serves it followed by `ROLL_JS`.
 const READING_JS: &str = r##"const frame=document.querySelector('iframe.report');addEventListener('message',e=>{if(frame&&e.source===frame.contentWindow&&e.data?.type==='richview:height'&&Number.isFinite(e.data.height)){frame.style.height=Math.max(500,Math.min(30000,e.data.height))+"px";}});const nav=document.querySelector('.sections');if(nav){const end=()=>{nav.toggleAttribute('data-start',nav.scrollLeft>2);nav.toggleAttribute('data-end',nav.scrollLeft+nav.clientWidth>=nav.scrollWidth-2);};const a=nav.querySelector('[aria-current]');if(a&&nav.scrollWidth>nav.clientWidth)nav.scrollLeft+=a.getBoundingClientRect().left-nav.getBoundingClientRect().left-(nav.clientWidth-a.offsetWidth)/2;end();nav.addEventListener('scroll',end,{passive:true});addEventListener('resize',end);}"##;
+/// A story's slim masthead rolls: it slides away once the reader has scrolled 24 px down past it
+/// and comes back after 10 px up, with a soft shadow while it floats over the story. Keyboard
+/// focus inside it keeps it shown. Reduced motion drops the slide (the stylesheet's rule).
+const ROLL_JS: &str = r##"const head=document.querySelector('.page-story .site-head');if(head){let last=scrollY,run=0,hidden=false;const show=h=>{hidden=h;head.toggleAttribute('data-hidden',h);head.toggleAttribute('data-floating',!h&&scrollY>head.offsetHeight);};addEventListener('scroll',()=>{const y=scrollY,d=y-last;last=y;if(y<=head.offsetHeight){run=0;show(false);return;}run=(d>0)===(run>0)?run+d:d;if(run>24&&!head.contains(document.activeElement))show(true);else if(run<-10||!hidden)show(false);},{passive:true});head.addEventListener('focusin',()=>show(false));}"##;
 const LATIN: &str = "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD";
 const LATIN_EXT: &str = "U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF";
 /// Report typography mapped onto the publication: display headings, figures-strip metrics, compact tables.
@@ -172,7 +178,7 @@ pub fn read(ctx: &mut Ctx, req: &Request, access: &Access) -> R<Response> {
     if path == "/_reading.js" {
         return Ok(respond::text(
             "text/javascript; charset=utf-8",
-            READING_JS.into(),
+            [READING_JS, ROLL_JS].concat(),
         ));
     }
     if path == "/_status" {
@@ -467,6 +473,33 @@ fn public_story(item: &Item, release: &Release, state: &State) -> bool {
             .is_none_or(|p| p.audience == "public")
 }
 
+/// Tells the reading page how tall the report is, so its frame shows the whole report.
+const FRAME_HEIGHT_JS: &str = "new ResizeObserver(()=>parent.postMessage({type:\"richview:height\",height:Math.ceil(document.body.getBoundingClientRect().height)},\"*\")).observe(document.body);";
+
+/// Appends `FRAME_HEIGHT_JS` and adds its hash to the report's own policy. The report carries a
+/// `<meta>` policy that allows only the inline scripts it hashed itself, and a browser enforces it
+/// on top of the frame's header, so an unlisted script would never run and the frame would keep
+/// its fixed height, cutting the report off.
+fn with_frame_height(html: &str) -> String {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use sha2::{Digest, Sha256};
+    const META: &str = "http-equiv=\"Content-Security-Policy\" content=\"";
+    let hash = STANDARD.encode(Sha256::digest(FRAME_HEIGHT_JS.as_bytes()));
+    let mut html = html.replacen(
+        "</body>",
+        &format!("<script>{FRAME_HEIGHT_JS}</script></body>"),
+        1,
+    );
+    if let Some(start) = html.find(META).map(|i| i + META.len())
+        && let Some(len) = html[start..].find('"')
+        && let Some(at) = html[start..start + len].find("script-src ")
+    {
+        let at = start + at + "script-src ".len();
+        html.insert_str(at, &format!("&#39;sha256-{hash}&#39; "));
+    }
+    html
+}
+
 /// `/_content/<id>/<asset>`: a report frame or a stored asset, sandboxed.
 fn content(
     ctx: &Ctx,
@@ -507,11 +540,7 @@ fn content(
         if req.query.get("embed").is_some_and(|v| v == "1") {
             html = html.replacen("</head>", &embed_style(&release.site.theme), 1);
         }
-        html = html.replacen(
-            "</body>",
-            "<script>new ResizeObserver(()=>parent.postMessage({type:\"richview:height\",height:Math.ceil(document.body.getBoundingClientRect().height)},\"*\")).observe(document.body);</script></body>",
-            1,
-        );
+        html = with_frame_height(&html);
         (
             html.into_bytes(),
             format!(

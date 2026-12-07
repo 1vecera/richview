@@ -7,7 +7,7 @@ Start a first report:
 
 If your shell cannot find `richview` and you installed it in the default location, use `"$HOME/.richview/bin/richview"` in place of `richview`. For a custom install, use the executable at the chosen location.
 
-This guide is long. `richview learn <section>` prints one section: grammar, chart-contract, style, workflow, anti-slop or slides. If your tool cuts long output, read it section by section or page it, for example `richview learn chart-contract | sed -n '1,150p'`; every key has its own line.
+This guide is long. `richview learn <section>` prints one section: grammar, chart-contract, tables, style, workflow, anti-slop or slides. If your tool cuts long output, read it section by section or page it, for example `richview learn chart-contract | sed -n '1,150p'`; every key has its own line.
 
 ### A report is Markdown with tagged blocks
 
@@ -115,13 +115,13 @@ An unknown key in a fence or in the frontmatter warns and names the nearest know
 
 ### Blocks
 
-Every block but the chart, with each key it reads (* required). The chart has its own section, chart-contract. A table's `data` takes the same sources as a chart's, listed there under Chart keys.
+Every block but the chart and the table, with each key it reads (* required). The chart has its own section, chart-contract, and the table its own, tables.
 
 @BLOCKFIELDS@
 
 Callout kinds: `up` for good news, `down` for bad news, `hold` for a caveat or something to wait for, and `neutral` for a plain note.
 
-Tables: a reader sorts by any heading (`sortable: false` when the order is the point) and, above 10 rows, filters the rows with a box (`filter: true` or `false` decides). `heat: true` on a numeric column shades its cells from the lowest to the highest value in the style's colours, and `heat: diverging` shades both sides of zero; every cell still prints its number. Shade the one or two columns the table is about, and set `heat_scale: table` when several columns are one matrix.
+Tables: `richview learn tables` lists every key of a `table` block, from sorting, filtering and heat to column groups, row groups, sections, a format for each row, marks, icons and pivots.
 
 ### Columns
 

@@ -14,6 +14,7 @@ D=${RV_RELEASE_DESCRIPTOR:?Set RV_RELEASE_DESCRIPTOR to the release.json of this
 [[ -f $D ]] || die "No release descriptor at $D"
 L=${RV_RELEASE_DIR:-$(dirname "$D")} # the release's working folder: journal, builds, evidence (not in git)
 dget() { jq -er "$1" "$D"; }
+promoted_release() { [[ $(jq -r '.preparation // ""' "$D") = promoted-full ]]; }
 ROOT=${RV_RELEASE_REPO:-$(git -C "$L" rev-parse --show-toplevel)}; cd "$ROOT"
 export PATH="$HOME/tmp/richview-rewrite/node-v26.5.0/bin:$PATH"
 [[ $(node --version) = v26.5.0 ]] || die 'Use the release Node 26.5.0 installation.'
@@ -131,7 +132,8 @@ forward() { RV_FORWARD_DIR="$HERE" bash "$STEPS/with-forward.sh" "$@"; }
 signup() { forward node "$P/../signups.mjs" --stage production "$1"; }
 require_smtp_window() { [[ ${RV_SMTP_WINDOW:-} = "$PPID" ]] || die 'Use the numbered Go 5 prompt; its parent holds the SMTP credential.'; }
 ok200() { test "$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' "$1")" = 200; }
-reviewfp() { local found entered; found=$(sed -nE 's/^Reviewed (mail switch|update|resume) SHA-256: ([0-9a-f]{64})$/\2/p' "$1"); [[ $found =~ ^[0-9a-f]{64}$ ]] || return 1; read -r -p 'Type the fingerprint of the plan you reviewed: ' entered; test "$entered" = "$found" || return 1; printf '%s\n' "$found"; }
+source "$S/hosted-plan.sh"
+reviewfp() { local found entered; found=$(sed -nE 's/^Reviewed (mail switch|update|resume) SHA-256: ([0-9a-f]{64})$/\2/p' "$1"); [[ $found =~ ^[0-9a-f]{64}$ ]] || return 1; if promoted_release; then go_text hosted >/dev/null && check_hosted_plan "$1" "$found" || return 1; else read -r -p 'Type the fingerprint of the plan you reviewed: ' entered; test "$entered" = "$found" || return 1; fi; printf '%s\n' "$found"; }
 public_refs() { "${pub[@]}" ls-remote "$PUBLIC" refs/heads/main "refs/tags/$TAG" "refs/tags/$TAG^{}"; }
 summary() { forward node "$OPS/summary.mjs"; }
 health() { ok200 https://app.richview.ai/ && ok200 https://app.richview.ai/health && ok200 https://reports.richview.ai/health; }
@@ -143,7 +145,7 @@ JS
 }
 
 # The parts of this run (01-select-parts records them): windows, prod, site, hosted, public.
-part() { [[ ",$(get PARTS)," = *",$1,"* ]]; }
+part() { [[ ",$(get DEPLOY_PARTS || get PARTS)," = *",$1,"* ]]; }
 # A bounded retry of one unchanged check, for results that need the edge to settle (Daniel, 25 Nov 15:11 UTC, ask deploy-check-propagation-wait: wait up to 3 minutes, then the same full comparison).
 settle() { local label=$1 start=$SECONDS; shift; until "$@"; do (( SECONDS - start < 180 )) || { echo "Still failing after $((SECONDS - start)) s: $label" >&2; return 1; }; echo "Waiting for edge propagation: $label ($((SECONDS - start)) s)" >&2; sleep 15; done; }
 archive_args() { load_keys H; TEXT=$(cat "$HERE/compatibility.txt"); test "$(hashfile "$HERE/compatibility.txt")" = "$(get COMPAT_SHA)"; common=(--stage production --store-format hosted-v2 --compatibility "$TEXT"); archive=(--archive "$A" --archive-sha256 "$H"); }

@@ -761,6 +761,7 @@ pub async fn report_page(
             slug: &path.slug,
             server: state.public_origin.as_deref().unwrap_or(""),
             editing: state.access.editing(&hosted.person.id),
+            open: notice.show == "change",
         }),
         notice: &notice.m,
     });

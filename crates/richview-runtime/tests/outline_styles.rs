@@ -49,19 +49,29 @@ fn the_outline_reads_against_the_paper_on_every_builtin_style_light_and_dark() {
             reach >= 4.5,
             "{style}: the outline reaches {reach}:1 on the paper"
         );
-        // The same two lines on every mark of the chart, whatever the style.
+        // The same two lines on every mark of the chart, whatever the style; under a mark nearly
+        // the ink's colour (Hand-drawn's) the paper line starts at the edge and is wider by the gap.
         let drawn = emphasised("bar", &geometry.panels[0], 0, &inks, 1.0).unwrap();
+        // A bar on the plot's edge has its paper line open there, a path, not a box.
         let widths: Vec<f64> = drawn
             .iter()
             .filter_map(|item| match item {
                 Item::Rect {
                     stroke: Some(stroke),
                     ..
-                } => Some(stroke.width),
+                }
+                | Item::Line { stroke, .. } => Some(stroke.width),
                 _ => None,
             })
             .collect();
-        assert_eq!(widths, [rule::PAPER_WIDTH, rule::INK_WIDTH], "{style}");
+        let paper_widths = [
+            rule::PAPER_WIDTH,
+            rule::DARK_GAP + rule::PAPER_GAP + rule::PAPER_WIDTH,
+        ];
+        assert!(
+            widths.len() == 2 && paper_widths.contains(&widths[0]) && widths[1] == rule::INK_WIDTH,
+            "{style}: {widths:?}"
+        );
     }
     assert!(
         dark_pages >= 1 && light_pages >= 1,

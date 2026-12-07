@@ -1,5 +1,5 @@
 {
-  "notice_sha256": "5e47a6b7aa5668c8fe492ccc919d638bba1fda051708780c04ce14a101162186",
+  "notice_sha256": "f3ee52e594fd0775c3319607f4196c56763732c9a145e99fe3137bce4a956ee2",
   "crates": [
     {
       "name": "adler2",
@@ -2176,7 +2176,7 @@
     },
     {
       "name": "pin-project-lite",
-      "version": "0.2.17",
+      "version": "0.2.19",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
         "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
@@ -2706,7 +2706,7 @@
     },
     {
       "name": "serde_json",
-      "version": "1.0.151",
+      "version": "1.0.157",
       "licence": "MIT OR Apache-2.0",
       "texts": [
         "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",

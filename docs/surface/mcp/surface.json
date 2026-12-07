@@ -197,6 +197,7 @@
             "enum": [
               "grammar",
               "chart-contract",
+              "tables",
               "style",
               "workflow",
               "anti-slop",

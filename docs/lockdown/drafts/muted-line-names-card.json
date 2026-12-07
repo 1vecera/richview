@@ -1,0 +1,49 @@
+{
+  "id": "drafts-muted-line-names",
+  "title": "Draft card: a muted line keeps a quiet name, and notes keep clear of a highlight's outline",
+  "status": "draft",
+  "summary": "A draft card proposing that a line or area series the author's highlight mutes is named in the quiet ink beside its line where room is left, and that an author's point note rings its point above every line and keeps its text clear of a highlight's outline. It is written under DEL-06 because it amends TYP-78 (\"gives it none of the names and values the chart adds by itself\") and FEA-CH-28 (\"Marks a highlight mutes get no automatic value or name\") for lines and areas, and neither card has an accepted answer. DRAFT-46 belongs in part 05 beside TYP-78; it is not in a part file yet.",
+  "items": [
+    {
+      "id": "DRAFT-46",
+      "part": "05-types",
+      "kind": "type",
+      "importance": "detail",
+      "refId": "T-CHART-HIGHLIGHT-MUTED-NAMES",
+      "component": "C-RICHVIEW-CHART",
+      "group": "Pending format extensions",
+      "title": "A muted line keeps a quiet name; notes keep clear of a highlight",
+      "question": "Is a line or area series the highlight mutes named in the quiet ink where room is left, and does an author's point note draw over the highlighted line and keep its text off the highlight's outline?",
+      "why": "With `mute` on, every series `include` does not match draws in one quiet ink, `ink_faint`, and TYP-78 takes its name away. A chart with one highlighted and one muted line then shows a grey line nobody can name without hovering; with several muted lines they cannot be told apart at all, and a legend entry would not help, since every muted swatch is the same grey. The charts package's parity review of 1 December found this, and two placement flaws beside it that show in reports too: a point note's ring half hidden under the highlighted line's casing, and in a scatter a note's text touching the highlighted point's outline and sharing a baseline with the point's name across it (\"North ◯ Airport surcharge\"), which read as one line. The same outline crowding showed on the lollipop's highlighted value.",
+      "proposed": "**A muted line or area keeps its name, in the quiet ink, where room is left; an author's point note stands over every line and keeps clear of a highlight's outline.**\n\n- **Muted names.** After the chart's own names, values and annotations stand, each muted line or area series is named beside its own line inside the plot, as FEA-CH-27 places a name there: above its line (an area below, inside its fill), 5 px off it, clear of every other line and 8 px from every text. The name is in the series' quiet ink held to 4.5:1 on the surface (STY-38), carries no value and never a leader. At most five muted names, three when the plot is narrower than 480 px (FEA-CH-28's budget), in series order; one with no free place is left out without a drop record, and its readout still names it. Nothing already placed moves for a muted name. A series an annotation's text already names takes no second name. Muted bars, lollipops and scatter points keep no name, as today, and muted marks still get no automatic value.\n- **The note's ring.** A point note's ring draws after every series line and the highlighted line's casing, so it is whole.\n- **A note on a highlighted point.** Where a point note's anchor is a highlighted point, the point's outline is its ring: no second ring is drawn inside it, and the note's text keeps its gap from the outline's outer edge. A point's name never stands level with a note on the other side of its point.\n- **Values beside a highlighted mark.** An automatic value beside a highlighted point mark (the lollipop's dot) keeps its gap from the outline's outer edge, not from the dot under it.\n\nThis replaces, for lines and areas, \"gives it none of the names and values the chart adds by itself\" in TYP-78 with \"gives it none of the values the chart adds by itself, and a line or area keeps a quiet name where room is left\", and FEA-CH-28's \"Marks a highlight mutes (TYP-78) get no automatic value or name\" with \"Marks a highlight mutes (TYP-78) get no automatic value; a muted line or area series gets a quiet name within the name budget\".",
+      "options": [
+        {
+          "label": "Quiet names beside the line, within the budget, as proposed",
+          "detail": "Each grey line is named where it runs, with no extra ink; on a crowded chart some stay unnamed and the readout names them."
+        },
+        {
+          "label": "Legend entries for muted series",
+          "detail": "Every muted swatch is the same grey, so the legend names them without telling which line is which."
+        },
+        {
+          "label": "Keep muted series unnamed (today)",
+          "detail": "The subject stands alone; the reader hovers to learn what the grey lines are."
+        }
+      ],
+      "recommendation": "Quiet names beside the line, within the budget, as proposed: only a direct name can tell grey lines apart, and the budget and the room rule keep the subject first.",
+      "confidence": "stated",
+      "sources": [
+        {
+          "label": "The charts package's parity review: the muted series never named, the half-hidden ring, the scatter note on its ring",
+          "ref": "tmp/team/charts-package/parity/report.md",
+          "date": "2026-12-01"
+        },
+        {
+          "label": "The 56-type review: the lollipop's highlighted value over its point ring",
+          "ref": "tmp/team/charts-package/review-captures-3.md",
+          "date": "2026-12-01"
+        }
+      ]
+    }
+  ]
+}

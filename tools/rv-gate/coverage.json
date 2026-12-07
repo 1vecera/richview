@@ -102,6 +102,12 @@
       ],
       "partial": "The tests enforce a recorded go and a matching production receipt; Daniel's actual authorization remains a human judgment."
     },
+    "DEL-05": {
+      "checks": [
+        "tool-tests:tools/rv-release/test/promoted.test.mts"
+      ],
+      "partial": "The release fixture checks the per-source Windows ceiling and preserves a later refusal. Daniel decides any change of authorization."
+    },
     "DEL-08": {
       "checks": [
         "tool-tests",
@@ -975,9 +981,10 @@
       "checks": [
         "rust-tests:richview-app src/server/host_bar.rs::the_bar_goes_first_in_the_body_and_its_style_last_in_the_head",
         "rust-tests:richview-app src/server/host_bar.rs::typed_names_cannot_add_markup_to_the_bar",
-        "rust-tests:richview-app tests/hosted_teams.rs::a_private_report_is_hidden_from_a_colleague_until_shared_with_the_organization_and_a_public_one_is_not_listed_for_outsiders"
+        "rust-tests:richview-app tests/hosted_teams.rs::a_private_report_is_hidden_from_a_colleague_until_shared_with_the_organization_and_a_public_one_is_not_listed_for_outsiders",
+        "hosted-editor"
       ],
-      "partial": "Tested: where the server inserts the bar, its escaping, and the public state that names nobody. The wording of the signed-in states has no test yet; every state was judged from captures at 1440 and 390 px on 16 Nov 2026, and their tests come with the card's amendment, which waits for Daniel."
+      "partial": "Tested: where the server inserts the bar, its escaping, the public state that names nobody, and that it stays pinned to the top of the window while a report scrolls down and back up (Chromium on loopback). The wording of the signed-in states has no test yet; every state was judged from captures at 1440 and 390 px on 16 Nov 2026, and their tests come with the card's amendment, which waits for Daniel."
     },
     "INT-07": {
       "checks": [
@@ -2203,7 +2210,10 @@
         "rust-tests:richview-publish tests/build.rs::both_layouts_build_and_each_front_page_carries_its_own_layout",
         "rust-tests:richview-publish tests/build.rs::a_site_has_at_most_20_sections_12_links_and_4_leads",
         "rust-tests:richview-publish tests/build.rs::an_unknown_site_key_fails_the_build",
-        "rust-tests:richview-publish tests/build.rs::an_item_with_an_embed_block_fails_the_build"
+        "rust-tests:richview-publish tests/build.rs::an_item_with_an_embed_block_fails_the_build",
+        "rust-tests:richview-publish tests/news.rs::news_leads_with_charts_and_every_page_says_it_is_fictional",
+        "rust-tests:richview-publish src/presentation.rs::tests::a_card_leads_with_its_chart_then_its_cover_then_its_figure_then_its_section",
+        "rust-tests:richview-publish src/presentation.rs::tests::a_story_page_has_one_title_under_a_kicker_and_a_page_has_no_kicker"
       ]
     },
     "FEA-BR-49": {
@@ -2469,8 +2479,11 @@
     "FEA-RP-03": {
       "checks": [
         "rust-tests:richview-core tests/shell.rs::the_byline_dates_follow_the_report_language",
-        "rust-tests:richview-core tests/shell.rs::a_header_image_without_alt_is_decorative_and_warns"
-      ]
+        "rust-tests:richview-core tests/shell.rs::a_header_image_without_alt_is_decorative_and_warns",
+        "report-motion:scripts/verify-report-motion.ts",
+        "cowork-single"
+      ],
+      "partial": "The report's own bar (its company mark, name and title) is checked in Chromium at desktop and phone width in every style: it stays at the top of the window while the page scrolls down and back up, anchors and the story figure stop below it, and without the runtime it is not shown. Its look is judged from captures."
     },
     "FEA-RP-04": {
       "checks": [
@@ -3328,7 +3341,11 @@
       "judged": "review 2026-10-29: gh repo view 1vecera/richview reports visibility PRIVATE, as the card requires until Daniel's own call after prod. Gap: assets/landing/index.html:331 says 'RichView is open source and MIT licensed.' while the source is private; MIT is true (INT-37), 'open source' is not yet. Copy change waits for Daniel (design work paused)."
     },
     "STY-03": {
-      "judged": "review: the wordmark is Geist 600 on every page, also where the frame takes the report's faces; judged on the landing, docs and flagship captures (STY-68, INT-67)"
+      "checks": [
+        "rust-tests:richview-build src/chrome.rs::the_header_wears_the_approved_lockup_drawn_as_paths",
+        "rust-tests:richview-app src/server/ui.rs::the_lockup_is_the_approved_file_and_the_favicon_dot_sits_on_the_lowest_bar"
+      ],
+      "judged": "Daniel 2026-12-04: the dot is level with the lowest bar in every mark, and the wordmark is the outlined lockup of assets/brand/richview-lockup.svg on every page (drawn as paths, set in no font), also where the frame takes the report's faces; design review of the landing, docs and flagship captures follows (STY-68, INT-67)"
     },
     "STY-08": {
       "judged": "review: each style's pill is set in that style's own face from one rule in assets/site.css; judged on the landing and flagship captures (STY-68, INT-67)"
@@ -3665,13 +3682,18 @@
     },
     "DEL-83": {
       "checks": [
-        "tool-tests:tools/rv-release/test/parts.test.mjs",
-        "tool-tests:tools/rv-release/test/go.test.mjs",
-        "tool-tests:tools/rv-release/test/run.test.mjs",
-        "tool-tests:tools/rv-release/test/edge.test.mjs",
-        "tool-tests:tools/rv-release/test/kit.test.mjs"
+        "tool-tests:tools/rv-release/test/parts.test.mts",
+        "tool-tests:tools/rv-release/test/go.test.mts",
+        "tool-tests:tools/rv-release/test/run.test.mts",
+        "tool-tests:tools/rv-release/test/edge.test.mts",
+        "tool-tests:tools/rv-release/test/kit.test.mts",
+        "tool-tests:tools/rv-release/test/preparation.test.mts",
+        "tool-tests:tools/rv-release/test/promoted.test.mts",
+        "tool-tests:tools/rv-release/test/after-promotion.test.mts",
+        "tool-tests:tools/rv-release/test/hosted-plan.test.mts",
+        "tool-tests:tools/rv-release/test/import-linux.test.mts"
       ],
-      "partial": "The release command is tested end to end with every outward step stubbed: the fixed order, one go that binds each part to its own evidence, a part that fails or is refused without stopping an independent part, the automatic Worker rollback, and the pre-deploy check of the staged site on a local edge, which refuses the redirect that release 31's live comparison found. The kit's bash steps are parsed and linted against parts.json but their outward effects were not exercised here: they run for the first time at the next candidate, after Daniel's go."
+      "partial": "The stubbed release tests exercise a promoted full, parallel preparation, packet binding, deploy-only go, Linux import reuse, live-plan verification and rollback. The live Windows run and deployed endpoints are evidenced in the candidate journal."
     },
     "DEL-82": {
       "checks": [
@@ -3730,6 +3752,18 @@
       "checks": [
         "rust-tests:richview-app tests/hosted_route_matrix.rs",
         "rust-tests:richview-app tests/hosted_teams.rs"
+      ]
+    },
+    "FEA-SF-67": {
+      "checks": [
+        "rust-tests:richview-app src/update/mod.rs::checks_once_per_day_even_after_an_offline_attempt",
+        "rust-tests:richview-app src/update/mod.rs::compares_semantic_precedence_and_requires_downgrade_permission",
+        "rust-tests:richview-app src/update/tests.rs::verifies_manifest_origin_size_and_digest_before_using_the_archive",
+        "rust-tests:richview-app src/update/tests.rs::switches_whole_owned_packages_and_recovers_history_before_rollback",
+        "rust-tests:richview-app src/update/install.rs::windows_move_recovers_every_interruption_boundary",
+        "rust-tests:richview-app tests/cli_update.rs::redirected_version_is_offline_and_update_explains_package_manager_installs",
+        "tool-tests:tools/rv-release/test/update-manifest.test.mts",
+        "windows:tools/windows-e2e/e2e.ps1"
       ]
     },
     "FEA-CH-01": {

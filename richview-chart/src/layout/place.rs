@@ -1865,50 +1865,24 @@ pub(super) fn inside_name_places(
     // steep: a name then takes a steep stretch rather than leave the plot under the reader's
     // finger.
     let steep_too = lines.iter().any(|l| l.hidden);
-    let free = |text: &Rect| {
-        let beside = Rect::new(text.x - VALUE_GAP, text.y - 2.0, text.w + 2.0 * VALUE_GAP, text.h + 4.0);
-        text.y >= plot.y + 1.0
-            && text.bottom() <= plot.bottom() - 1.0
-            && !texts.iter().any(|t| t.overlaps(&beside, 0.0))
-    };
-    // The nearest shown line above or below a name other than its own, over the name's width.
-    let nearest = |own: usize, text: &Rect| {
-        let (left, right) = (text.x, text.right());
-        let mut nearest = f64::INFINITY;
-        for other in lines.iter().filter(|o| o.series != own && !o.hidden) {
-            let reach = other.points.first().map_or(left, |p| p[0]).max(left - NAME_CLEAR);
-            let end = other.points.last().map_or(right, |p| p[0]).min(right + NAME_CLEAR);
-            if end < reach {
-                continue;
-            }
-            let Some([o_top, o_bottom]) = line_reach(&other.points, reach, end) else {
-                continue;
-            };
-            nearest = nearest.min(if o_bottom < text.y {
-                text.y - o_bottom
-            } else if o_top > text.bottom() {
-                o_top - text.bottom()
-            } else {
-                -1.0
-            });
-        }
-        nearest
-    };
     let mut options: Vec<(usize, Vec<Rect>)> = Vec::with_capacity(lines.len());
     for (i, line) in lines.iter().enumerate() {
-        // A shown series the author's highlight mutes has no name; its line still keeps the
-        // others' names off it (TYP-78).
+        // A shown series the author's highlight mutes is named afterwards, only where room is
+        // left ([`muted_name_places`]); its line still keeps the others' names off it (TYP-78).
         if !line.hidden && ctx.mutes_series(line.series) {
             continue;
         }
         let w = ctx.text_width(&ctx.series[line.series].name);
         let (from, to) = (plot.x + w / 2.0 + 6.0, plot.right() - w / 2.0 - 6.0);
-        // Free places on the preferred side of the line, right to left, then on the other side;
-        // after those, with a series hidden, the same on steep stretches.
-        let mut found: [Vec<Rect>; 4] = Default::default();
         if line.hidden {
+            let search = NameSearch {
+                ctx,
+                plot,
+                lines,
+                texts,
+            };
             let places = hidden_name_places(plot, line, w, h, from, to, &|text: &Rect| {
-                free(text) && nearest(line.series, text) >= NAME_CLEAR
+                search.free(text) && search.nearest(line.series, text) >= NAME_CLEAR
             });
             if places.is_empty() {
                 return None;
@@ -1916,34 +1890,13 @@ pub(super) fn inside_name_places(
             options.push((i, places));
             continue;
         }
-        if to >= from && line.points.len() >= 2 {
-            let steps = (((to - from) / 6.0).floor() as usize).clamp(1, NAME_TRIES);
-            for step in (0..=steps).rev() {
-                let cx = from + (to - from) * step as f64 / steps as f64;
-                let (left, right) = (cx - w / 2.0, cx + w / 2.0);
-                let Some([top, bottom]) = line_reach(&line.points, left - 2.0, right + 2.0) else {
-                    continue;
-                };
-                let spread = bottom - top;
-                // On a steep stretch a name floats far from most of its line.
-                let steep = spread > 1.5 * h;
-                if steep && !steep_too {
-                    continue;
-                }
-                for (above, y) in [(true, top - NAME_GAP - h), (false, bottom + NAME_GAP)] {
-                    let text = Rect::new(left, y, w, h);
-                    if !free(&text) {
-                        continue;
-                    }
-                    // Clear of every other line, and nearer to its own line than to any other.
-                    let nearest = nearest(line.series, &text);
-                    if nearest >= NAME_CLEAR && nearest >= NAME_GAP + spread / 2.0 + 3.0 {
-                        found[2 * usize::from(steep) + usize::from(above == inside_fill)].push(text);
-                    }
-                }
-            }
+        let places = NameSearch {
+            ctx,
+            plot,
+            lines,
+            texts,
         }
-        let places: Vec<Rect> = found.into_iter().flatten().collect();
+        .beside(line, inside_fill, steep_too);
         if places.is_empty() {
             return None;
         }
@@ -1962,6 +1915,171 @@ pub(super) fn inside_name_places(
             .map(|(i, text)| (lines[i].series, [text.x + text.w / 2.0, text.y + text.h / 2.0]))
             .collect(),
     )
+}
+
+/// The search for a line's name inside the plot: the plot, every line, and the text already
+/// placed there, which a name keeps 8 px from.
+struct NameSearch<'a, 'c> {
+    ctx: &'a Ctx<'c>,
+    plot: Rect,
+    lines: &'a [NameLine],
+    texts: &'a [Rect],
+}
+
+impl NameSearch<'_, '_> {
+    /// Whether `text` lies inside the plot, 8 px clear of every text beside it, so a name and a
+    /// value never read as one.
+    fn free(&self, text: &Rect) -> bool {
+        let beside = Rect::new(text.x - VALUE_GAP, text.y - 2.0, text.w + 2.0 * VALUE_GAP, text.h + 4.0);
+        text.y >= self.plot.y + 1.0
+            && text.bottom() <= self.plot.bottom() - 1.0
+            && !self.texts.iter().any(|t| t.overlaps(&beside, 0.0))
+    }
+
+    /// The nearest shown line above or below a name other than its own, over the name's width.
+    fn nearest(&self, own: usize, text: &Rect) -> f64 {
+        let (left, right) = (text.x, text.right());
+        let mut nearest = f64::INFINITY;
+        for other in self.lines.iter().filter(|o| o.series != own && !o.hidden) {
+            let reach = other.points.first().map_or(left, |p| p[0]).max(left - NAME_CLEAR);
+            let end = other.points.last().map_or(right, |p| p[0]).min(right + NAME_CLEAR);
+            if end < reach {
+                continue;
+            }
+            let Some([o_top, o_bottom]) = line_reach(&other.points, reach, end) else {
+                continue;
+            };
+            nearest = nearest.min(if o_bottom < text.y {
+                text.y - o_bottom
+            } else if o_top > text.bottom() {
+                o_top - text.bottom()
+            } else {
+                -1.0
+            });
+        }
+        nearest
+    }
+
+    /// A shown line's free places for its name, best first: on the preferred side of the line,
+    /// right to left, then on the other side; after those, with `steep_too`, the same on steep
+    /// stretches.
+    fn beside(&self, line: &NameLine, inside_fill: bool, steep_too: bool) -> Vec<Rect> {
+        let (ctx, plot) = (self.ctx, self.plot);
+        let h = ctx.line_height();
+        let w = ctx.text_width(&ctx.series[line.series].name);
+        let (from, to) = (plot.x + w / 2.0 + 6.0, plot.right() - w / 2.0 - 6.0);
+        let mut found: [Vec<Rect>; 4] = Default::default();
+        if to >= from && line.points.len() >= 2 {
+            let steps = (((to - from) / 6.0).floor() as usize).clamp(1, NAME_TRIES);
+            for step in (0..=steps).rev() {
+                let cx = from + (to - from) * step as f64 / steps as f64;
+                let (left, right) = (cx - w / 2.0, cx + w / 2.0);
+                let Some([top, bottom]) = line_reach(&line.points, left - 2.0, right + 2.0) else {
+                    continue;
+                };
+                let spread = bottom - top;
+                // On a steep stretch a name floats far from most of its line.
+                let steep = spread > 1.5 * h;
+                if steep && !steep_too {
+                    continue;
+                }
+                for (above, y) in [(true, top - NAME_GAP - h), (false, bottom + NAME_GAP)] {
+                    let text = Rect::new(left, y, w, h);
+                    if !self.free(&text) {
+                        continue;
+                    }
+                    // Clear of every other line, and nearer to its own line than to any other.
+                    let nearest = self.nearest(line.series, &text);
+                    if nearest >= NAME_CLEAR && nearest >= NAME_GAP + spread / 2.0 + 3.0 {
+                        found[2 * usize::from(steep) + usize::from(above == inside_fill)].push(text);
+                    }
+                }
+            }
+        }
+        found.into_iter().flatten().collect()
+    }
+}
+
+/// Where the names of the shown series the author's highlight mutes stand inside the plot, as
+/// the centres of their texts: beside their own lines as [`inside_name_places`] places a name,
+/// in the room the chart's own names, values and notes leave, so none of those moves. A muted
+/// line is drawn in one quiet ink with the others, so only its name tells it from them; a legend
+/// entry would repeat that one swatch. At most five names, three on a plot under 480 px wide
+/// (FEA-CH-28), in series order; a name with no free place is left out, and its readout still
+/// names it. A series an author's note names already takes no second name: a note that reads its
+/// name, holds it, or reads its first words ("Median" for "Median 2005-2024").
+pub(super) fn muted_name_places(
+    ctx: &Ctx,
+    plot: Rect,
+    lines: &[NameLine],
+    texts: &[Rect],
+    named: &[(usize, Rect)],
+    inside_fill: bool,
+) -> Vec<(usize, [f64; 2])> {
+    let budget = if plot.w < 480.0 { 3 } else { 5 };
+    let mut texts = texts.to_vec();
+    let mut chosen: Vec<(usize, Rect)> = named
+        .iter()
+        .filter_map(|(s, text)| lines.iter().position(|l| l.series == *s).map(|i| (i, *text)))
+        .collect();
+    let mut out = Vec::new();
+    for (i, line) in lines.iter().enumerate() {
+        if out.len() >= budget {
+            break;
+        }
+        if line.hidden || !ctx.mutes_series(line.series) {
+            continue;
+        }
+        let name = ctx.series[line.series].name.trim().to_lowercase();
+        let authored = ctx.block.annotations.iter().any(|a| {
+            a.text.as_deref().is_some_and(|t| {
+                let note = t.trim().to_lowercase();
+                !note.is_empty()
+                    && (note.contains(&name)
+                        || name
+                            .strip_prefix(&note)
+                            .is_some_and(|rest| rest.starts_with(|c: char| !c.is_alphanumeric())))
+            })
+        });
+        if authored {
+            continue;
+        }
+        let places = NameSearch {
+            ctx,
+            plot,
+            lines,
+            texts: &texts,
+        }
+        .beside(line, inside_fill, false);
+        if let Some(text) = first_clear_name(lines, &chosen, i, &places) {
+            chosen.push((i, text));
+            texts.push(text);
+            out.push((line.series, [text.x + text.w / 2.0, text.y + text.h / 2.0]));
+        }
+    }
+    out
+}
+
+/// Draw the muted series' names at the places [`muted_name_places`] found, in the quiet ink
+/// of their lines held to 4.5:1 on the surface (STY-38), so they read as the background they
+/// name; a gridline stops short of each, as it does of every name.
+pub(super) fn muted_names(ctx: &Ctx, places: &[(usize, [f64; 2])], panel: &mut Panel) {
+    let mut boxes = Vec::with_capacity(places.len());
+    for &(s, [cx, cy]) in places {
+        let mut text = ctx.text_mid(
+            &ctx.series[s].name,
+            cx,
+            cy,
+            Anchor::Middle,
+            Face::Data,
+            Role::Label,
+            ctx.readable(ctx.series_color(s)),
+        );
+        text.series = Some(s);
+        boxes.push(text.bounds);
+        panel.items.push(Item::Text(text));
+    }
+    break_grid_at(panel, &boxes);
 }
 
 /// The places a hidden series' name may take, best first: at the right, beside where its data
@@ -2296,8 +2414,17 @@ pub(super) fn point_labels(
                     .any(|ring| !ring.contains(at) && segment_touches_rect(at, end, &ring.inflate(CLEAR)))
             })
         };
-        let behind = |c: Rect| mark_between(at, c, &marks, row) || on_leader(c) || on_drawn(c);
-        let off_leader = |c: Rect| on_leader(c) || on_drawn(c) || through_ring(c);
+        // A name level with a note across its point reads as one line with the note, the name
+        // as the note's first word.
+        let across_note = |c: Rect| {
+            drawn.notes.iter().any(|n| {
+                let level = c.y < n.bottom() && n.y < c.bottom();
+                let across = (c.right() <= at[0] && at[0] <= n.x) || (n.right() <= at[0] && at[0] <= c.x);
+                level && across && (n.x - c.right()).max(c.x - n.right()) < 4.0 * h
+            })
+        };
+        let behind = |c: Rect| mark_between(at, c, &marks, row) || on_leader(c) || on_drawn(c) || across_note(c);
+        let off_leader = |c: Rect| on_leader(c) || on_drawn(c) || through_ring(c) || across_note(c);
         match search(at, r, [w, h], plot, taken, (&marks, row), &behind) {
             Ok(rect) => {
                 // The names a playback keeps in its other frames (FEA-BR-31).
@@ -2525,6 +2652,16 @@ const RULE_GAP: f64 = 3.0;
 pub(super) struct Drawn {
     rings: Vec<Rect>,
     rules: Vec<Rect>,
+    /// Each note's text, so a point's name never stands level with a note across its point,
+    /// where the two read as one line.
+    notes: Vec<Rect>,
+}
+
+impl Drawn {
+    /// The rings and rules, as boxes a name placed afterwards keeps clear of.
+    pub(super) fn marks(&self) -> impl Iterator<Item = &Rect> {
+        self.rings.iter().chain(&self.rules)
+    }
 }
 
 /// A numeric annotation coordinate can be a JSON number or decimal text.
@@ -2548,6 +2685,7 @@ pub(super) fn numeric_anchor(value: &Value) -> Option<f64> {
 ///
 /// The caller runs this before any point name or automatic value (FEA-CH-29). `taken` gains the
 /// text placed, and the rings and rules drawn are returned for [`point_labels`].
+#[allow(clippy::too_many_arguments)]
 pub(super) fn annotations(
     ctx: &mut Ctx,
     plot: Rect,
@@ -2556,10 +2694,11 @@ pub(super) fn annotations(
     items: &mut Vec<Item>,
     taken: &mut Vec<Rect>,
     points: &[[f64; 2]],
+    outlined: &[([f64; 2], f64)],
 ) -> Drawn {
     let x_field = ctx.block.encoding.x.clone().unwrap_or_default();
     let y_field = ctx.block.encoding.y.clone().unwrap_or_default();
-    annotations_along(
+    notes_along(
         ctx,
         plot,
         Along {
@@ -2573,6 +2712,7 @@ pub(super) fn annotations(
         items,
         taken,
         points,
+        outlined,
     )
 }
 
@@ -2595,6 +2735,24 @@ pub(super) fn annotations_along(
     items: &mut Vec<Item>,
     taken: &mut Vec<Rect>,
     points: &[[f64; 2]],
+) -> Drawn {
+    notes_along(ctx, plot, across, down, items, taken, points, &[])
+}
+
+/// [`annotations_along`] on a chart whose highlighted points take an outline at rest:
+/// `outlined` holds each such point's centre and how far its outline reaches. A point note on
+/// one of them takes that outline as its ring, where a second ring would only double it, and its
+/// text keeps its gap from the outline's edge.
+#[allow(clippy::too_many_arguments)]
+fn notes_along(
+    ctx: &mut Ctx,
+    plot: Rect,
+    across: Along,
+    down: Along,
+    items: &mut Vec<Item>,
+    taken: &mut Vec<Rect>,
+    points: &[[f64; 2]],
+    outlined: &[([f64; 2], f64)],
 ) -> Drawn {
     let block = ctx.block;
     // Drawn bars are marks the text keeps clear of, like the data points.
@@ -2647,6 +2805,14 @@ pub(super) fn annotations_along(
     // each rule and ring the author drew, also one written after it. A text's own rule or ring
     // is left to its own places. Each mark comes with whether it is a rule.
     let ring_reach = RING + RING_STROKE / 2.0;
+    // The outline already round a point at `[x, y]`, as how far it reaches.
+    let outline_at = |x: f64, y: f64| {
+        outlined
+            .iter()
+            .filter(|(c, _)| (c[0] - x).abs() <= 0.5 && (c[1] - y).abs() <= 0.5)
+            .map(|(_, reach)| *reach)
+            .reduce(f64::max)
+    };
     let author: Vec<(usize, Rect, bool)> = block
         .annotations
         .iter()
@@ -2658,7 +2824,8 @@ pub(super) fn annotations_along(
                 (AnnotationKind::Line, Some(x), _) => Rect::new(x - 0.5, plot.y, 1.0, plot.h),
                 (AnnotationKind::Line, None, Some(y)) => Rect::new(plot.x, y - 0.5, plot.w, 1.0),
                 (AnnotationKind::Point, Some(x), Some(y)) => {
-                    Rect::new(x - ring_reach, y - ring_reach, 2.0 * ring_reach, 2.0 * ring_reach)
+                    let reach = outline_at(x, y).map_or(ring_reach, |r| r.max(ring_reach));
+                    Rect::new(x - reach, y - reach, 2.0 * reach, 2.0 * reach)
                 }
                 _ => return None,
             };
@@ -2689,7 +2856,8 @@ pub(super) fn annotations_along(
                           rotate: f64,
                           rule: Option<f64>,
                           items: &mut Vec<Item>,
-                          taken: &mut Vec<Rect>| {
+                          taken: &mut Vec<Rect>,
+                          notes: &mut Vec<Rect>| {
             let w = ctx.text_width(text);
             let h = ctx.line_height();
             if rotate != 0.0 {
@@ -2757,6 +2925,7 @@ pub(super) fn annotations_along(
                         ink,
                     );
                     taken.push(t.bounds);
+                    notes.push(t.bounds);
                     items.push(Item::Text(t));
                 }
                 Err(reason) => ctx.drop_label(
@@ -2782,7 +2951,17 @@ pub(super) fn annotations_along(
                     });
                     drawn.rules.push(Rect::new(x - 0.5, plot.y, 1.0, plot.h));
                     if let Some(t) = &a.text {
-                        place_text(ctx, t, [x, plot.y + 8.0], 2.0, 0.0, None, items, taken);
+                        place_text(
+                            ctx,
+                            t,
+                            [x, plot.y + 8.0],
+                            2.0,
+                            0.0,
+                            None,
+                            items,
+                            taken,
+                            &mut drawn.notes,
+                        );
                     }
                 } else if let Some(y) = find(&a.at, 'y').as_ref().and_then(y_of).filter(|y| inside_y(*y)) {
                     items.push(Item::Line {
@@ -2806,6 +2985,7 @@ pub(super) fn annotations_along(
                             Some(y),
                             items,
                             taken,
+                            &mut drawn.notes,
                         );
                     }
                 } else {
@@ -2861,7 +3041,15 @@ pub(super) fn annotations_along(
                     (Some(x), Some(y)) => {
                         // Text keeps clear of the ring's outer edge, not just its centre.
                         let mut radius = 2.0;
-                        if a.kind == AnnotationKind::Point {
+                        if a.kind == AnnotationKind::Point
+                            && let Some(reach) = outline_at(x, y)
+                        {
+                            // The highlight's outline rings the point already.
+                            radius = reach.max(ring_reach);
+                            drawn
+                                .rings
+                                .push(Rect::new(x - radius, y - radius, 2.0 * radius, 2.0 * radius));
+                        } else if a.kind == AnnotationKind::Point {
                             radius = RING + RING_STROKE / 2.0;
                             items.push(Item::Point {
                                 center: [x, y],
@@ -2878,7 +3066,7 @@ pub(super) fn annotations_along(
                                 .push(Rect::new(x - radius, y - radius, 2.0 * radius, 2.0 * radius));
                         }
                         if let Some(t) = &a.text {
-                            place_text(ctx, t, [x, y], radius, a.rotate, None, items, taken);
+                            place_text(ctx, t, [x, y], radius, a.rotate, None, items, taken, &mut drawn.notes);
                         }
                     }
                     _ => unresolved(ctx),

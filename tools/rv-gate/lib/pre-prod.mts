@@ -12,6 +12,7 @@ import {affectedPromotion} from "./affected-promotion.mts";
 import { appendChange, listReceipts, readChanges, readReceipt, receiptNotes, writeBaseline, writeReceiptNote } from "./store.mts";
 
 interface PromotionReceipt extends StoredReceipt {
+	cancelled?: boolean;
 	candidate?: string;
 	prod?: string;
 	rotation?: ReturnType<typeof rotationFromHistory>;
@@ -168,6 +169,8 @@ export function promoteFull(cwd: string, { receiptId, apply = false }: {receiptI
 	const changes = sourceChanges(cwd, { base: receipt.prod!, head, receipt: receiptId!, at: receipt.at });
 	const prod = git(cwd, "ls-remote", "origin", "refs/heads/prod");
 	const updated = apply && base !== head;
+	const prepareRelease = apply && !isAffected && !receipt.cancelled && receipt.result === "pass" && head !== receipt.prod
+		&& prod.split("\t")[0] === receipt.prod ? receipt.id : undefined;
 	if (updated) execFileSync("git", ["push", "-q", `--force-with-lease=refs/heads/pre-prod:${base}`, "origin", `${head}:refs/heads/pre-prod`], {
 		cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, RV_GATE_PUSH: "pre-prod" },
 	});
@@ -181,7 +184,7 @@ export function promoteFull(cwd: string, { receiptId, apply = false }: {receiptI
 		const commits = git(cwd, "rev-list", `${receipt.prod}..${head}`).split("\n").filter(Boolean);
 		const capturesBaseline = receipt.captures ? writeBaseline("pre-prod", receipt.captures) : undefined;
 		const stepDependencies = receipt.rotation?.eligible?.length ? STEPS.map(({id, needs, after}) => ({id, ...(needs && {needs}), ...(after && {after})})) : undefined;
-		writeReceiptNote(receiptId!, "promotion", { base, coveredBase: receipt.prod, commit: head, tree, commits, capturesBaseline, required: isAffected ? receipt.selected : required.map(step => step.id), ...(stepDependencies && {stepDependencies}), ...(affectedProof && {affectedProof}) });
+		writeReceiptNote(receiptId!, "promotion", { base, coveredBase: receipt.prod, commit: head, tree, commits, ...(prepareRelease && {prepareRelease}), capturesBaseline, required: isAffected ? receipt.selected : required.map(step => step.id), ...(stepDependencies && {stepDependencies}), ...(affectedProof && {affectedProof}) });
 	}
-	return { base, head, updated, receipt: receiptId };
+	return { base, head, updated, receipt: receiptId, prepareRelease };
 }

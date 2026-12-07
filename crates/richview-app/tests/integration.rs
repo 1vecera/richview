@@ -6,6 +6,8 @@
 mod access;
 #[path = "cli_oauth.rs"]
 mod cli_oauth;
+#[path = "cli_update.rs"]
+mod cli_update;
 #[path = "connectors_e2e.rs"]
 mod connectors_e2e;
 #[path = "docs_match.rs"]

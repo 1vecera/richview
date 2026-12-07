@@ -277,6 +277,62 @@ fn news_builds_stages_activates_and_reads_as_an_anonymous_reader() {
     }
 }
 
+/// Standard base64 of a SHA-256 digest, as a CSP hash source spells it.
+fn csp_hash(script: &str) -> String {
+    use sha2::{Digest, Sha256};
+    const ABC: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let digest = Sha256::digest(script.as_bytes());
+    let mut out = String::new();
+    for chunk in digest.chunks(3) {
+        let n = chunk.iter().fold(0u32, |n, b| (n << 8) | u32::from(*b)) << (8 * (3 - chunk.len()));
+        for i in 0..=chunk.len() {
+            out.push(ABC[(n >> (18 - 6 * i) & 63) as usize] as char);
+        }
+    }
+    while !out.len().is_multiple_of(4) {
+        out.push('=');
+    }
+    out
+}
+
+/// A browser enforces a report's own `<meta>` policy on top of the frame's header, so every inline
+/// script the host adds must be hashed there too. The frame-height script was not: reading pages
+/// kept their frames at a fixed 1500 px and cut longer reports off.
+#[test]
+fn every_inline_script_in_a_news_report_frame_is_allowed_by_its_own_policy() {
+    let (mut host, release) = live_news("frame-scripts", |_| {});
+    for item in release.items.iter().filter(|i| is_public(i)) {
+        let frame = host.text(&format!("/_content/{}/report.html?embed=1", item.meta.id));
+        let policy = frame
+            .split("http-equiv=\"Content-Security-Policy\" content=\"")
+            .nth(1)
+            .and_then(|rest| rest.split('"').next())
+            .expect("a report frame carries its own policy")
+            .replace("&#39;", "'");
+        let scripts = frame.split("<script").skip(1).filter_map(|tag| {
+            let (attrs, rest) = tag.split_once('>')?;
+            (!attrs.contains("src=") && !attrs.contains("application/json"))
+                .then(|| rest.split("</script>").next().unwrap_or_default())
+        });
+        let mut inline = 0;
+        for script in scripts {
+            inline += 1;
+            let source = format!("'sha256-{}'", csp_hash(script));
+            assert!(
+                policy.contains(&source),
+                "{}: inline script not allowed by {policy}: {}",
+                item.meta.id,
+                &script[..script.len().min(80)]
+            );
+        }
+        assert!(
+            frame.contains("richview:height") && inline >= 2,
+            "{}: the frame keeps its boot and height scripts",
+            item.meta.id
+        );
+    }
+}
+
 #[test]
 fn a_draft_added_to_a_live_news_release_stays_off_every_public_surface() {
     let (mut host, release) = live_news("draft", |r| {
@@ -302,5 +358,97 @@ fn a_draft_added_to_a_live_news_release_stays_off_every_public_surface() {
         let body = host.text(path);
         assert!(!body.contains("Unreleased extra draft"), "{path}");
         assert!(!body.contains("extra-draft"), "{path}");
+    }
+}
+
+/// The chart-first front page: the lead story and its chart, then "In numbers", then Latest as
+/// cards that each show their own story's first chart. Every page says the publication is a
+/// demonstration, and a story page shows one title, under its section and reading time.
+#[test]
+fn news_leads_with_charts_and_every_page_says_it_is_fictional() {
+    let (mut host, release) = live_news("design", |_| {});
+    let banner = release.site.banner.clone().expect("News carries a banner");
+    assert!(banner.contains("fictional"), "{banner}");
+    let line = format!("<p class=\"banner\" role=\"note\">{banner}</p>");
+
+    let home = host.text("/");
+    let lead = home.find("<article class=\"lead").unwrap();
+    let numbers = home.find("id=\"numbers\"").unwrap();
+    let latest = home.find("id=\"latest\"").unwrap();
+    assert!(
+        lead < numbers && numbers < latest,
+        "lead, In numbers, Latest"
+    );
+    assert!(home[numbers..latest].contains("class=\"figure\""));
+    // Phones get the lead's chart laid out at card width, so its text keeps its size.
+    let lead_id = &release.site.lead[0];
+    assert!(home[lead..numbers].contains(&format!(
+        "<img class=\"lead-chart-narrow\" src=\"/_content/{lead_id}/card.svg\""
+    )));
+    let cards = &home[latest..];
+    let shown: Vec<_> = release
+        .items
+        .iter()
+        .filter(|i| cards.contains(&format!("data-item=\"{}\"", i.meta.id)))
+        .collect();
+    assert!(shown.len() >= 4, "Latest shows the other stories");
+    for item in shown {
+        let start = cards
+            .find(&format!("data-item=\"{}\"", item.meta.id))
+            .unwrap();
+        let card = &cards[start..start + cards[start..].find("</article>").unwrap()];
+        let src = format!("/_content/{}/card.svg", item.meta.id);
+        assert!(card.contains(&format!("<img src=\"{src}\"")), "{card}");
+        let svg = host.get(&src);
+        assert_eq!(svg.status, 200, "{src}");
+        assert_eq!(
+            header(&svg, "content-type").as_deref(),
+            Some("image/svg+xml")
+        );
+        assert!(String::from_utf8_lossy(&svg.body).contains("viewBox=\"0 0 360 "));
+    }
+
+    let mut pages = vec![
+        "/".to_owned(),
+        "/archive".into(),
+        "/search".into(),
+        "/sections/research".into(),
+    ];
+    pages.extend(
+        release
+            .items
+            .iter()
+            .filter(|i| is_public(i))
+            .map(|i| i.route.clone()),
+    );
+    for path in &pages {
+        assert!(host.text(path).contains(&line), "{path} carries the banner");
+    }
+
+    for item in release
+        .items
+        .iter()
+        .filter(|i| is_public(i) && i.meta.kind == Kind::Report)
+    {
+        let page = host.text(&item.route);
+        assert_eq!(page.matches("<h1").count(), 1, "{}", item.route);
+        assert!(page.contains(" min read</p><h1>"), "{}", item.route);
+        assert!(page.contains("page-story"), "{}", item.route);
+        // The frame shows the report without its own title: the report's only `h1` is in the
+        // header the embed style hides.
+        let frame = host.text(&format!("/_content/{}/report.html?embed=1", item.meta.id));
+        assert!(frame.contains(".rv-report__header,.rv-report__footer{display:none}"));
+        let head = frame.find("class=\"rv-report__header\"").unwrap();
+        let close = head + frame[head..].find("</header>").unwrap();
+        assert_eq!(frame.matches("<h1").count(), 1, "{}", item.meta.id);
+        let h1 = frame.find("<h1").unwrap();
+        assert!(head < h1 && h1 < close, "{}", item.meta.id);
+    }
+
+    // The example charts carry no stray default axis title.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../publications/news");
+    for item in &release.items {
+        let source = fs::read_to_string(root.join(&item.source)).unwrap();
+        assert!(!source.contains("label: Category"), "{}", item.meta.id);
     }
 }

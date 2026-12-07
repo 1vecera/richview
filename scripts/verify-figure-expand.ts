@@ -1111,9 +1111,10 @@ try {
           const angle = (ray + 0.5) * Math.PI / 8;
           const at = (radius: number) => 4 * (Math.floor(cy + Math.sin(angle) * radius * scale) * width
             + Math.floor(cx + Math.cos(angle) * radius * scale));
-          // Sample the middle of the paper line between the dot and the ink ring, and the middle of the 1.5 px ink ring at 2×.
-          const band = at(9.25);
-          if (near(pixels, at(7.5), paper, 3) && near(pixels, band, ink, 4) && !near(base.pixels, band, ink, 8))
+          // The ink ring starts at the dot's 6 px edge and is 1.5 px wide; the paper line reaches 1 px past it. Sample the
+          // middle of the ink ring and the paper just outside it, at 2×.
+          const band = at(6.75);
+          if (near(pixels, at(8), paper, 3) && near(pixels, band, ink, 4) && !near(base.pixels, band, ink, 8))
             hits[Math.floor(ray / 4)]++;
         }
         state.rings.push({ slot, dot, hits });

@@ -189,6 +189,35 @@ fn each_point_swatch_shows_its_marker_shape() {
 }
 
 #[test]
+fn each_bubble_swatch_shows_its_hatch_in_a_round_swatch() {
+    // Packed bubbles outline every circle in the surface, so their outline tells nothing apart:
+    // in greys only the hatch does, and the key has to show it.
+    let rows: Vec<Value> = [
+        ("Coffee", "Farming", 900),
+        ("Tea", "Farming", 400),
+        ("Cement", "Industry", 300),
+        ("Textiles", "Industry", 500),
+        ("Tourism", "Services", 800),
+    ]
+    .iter()
+    .map(|(label, group, v)| json!({"label": label, "group": group, "value": v}))
+    .collect();
+    let g = draw(
+        json!({"type": "packed-bubble", "title": "T", "encoding": {"label": "label", "y": "value", "color": "group"}}),
+        &rows,
+        true,
+        &[],
+    );
+    assert_eq!(g.series.len(), 3);
+    let all = swatches(&g, Swatch::Dot);
+    distinct(&all);
+    for (s, svg) in g.series.iter().zip(&all) {
+        assert!(svg.contains("border-radius:50%"), "{}: a round swatch: {svg}", s.name);
+        assert!(svg.contains("<path d=\"M"), "{}: the hatch is drawn: {svg}", s.name);
+    }
+}
+
+#[test]
 fn a_hidden_series_keeps_the_swatch_it_showed() {
     let shown = draw(line_spec(), &four_lines(), true, &[]);
     let hidden = draw(line_spec(), &four_lines(), true, &["npm"]);

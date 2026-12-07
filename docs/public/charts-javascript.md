@@ -68,6 +68,8 @@ export function ShareChart() {
 
 `chart.spec()` returns the portable JSON definition without observations. Named columns can avoid building row objects when data already uses buffers. Numeric columns accept `Float64Array`, `Int32Array` or `BigInt64Array`; mark a time column with `kind: "timestamp-ms"` and UTC millisecond values. Text columns accept strings and nulls. All columns must have the same length.
 
+To see typed columns draw 500,000 points on your own device, open [Half a million points](https://richview.ai/docs/charts-half-million).
+
 Mount options include `theme`, `locale`, `motion` and `actions`. Actions are enabled by default; pass `false` to hide them or an array to choose actions such as `table`, `png`, `csv`, `expand` and `reset`. Reset appears when the chart has a view to reset. The browser's Download PNG action renders a raster image at 2× density from the current chart data. Call `await validate(spec, data)` to get diagnostics without mounting.
 
 ## Render SVG in Node

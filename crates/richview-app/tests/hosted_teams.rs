@@ -1532,7 +1532,8 @@ async fn a_version_keeps_its_style_credit_across_readers_and_sharing_changes() {
         // Only someone who may change it gets a way to: here Change, the words for their agent,
         // because nobody turned on editing in the browser.
         assert_eq!(
-            page.body.contains("/reports/aaaa0001/q3#change\""),
+            page.body
+                .contains("/reports/aaaa0001/q3?show=change#change\""),
             person == "author",
             "{person}"
         );

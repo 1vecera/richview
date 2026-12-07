@@ -113,7 +113,7 @@ test("the hosted steps read what hosted replaces, no other step does, and every 
 	// app.richview.ai can replace an earlier candidate than the rest of the release (the descriptor's hosted section; steps/bases.sh), so a hosted step that
 	// compared the host with the release's old commit would refuse a correct release, and a website step that read the host's would deploy against the wrong one.
 	const code = (file: string) => readFileSync(file, "utf8").split("\n").filter((line) => !line.trimStart().startsWith("#")).join("\n");
-	const hosted = ["49-archive", "49b-preflight", "51-hosted-before", "53-outbox", "55-update", "recover-roll", "recover-roll-plan"];
+	const hosted = ["49-archive", "49b-preflight", "51-hosted-before", "53-outbox", "55-update", "hosted-plan", "recover-roll", "recover-roll-plan"];
 	const release = /\$\{?(OLD|OLD_CANDIDATE|OLD_JOURNAL|OLD_RETAINED|BASE|PREV)\b/;
 	for (const step of hosted) {
 		const text = code(join(STEPS, `${step}.sh`));
@@ -140,6 +140,9 @@ test("the kit accepts a change of the Worker's or the Windows walk's source only
 		assert.doesNotMatch(text.replace(/if ! git diff --quiet "\$BASE" "\$FINAL" -- cloudflare\/ wrangler\.toml/g, ""), bare, `${step} still compares the paths bare`);
 	}
 	assert.match(code(join(STEPS, "40-dry-run.sh")), /save REVIEW_SITE_WORKER/, "the review's digest reaches the journal the site's go binds");
+	assert.match(code(join(STEPS, "40-dry-run.sh")), /grep -Fq "\$\(get REVIEW_SITE_WORKER\)" "\$\(get PACKET\)"/, "a reviewed behaviour change is bound only when the packet names that record");
+	assert.match(code(join(STEPS, "41-deploy.sh")), /hashfile "\$L\/reviews\/site-worker\.json"\)" = "\$\(get REVIEW_SITE_WORKER\)"/, "the deploy refuses a record other than the one the go is bound to");
+	assert.match(code(join(STEPS, "site-authority.sh")), /review-check --release "\$D" --key site-worker --old "\$BASE" --paths cloudflare\/,wrangler\.toml --section/, "the website packet shows a reviewed Worker change");
 	assert.match(code(join(STEPS, "check-inputs.sh")), /\$LENOVO_DOCKER_RELEASE\/lenovo-bin\/docker/, "Lenovo's wrapper is read from the release that last built there");
 	assert.doesNotMatch(code(join(STEPS, "check-inputs.sh")), /\$\(dget \.previous\.release\)\/lenovo-bin/);
 });

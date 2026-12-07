@@ -93,11 +93,11 @@ fn from_registry(text: &str) -> String {
     let chart = crate::registry::tag("chart")
         .map(|tag| tag.fields)
         .unwrap_or(&[]);
-    // Every block but the chart, with each key it reads. A block's `data` takes the chart's
-    // sources, which the chart keys list once.
+    // Every block but the chart and the table, with each key it reads; each of those two has a
+    // section of its own. A block's `data` takes the chart's sources, which the chart keys list once.
     let blocks = crate::registry::TAGS
         .iter()
-        .filter(|tag| tag.name != "chart")
+        .filter(|tag| tag.name != "chart" && tag.name != "table")
         .map(|tag| {
             format!(
                 "#### {}\n\n{}\n\n{}",
@@ -127,6 +127,13 @@ fn from_registry(text: &str) -> String {
         .replace("@POINTLIMITS@", &point_limits())
         .replace("@CHARTFIELDS@", &field_lines(chart, |_| false))
         .replace(
+            "@TABLEFIELDS@",
+            &field_lines(
+                crate::registry::tag("table").map_or(&[], |tag| tag.fields),
+                |path| path.starts_with("data."),
+            ),
+        )
+        .replace(
             "@COLUMNFIELDS@",
             &field_lines(
                 crate::registry::layout("columns").map_or(&[], |layout| layout.fields),
@@ -138,6 +145,7 @@ fn from_registry(text: &str) -> String {
 // The guide's prose, one file per section; `@NAME@` placeholders take the registry's lists.
 const GRAMMAR: &str = include_str!("../knowledge/grammar.md");
 const CHART_CONTRACT: &str = include_str!("../knowledge/chart-contract.md");
+const TABLES: &str = include_str!("../knowledge/tables.md");
 const STYLE: &str = include_str!("../knowledge/style.md");
 const COMPANY_STYLE: &str = include_str!("../knowledge/company-style.md");
 const SLIDES: &str = include_str!("../knowledge/slides.md");
@@ -149,6 +157,7 @@ pub fn learn_sections() -> Vec<LearnSection> {
     [
         ("grammar", "The .rmd grammar", GRAMMAR),
         ("chart-contract", "The chart contract", CHART_CONTRACT),
+        ("tables", "Tables", TABLES),
         ("style", "Content plus cascading styles", style.as_str()),
         ("workflow", "The source-centered authoring loop", WORKFLOW),
         ("anti-slop", "RichView's design principles", ANTI_SLOP),

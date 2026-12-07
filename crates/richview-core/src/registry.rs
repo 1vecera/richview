@@ -49,6 +49,20 @@ macro_rules! code {
 const NO: Option<&str> = None;
 
 const HEAT_SCALES: &[&str] = &["sequential", "diverging"];
+const SIGNS: &[&str] = &["auto", "always"];
+
+/// The scopes a table's heat scale and a mark's contest take, one vocabulary for both.
+const TABLE_SCOPES: &[&str] = &["table", "group", "column", "row", "section"];
+/// How heat shows in a cell.
+const HEAT_STYLES: &[&str] = &["background", "bar", "text"];
+/// How a marked value looks.
+const MARK_EMPHASIS: &[&str] = &["bold", "italic", "background"];
+/// The values a sparkline marks with a dot.
+const SPARK_DOTS: &[&str] = &["min", "max", "last"];
+/// The icons a table's marks may draw.
+pub(crate) const TABLE_ICONS: &[&str] = &[
+    "up", "down", "dot", "star", "check", "cross", "flag", "warning",
+];
 
 /// The hosts an embed may load by default; they also get the players' sandbox rights (TYP-33).
 pub(crate) const EMBED_HOSTS: &[&str] = &[
@@ -407,10 +421,27 @@ pub const TAGS: &[Tag] = &[
             ),
             field!(
                 "heat_scale",
-                Ty::OneOf(&["column", "table"]),
+                Ty::Either(
+                    &Ty::OneOf(TABLE_SCOPES),
+                    &Ty::List(&Ty::OneOf(TABLE_SCOPES))
+                ),
                 false,
                 Some("column"),
-                "One scale for each heat column, or one for the table."
+                "The cells that share one heat scale: each column, row, column group or section, or the whole table; a list compares within each of all of them, such as [row, group]."
+            ),
+            field!(
+                "heat_style",
+                Ty::OneOf(HEAT_STYLES),
+                false,
+                Some("background"),
+                "How heat shows on every heat column that sets none of its own: a shade behind the number, a data bar behind it whose length runs from zero, or the number's colour."
+            ),
+            field!(
+                "legend",
+                Ty::OneOf(&["auto", "full", "none"]),
+                false,
+                Some("auto"),
+                "The line under the table: auto says in a short phrase what a shade means, full adds the ramp, none leaves the line out."
             ),
             field!("sort", Ty::Map, false, NO, "The row order."),
             field!("sort.key", Ty::Column, true, NO, "The column to sort by."),
@@ -455,6 +486,355 @@ pub const TAGS: &[Tag] = &[
                 false,
                 Some("false"),
                 "Whether the table takes the report's full width instead of the text measure."
+            ),
+            field!(
+                "description",
+                Ty::Text,
+                false,
+                NO,
+                "One small line under the title that says what the table holds, read with its name."
+            ),
+            field!(
+                "columns[n].group",
+                Ty::Text,
+                false,
+                NO,
+                "A label shared by adjacent columns, drawn as one heading over them."
+            ),
+            field!(
+                "columns[n].stub",
+                Ty::Bool,
+                false,
+                Some("false"),
+                "A leading column whose repeated values print once for each group of rows."
+            ),
+            field!(
+                "columns[n].sign",
+                Ty::OneOf(SIGNS),
+                false,
+                Some("auto"),
+                "`always` puts a + before positive numbers, for gains and differences."
+            ),
+            field!(
+                "columns[n].heat_style",
+                Ty::OneOf(HEAT_STYLES),
+                false,
+                NO,
+                "How this column's heat shows: a shade behind the number, a data bar behind it whose length runs from zero, or the number's colour."
+            ),
+            field!(
+                "columns[n].spark",
+                Ty::Map,
+                false,
+                NO,
+                "Draw each row's values from other columns as a small chart in this column, which needs no data of its own."
+            ),
+            field!(
+                "columns[n].spark.from",
+                Ty::List(&Ty::Column),
+                true,
+                NO,
+                "The data columns whose values it draws, in order."
+            ),
+            field!(
+                "columns[n].spark.type",
+                Ty::OneOf(&["line", "bar"]),
+                false,
+                Some("line"),
+                "A line through the values or a bar for each."
+            ),
+            field!(
+                "columns[n].spark.dots",
+                Ty::List(&Ty::OneOf(SPARK_DOTS)),
+                false,
+                Some("[last]"),
+                "The values that get a dot: the lowest, the highest and the last."
+            ),
+            field!(
+                "columns[n].arrows",
+                Ty::Either(&Ty::Bool, &Ty::OneOf(&["inverse"])),
+                false,
+                Some("false"),
+                "An arrow before each number by its sign: true when up is good, inverse when down is."
+            ),
+            field!(
+                "heat",
+                Ty::Either(&Ty::Bool, &Ty::OneOf(HEAT_SCALES)),
+                false,
+                Some("false"),
+                "Heat on every numeric value column that sets none of its own, as `columns[n].heat` reads."
+            ),
+            field!(
+                "sections",
+                Ty::Column,
+                false,
+                NO,
+                "A column whose values become bands across the table, its rows gathered under each in the order the values first appear."
+            ),
+            field!(
+                "sort.sections",
+                Ty::OneOf(&["keep", "flatten"]),
+                false,
+                Some("keep"),
+                "Whether a sort runs within each section and row group or across them all."
+            ),
+            field!(
+                "rows",
+                Ty::List(&Ty::Map),
+                false,
+                NO,
+                "Number formats for the rows a rule matches; a matching rule takes the place of the column's format."
+            ),
+            field!(
+                "rows[n].match",
+                Ty::Map,
+                true,
+                NO,
+                "The rows the rule formats: each column named to one value or a list of values."
+            ),
+            field!(
+                "rows[n].format",
+                Ty::OneOf(FORMATS),
+                false,
+                NO,
+                "The number format of the matched rows' values."
+            ),
+            field!(
+                "rows[n].unit",
+                Ty::Text,
+                false,
+                NO,
+                "A unit printed with each value of the matched rows."
+            ),
+            field!(
+                "rows[n].digits",
+                Ty::Digits,
+                false,
+                NO,
+                "Significant digits of the matched rows' numbers."
+            ),
+            field!(
+                "rows[n].decimals",
+                Ty::Decimals,
+                false,
+                NO,
+                "Decimal places in every numeric cell of the matched rows (0 to 6)."
+            ),
+            field!(
+                "rows[n].sign",
+                Ty::OneOf(SIGNS),
+                false,
+                Some("auto"),
+                "`always` puts a + before the matched rows' positive numbers."
+            ),
+            field!(
+                "rows[n].arrows",
+                Ty::Either(&Ty::Bool, &Ty::OneOf(&["inverse"])),
+                false,
+                Some("false"),
+                "An arrow before each of the matched rows' numbers by its sign."
+            ),
+            field!(
+                "mark",
+                Ty::List(&Ty::Map),
+                false,
+                NO,
+                "Cells to emphasise: the best in a row or column, or the cells of matched rows, each rule with its label in the legend."
+            ),
+            field!(
+                "mark[n].best",
+                Ty::OneOf(&["max", "min"]),
+                false,
+                NO,
+                "Mark the highest or lowest shown value; ties are all marked."
+            ),
+            field!(
+                "mark[n].scale",
+                Ty::Either(
+                    &Ty::OneOf(TABLE_SCOPES),
+                    &Ty::List(&Ty::OneOf(TABLE_SCOPES))
+                ),
+                false,
+                Some("row"),
+                "The cells `best` compares, in the scopes heat_scale takes: each row, column, column group or section, the whole table, or a list of them."
+            ),
+            field!(
+                "mark[n].top",
+                Ty::Integer,
+                false,
+                Some("1"),
+                "How many of the best shown values `best` marks in each scope; ties are all marked."
+            ),
+            field!(
+                "mark[n].where",
+                Ty::Map,
+                false,
+                NO,
+                "Mark the value cells of the rows it matches: each column named to one value or a list of values."
+            ),
+            field!(
+                "mark[n].columns",
+                Ty::List(&Ty::Column),
+                false,
+                NO,
+                "The only columns the rule marks."
+            ),
+            field!(
+                "mark[n].label",
+                Ty::Text,
+                false,
+                NO,
+                "What the mark means, in the legend and said after each marked value."
+            ),
+            field!(
+                "mark[n].icon",
+                Ty::OneOf(TABLE_ICONS),
+                false,
+                NO,
+                "An icon before each marked value."
+            ),
+            field!(
+                "mark[n].emphasis",
+                Ty::Either(
+                    &Ty::OneOf(MARK_EMPHASIS),
+                    &Ty::List(&Ty::OneOf(MARK_EMPHASIS))
+                ),
+                false,
+                Some("[bold, background]"),
+                "How a marked value looks: bold, italic, the style's mark tint behind it (background), any of them together, or none for an icon alone."
+            ),
+            field!(
+                "highlight",
+                Ty::List(&Ty::Map),
+                false,
+                NO,
+                "Bands behind whole columns or whole rows, in the style's accent, each with its label in the legend."
+            ),
+            field!(
+                "highlight[n].columns",
+                Ty::List(&Ty::Column),
+                false,
+                NO,
+                "The columns the band runs behind, from their heading to the last row."
+            ),
+            field!(
+                "highlight[n].group",
+                Ty::Text,
+                false,
+                NO,
+                "A column group whose columns the band runs behind."
+            ),
+            field!(
+                "highlight[n].where",
+                Ty::Map,
+                false,
+                NO,
+                "The rows the band runs behind: each column named to one value or a list of values."
+            ),
+            field!(
+                "highlight[n].section",
+                Ty::Text,
+                false,
+                NO,
+                "A section whose rows the band runs behind."
+            ),
+            field!(
+                "highlight[n].label",
+                Ty::Text,
+                false,
+                NO,
+                "What the band means, in the legend."
+            ),
+            field!(
+                "density",
+                Ty::OneOf(&["auto", "regular", "compact"]),
+                false,
+                Some("auto"),
+                "Compact sets the numbers small with tight rows; auto is compact for a table with column groups, stubs, sections or a pivot."
+            ),
+            field!(
+                "entities",
+                Ty::Either(&Ty::Bool, &Ty::Column),
+                false,
+                Some("false"),
+                "Headings that name entities take the colour charts give them: true for every heading, or a pivot's column dimension."
+            ),
+            field!(
+                "pivot",
+                Ty::Map,
+                false,
+                NO,
+                "Lay long rows out as a pivot: one row for each combination of `rows`, one column for each of `columns`."
+            ),
+            field!(
+                "pivot.rows",
+                Ty::List(&Ty::Column),
+                true,
+                NO,
+                "The row dimensions, outermost first; they become the stubs."
+            ),
+            field!(
+                "pivot.columns",
+                Ty::List(&Ty::Column),
+                true,
+                NO,
+                "The column dimensions, outermost first; the outer ones become column groups."
+            ),
+            field!(
+                "pivot.value",
+                Ty::Column,
+                true,
+                NO,
+                "The column whose numbers fill the cells."
+            ),
+            field!(
+                "pivot.aggregate",
+                Ty::OneOf(&["one", "sum", "mean", "median", "min", "max", "count"]),
+                false,
+                Some("one"),
+                "How a cell's rows become one number; `one` takes exactly one row and reports a second as an error."
+            ),
+            field!(
+                "pivot.totals",
+                Ty::OneOf(&["rows", "columns", "both"]),
+                false,
+                NO,
+                "A total row, a total column or both, aggregated from the underlying rows."
+            ),
+            field!(
+                "pivot.subtotals",
+                Ty::Bool,
+                false,
+                Some("false"),
+                "A subtotal row after each outer row member, aggregated from its underlying rows."
+            ),
+            field!(
+                "pivot.spark",
+                Ty::Map,
+                false,
+                NO,
+                "A last column whose cells draw each row's values, in column order, as a small chart."
+            ),
+            field!(
+                "pivot.spark.type",
+                Ty::OneOf(&["line", "bar"]),
+                false,
+                Some("line"),
+                "A line through the values or a bar for each."
+            ),
+            field!(
+                "pivot.spark.dots",
+                Ty::List(&Ty::OneOf(SPARK_DOTS)),
+                false,
+                Some("[last]"),
+                "The values that get a dot: the lowest, the highest and the last."
+            ),
+            field!(
+                "pivot.spark.label",
+                Ty::Text,
+                false,
+                Some("Trend"),
+                "The column's heading."
             ),
         ],
     },
@@ -2553,6 +2933,36 @@ const CODES_BEFORE_CHARTS: &[Code] = &[
         "table.heat",
         Warning,
         "A table column asks for heat but is not all numbers.",
+        true
+    ),
+    code!(
+        "table.row-format",
+        Warning,
+        "Two `rows` rules match one row; the first one formats it.",
+        true
+    ),
+    code!(
+        "table.pivot-duplicate",
+        Error,
+        "A pivot cell gets more than one row while the aggregate is `one`.",
+        true
+    ),
+    code!(
+        "table.pivot-total",
+        Warning,
+        "Pivot totals or subtotals are asked for without an aggregate to total.",
+        true
+    ),
+    code!(
+        "table.mark-nothing",
+        Warning,
+        "A `mark` rule marks no cell.",
+        true
+    ),
+    code!(
+        "table.sections-fold",
+        Warning,
+        "`max_rows` does not fold a table with sections or subtotals.",
         true
     ),
     code!(

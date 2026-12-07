@@ -30,6 +30,19 @@ const MILESTONE: f64 = 7.0;
 const NAME_LINES: usize = 2;
 /// Widest share of a panel the task names may take.
 const NAME_SHARE: f64 = 0.38;
+/// Under this panel width a name column wider than [`ABOVE_SHARE`] of the panel gives its room
+/// to the bars, and each name stands on its own line above its bar, as a bar chart's names do
+/// on a phone: beside the bars it would squeeze them into the last third of the width.
+const ABOVE_BELOW: f64 = 480.0;
+const ABOVE_SHARE: f64 = 0.3;
+/// A name above its bar: its inset from the plot's left edge and its room to the bar.
+const NAME_INSET: f64 = 4.0;
+const NAME_TO_BAR: f64 = 2.0;
+/// A bar under its name, and the gap below it before the next name, in lines: the gap is
+/// several times the room between a name and its bar, so each name reads with the bar under it,
+/// not the one above.
+const BAR_LINES: f64 = 0.9;
+const ROW_GAP_LINES: f64 = 0.7;
 
 struct Task {
     row: usize,
@@ -248,8 +261,17 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
         .flat_map(|t| t.iter())
         .map(|t| font.width(&t.label, size))
         .fold(0.0, f64::max);
-    let gutter = (widest + LABEL_GAP).min(pw * NAME_SHARE).max(LABEL_GAP * 2.0);
-    let room = (gutter - LABEL_GAP).max(1.0);
+    let above = pw < ABOVE_BELOW && widest + LABEL_GAP > pw * ABOVE_SHARE;
+    let gutter = if above {
+        0.0
+    } else {
+        (widest + LABEL_GAP).min(pw * NAME_SHARE).max(LABEL_GAP * 2.0)
+    };
+    let room = if above {
+        (pw - 12.0 - NAME_INSET).max(1.0)
+    } else {
+        (gutter - LABEL_GAP).max(1.0)
+    };
     let name_lines = live
         .iter()
         .flat_map(|t| t.iter())
@@ -257,7 +279,11 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
         .max()
         .unwrap_or(1)
         .max(1);
-    let row_h = (lh * 1.9).max(name_lines as f64 * lh + 6.0);
+    let row_h = if above {
+        name_lines as f64 * lh + NAME_TO_BAR + lh * (BAR_LINES + ROW_GAP_LINES)
+    } else {
+        (lh * 1.9).max(name_lines as f64 * lh + 6.0)
+    };
     let n_max = live.iter().map(|t| t.len()).max().unwrap_or(1).max(1);
     let plot_h = (n_max as f64 * row_h).max(MIN_PLOT);
     let pitch = plot_h / n_max as f64;
@@ -368,23 +394,44 @@ pub(super) fn layout(ctx: &mut Ctx, facets: &Facets) -> Painted {
                 ink,
             )));
         }
-        let th = (pitch * 0.58).clamp(4.0, MAX_BAR);
+        let names_h = name_lines as f64 * lh + NAME_TO_BAR;
+        let th = if above {
+            (lh * BAR_LINES)
+                .min(pitch - names_h - lh * ROW_GAP_LINES)
+                .clamp(4.0, MAX_BAR)
+        } else {
+            (pitch * 0.58).clamp(4.0, MAX_BAR)
+        };
         let radius = ctx.style.bar_radius.min(th / 2.0);
         let mut marks: Vec<Item> = Vec::new();
         let mut observations: Vec<Observation> = Vec::new();
         for (k, t) in tasks.iter().enumerate() {
-            let cy = plot.y + (k as f64 + 0.5) * pitch;
+            let row_top = plot.y + k as f64 * pitch;
+            let cy = if above {
+                row_top + names_h + th / 2.0
+            } else {
+                row_top + pitch / 2.0
+            };
             let name_rows = font.wrap(&t.label, size, room, NAME_LINES);
             if name_rows.iter().any(|l| font.width(l, size) > room + 0.5) {
                 ctx.drop_label(&t.label, DropReason::Density, "task name", None);
             } else {
                 let count = name_rows.len() as f64;
                 for (j, line) in name_rows.iter().enumerate() {
+                    let (x, y, anchor) = if above {
+                        (plot.x + NAME_INSET, row_top + (j as f64 + 0.5) * lh, Anchor::Start)
+                    } else {
+                        (
+                            plot.x - LABEL_GAP,
+                            cy + (j as f64 - (count - 1.0) / 2.0) * lh,
+                            Anchor::End,
+                        )
+                    };
                     items.push(Item::Text(ctx.text_mid(
                         line,
-                        plot.x - LABEL_GAP,
-                        cy + (j as f64 - (count - 1.0) / 2.0) * lh,
-                        Anchor::End,
+                        x,
+                        y,
+                        anchor,
                         Face::Data,
                         Role::AxisLabel,
                         ink,

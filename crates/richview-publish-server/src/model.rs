@@ -16,6 +16,9 @@ pub struct Site {
     pub lead: Vec<String>,
     #[serde(default = "default_accent")]
     pub accent: String,
+    /// One plain-text line shown above the masthead of every page, such as a demonstration notice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub banner: Option<String>,
 }
 /// Where a story page's link-preview tags go. The stored article carries only this slot; the server
 /// fills it per request (FEA-RP-51), so a story that is not public today advertises nothing.
