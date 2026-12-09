@@ -124,6 +124,19 @@
     "description": "Scrollytelling",
     "prefix": "rv-scrolly"
   },
+  "Sketch": {
+    "body": [
+      "```sketch",
+      "title: ${1:The input is the embedding plus the position}",
+      "rows:",
+      "  - { id: emb, label: ${2:embedding}, cells: [\"0.9\", \"0.1\", \"0.6\"] }",
+      "  - { id: pos, label: ${3:position}, op: \"+\", cells: [\"0.8\", \"-0.4\", \"0.1\"] }",
+      "  - { id: sum, label: ${4:input}, op: \"=\", cells: [\"1.7\", \"-0.3\", \"0.7\"] }",
+      "```"
+    ],
+    "description": "Sketch",
+    "prefix": "rv-sketch"
+  },
   "Table": {
     "body": [
       "```table",

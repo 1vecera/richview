@@ -4,10 +4,11 @@ import { promisify } from "node:util";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { checkKeptOffline } from "./baseline.mts";
 import { edgeFetch, startEdge } from "./edge.mts";
 import { edgeProbes } from "./probes.mts";
+import { publicRules, type Gh } from "./rules.mts";
 import type { ReleaseDescriptor } from "./descriptor.mts";
 import type { Journal } from "./journal.mts";
 
@@ -24,8 +25,22 @@ type BuiltinCheck = (ctx: CheckContext) => CheckResult | Promise<CheckResult>;
 export type CheckContext = {
 	desc: ReleaseDescriptor; journal: Journal; repo: string; scratch: string; home?: string; newWorker?: () => string | null;
 	builtin?: Record<string, BuiltinCheck>;
-	deps?: {worktree?: string; kept?: string; git?: typeof git; site?: SiteChecker; wrangler?: string; startEdge?: (options: Parameters<typeof startEdge>[0]) => Promise<Pick<Awaited<ReturnType<typeof startEdge>>, "base" | "stop">>; fetch?: typeof globalThis.fetch; evidence?: boolean};
+	deps?: {worktree?: string; kept?: string; git?: typeof git; site?: SiteChecker; wrangler?: string; startEdge?: (options: Parameters<typeof startEdge>[0]) => Promise<Pick<Awaited<ReturnType<typeof startEdge>>, "base" | "stop">>; fetch?: typeof globalThis.fetch; evidence?: boolean; gh?: Gh; capture?: typeof captureStaged};
 };
+
+/**
+ * The staged site's pictures, as the live site's are made after the deploy (42-verify). The smoke run (outside git) loads each page as a reader with motion sees it and saves
+ * `staged-captures`, which the go reviews and the live ones are compared with, except the two home-page pictures, which show a playing clip. Beside them are `staged-stills`: the same
+ * pages loaded with reduced motion (steps/site-captures.mts), which show nothing that moves, so a comparison of them is exact for every page, the home page included. The stills
+ * cannot see whether the clip plays, so the last run loads the home page as a reader with motion does and reads the clip twice (steps/site-clip.mts); its refusal is the message.
+ */
+export async function captureStaged({ desc, journal, worktree, base }: { desc: ReleaseDescriptor; journal: Journal; worktree: string; base: string }) {
+	const env = { PATH: process.env.PATH, HOME: process.env.HOME, RV_CHECK_REPO: worktree };
+	await promisify(execFile)(process.execPath, [join(desc.dir, "../ops/site-smoke.mjs"), base, join(journal.here, "staged-captures")], { env });
+	await promisify(execFile)(process.execPath, [fileURLToPath(new URL("../steps/site-captures.mjs", import.meta.url)), base, join(journal.here, "staged-stills")], { env });
+	const clip = await promisify(execFile)(process.execPath, [fileURLToPath(new URL("../steps/site-clip.mjs", import.meta.url)), base], { env }).catch((error: { stderr?: string; message: string }) => { throw new Error(error.stderr?.trim() || error.message); });
+	writeFileSync(join(journal.here, "staged-clip.txt"), clip.stdout, { mode: 0o600 });
+}
 
 /** One failing row of the live comparison, in a line: what was asked, what answered and where it pointed. */
 const describeRow = (row: RouteRow) => (row.kind === "error" ? `a request failed (${row.error})` : `${row.kind} ${row.route ?? row.file} answered ${row.status}${row.location ? ` to ${row.location}` : ""}`);
@@ -58,10 +73,7 @@ export async function siteEdge({ desc, journal, repo, scratch, home = homedir(),
 		if (failing.length) throw new Error(`${failing.length} of ${routes.summary.checked} routes and files differ at the local edge: ${failing.slice(0, 5).map(describeRow).join("; ")}${failing.length > 5 ? `; and ${failing.length - 5} more` : ""}`);
 		const checked = site.verifyLiveRoutes(routes, { cwd: worktree, webFiles: verified.files });
 		const http = await edgeProbes({ cwd: worktree, web, fetch });
-		if (desc.preparation === "promoted-full") {
-			await promisify(execFile)(process.execPath, [join(desc.dir,"../ops/site-smoke.mjs"), edge.base, join(journal.here, "staged-captures")],
-				{env: {PATH: process.env.PATH, HOME: process.env.HOME, RV_CHECK_REPO: worktree}});
-		}
+		if (desc.preparation === "promoted-full") await (deps.capture ?? captureStaged)({ desc, journal, worktree, base: edge.base });
 		const detail = `${checked.checked} routes and files and ${http.probes.length} probes answered by the local edge as staged; the workers.dev redirect to Cloudflare Access is checked only after the deploy`;
 		if (deps.evidence !== false) writeFileSync(join(journal.here, "predeploy-site-edge.json"), `${JSON.stringify({ at: new Date().toISOString(), edge: edge.base, files: Object.keys(verified.files).length, routes: checked.checked, probes: http.probes }, null, 1)}\n`, { mode: 0o600 });
 		return { status: "pass", detail };
@@ -82,7 +94,7 @@ export function siteBaseline({ desc, repo }: CheckContext) {
 	return { status: "pass", detail: `Daniel's answer ${facts.answer.ask} (${facts.answer.option}, ${facts.answer.at}) keeps ${desc.oldCandidate} on Worker ${facts.version}; the dry run checks the Worker's live history and records what it sees` };
 }
 
-export const BUILTIN: Record<string, BuiltinCheck> = { "site-baseline": siteBaseline, "site-edge": siteEdge };
+export const BUILTIN: Record<string, BuiltinCheck> = { "site-baseline": siteBaseline, "site-edge": siteEdge, "public-rules": publicRules };
 
 /** Run one built-in check; a check that throws has failed, and its reason is kept. */
 export async function runBuiltin(id: string, ctx: CheckContext) {

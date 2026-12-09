@@ -9,9 +9,10 @@
 
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { JS_SUITES, MERGED_TESTS, affected, affectsTypeScript, includeInputs, readerLiterals, testTargets, unitTargets, withDependencies, workspaceGraph } from "./impact.mts";
+import { JS_SUITES, MERGED_TESTS, PARITY_CRATES, PARITY_STEP, affected, affectsTypeScript, includeInputs, parityReason, readerLiterals, testTargets, unitTargets, withDependencies, workspaceGraph } from "./impact.mts";
 import type { CargoMetadata, IncludeInput, WorkspaceCrate } from "./impact.mts";
 import { coverage, publicTree, retiredTests, secrets } from "./checks.mts";
 import { parsePrBody } from "./pr.mts";
@@ -20,7 +21,7 @@ import { FRESHNESS_TEST, snippetCheck } from "./snippets.mts";
 import { recordFastPass } from "./fastpass.mts";
 import { npmCi, npmStale } from "./npm.mts";
 import { freeGib, gateEnv, requireDiskFloor, sh } from "./proc.mts";
-import { PACKAGE_WASM_LINTS, WASM_CRATES } from "./steps.mts";
+import { PACKAGE_WASM_LINTS, STEPS, WASM_CRATES } from "./steps.mts";
 import { KEEP_TEST_BINARIES_GIB, acquireFastCargo, dropTestBinaries } from "./target.mts";
 
 const lines = (text: string, sep = "\n") => text.split(sep).filter(Boolean);
@@ -165,8 +166,9 @@ function run(label: string, cmd: string, args: readonly string[], { cwd, env, si
 	const started = Date.now();
 	if (signal?.aborted) return Promise.resolve({ label, status: "fail", output: "Interrupted", ms: 0, blockedMs: 0 });
 	return new Promise((done) => {
-		// Cargo owns a process group so a signal stops its compiler children before the hold goes.
-		const group = cmd === "cargo" && process.platform !== "win32";
+		// Cargo owns a process group so a signal stops its compiler children before the hold goes; so do the shell and
+		// npm, whose Wasm build script runs Cargo and wasm-bindgen.
+		const group = ["cargo", "sh", "npm"].includes(cmd) && process.platform !== "win32";
 		const child = spawn(cmd, args, { cwd, env, detached: group, stdio: ["ignore", "pipe", "pipe"] });
 		const stop = () => {
 			if (!child.pid) return;
@@ -195,6 +197,48 @@ function run(label: string, cmd: string, args: readonly string[], { cwd, env, si
 }
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+
+/**
+ * The Publish Worker's Wasm build in the dev profile, from the package's own `build:wasm` script: the same
+ * Cargo and wasm-bindgen command with `--release` and the `release` output folder swapped for the dev ones.
+ * Undefined when the script no longer has those two parts, so the caller keeps the registry's release build.
+ */
+export function devWasmScript(script: string) {
+	const dev = script.replace(" --release", "").replace("/wasm32-unknown-unknown/release/", "/wasm32-unknown-unknown/debug/");
+	return dev !== script && !/release/.test(dev) ? dev : undefined;
+}
+
+export interface ParityCommand { cmd: string; args: string[]; env: Record<string, string>; label: string; cwd?: string; cargo: boolean }
+
+/**
+ * The commands of the registry's publish-tests step with `{run}` set to `dir`, so the fast gate runs the
+ * very commands a full does (the Wasm build, the Worker tests, a News build and the parity test) and the two
+ * cannot drift apart. One command differs on purpose: the Wasm is built in the dev profile (`devWasmScript`).
+ * A release-profile build waits behind a full's release hold for the whole of that run, one to two hours and
+ * most of the time, and takes about 48 s against 9 s here; the dev Wasm fails the 7 December break as the
+ * release one does, and the full still tests the release Wasm. `root` is the checkout holding the package.
+ */
+export function parityCommands(dir: string, root = process.cwd()): ParityCommand[] {
+	const step = STEPS.find((candidate) => candidate.id === PARITY_STEP);
+	if (!step?.run) throw new Error(`The registry has no ${PARITY_STEP} step with commands.`);
+	const fill = (text: string) => text.replaceAll("{run}", dir);
+	return step.run.map((command) => {
+		const args = command.args.map(fill);
+		const env = Object.fromEntries(Object.entries(command.env ?? {}).map(([name, value]) => [name, fill(String(value))]));
+		if (command.cmd === "npm" && args[0] === "run" && args[1] === "build:wasm") {
+			const folder = args[args.indexOf("--prefix") + 1];
+			const script = (JSON.parse(readFileSync(join(root, folder, "package.json"), "utf8")) as { scripts?: Record<string, string> }).scripts?.["build:wasm"];
+			const dev = script && devWasmScript(script);
+			if (dev) return { cmd: "sh", args: ["-c", dev], env, label: "cargo build wasm32 (dev profile) and wasm-bindgen", cwd: folder, cargo: true };
+		}
+		return { cmd: command.cmd, args, env, label: commandLabel(command.cmd, args), cargo: command.cmd === "cargo" };
+	});
+}
+
+/** A command's short name for the results table: its program and its first short arguments (a long one is an inline script). */
+function commandLabel(cmd: string, args: readonly string[]) {
+	return [cmd, ...args.filter((arg) => arg.length <= 48 && !arg.includes("\n"))].slice(0, 5).join(" ");
+}
 
 /** The test binaries a `cargo test` run names in its "Running" lines. */
 export function testBinaries(output: string) {
@@ -250,6 +294,11 @@ export async function fastGate({ cwd, target, base = "origin/dev", all = false, 
 	const changed = all ? ["Cargo.toml", ...JS_SUITES.map((suite) => suite.paths[0])] : changedFiles(cwd, baseSha);
 	const typecheck = all || affectsTypeScript(changed) && (existsSync(join(cwd, "tsconfig.json")) || changed.includes("tsconfig.json"));
 	const impact = affected(changed, graph, includeInputs(includes(cwd), graph));
+	// The release run's own question (impact.mts), asked here too: the parity test compares served pages, which a
+	// Publish file or a crate the Publish server builds against can change (7 Dec 2026: a routes.rs selector).
+	const parity = parityReason(changed, impact.crates);
+	// The parity sequence runs the Worker tests itself, so the Worker suite below would run them twice.
+	const toolSuites = JS_SUITES.filter((suite) => impact.suites.has(suite.id) && !(parity && suite.id === "publish-worker"));
 	const testFiles = new Set(lines(sh("git", ["grep", "-l", "--untracked", "#\\[test\\]", "--", "*.rs"], { cwd, allowFail: true }).stdout));
 	const units = unitTargets(dependentTests ? impact.crates : impact.direct, graph, testFiles);
 	// Integration tests that name a changed file or its folder by path read it at run time: they run
@@ -320,7 +369,9 @@ export async function fastGate({ cwd, target, base = "origin/dev", all = false, 
 	if (wasm.length) console.log(`  wasm32 lint: ${wasm.join(", ")}`);
 	const packageWasmLints = wasm.includes("richview-runtime") ? PACKAGE_WASM_LINTS : [];
 	if (packageWasmLints.length) console.log(`  wasm32 package lint: ${packageWasmLints.map(({ id }) => id).join(", ")}`);
-	if (impact.suites.size) console.log(`  tools: ${[...impact.suites].join(", ")}`);
+	const toolIds = [...impact.suites].filter((id) => toolSuites.some((suite) => suite.id === id));
+	if (toolIds.length) console.log(`  tools: ${toolIds.join(", ")}`);
+	if (parity) console.log(`  publish parity (the ${PARITY_STEP} step with a dev-profile Wasm: build, Worker tests, a News build, parity with PR #70's Worker): ${parity}`);
 	if (typecheck) console.log("  TypeScript: check the root project and its dependencies");
 	if (snippets.status === "test") console.log(`  snippets: ${snippets.reason}`);
 	if (impact.untraced.length && !readers.length)
@@ -366,7 +417,7 @@ export async function fastGate({ cwd, target, base = "origin/dev", all = false, 
 		jobs.push(run("typecheck", "node", ["node_modules/typescript/bin/tsc", "--noEmit"], { cwd, env }));
 	}
 	if (rustFiles.length) jobs.push(run("fmt", "rustfmt", ["--check", "--edition", "2024", ...rustFiles], { cwd, env }));
-	for (const suite of JS_SUITES.filter((s) => impact.suites.has(s.id))) {
+	for (const suite of toolSuites) {
 		const prefix = suite.needs?.replace(/\/?node_modules$/, "") || ".";
 		if (suite.needs && (prefix === "." ? npmStale(cwd) : !existsSync(join(cwd, suite.needs))))
 			npmCi(cwd, { prefix, env });
@@ -375,6 +426,7 @@ export async function fastGate({ cwd, target, base = "origin/dev", all = false, 
 	let waited = 0;
 	let stamped: string[] = [];
 	const dropped = { count: 0, bytes: 0 };
+	let cargoJob: Promise<FastResult[]> = Promise.resolve([]);
 	if (targets.length || checked.length) {
 		requireDiskFloor();
 		// One Cargo at a time: both would wait for the target's build lock anyway.
@@ -440,7 +492,55 @@ export async function fastGate({ cwd, target, base = "origin/dev", all = false, 
 				process.off("SIGTERM", interrupt);
 			}
 		};
-		jobs.push(cargo());
+		jobs.push(cargoJob = cargo());
+	}
+	// The publish-tests step's own commands, after the Cargo sequence above has let go of the hold and only when it passed.
+	// Each command that builds takes the hold for its own length; the Node ones run without it.
+	const parityResults: FastResult[] = [];
+	if (parity) {
+		jobs.push(cargoJob.then(async (earlier) => {
+			if (earlier.some((result) => result.status === "fail")) {
+				console.log("  publish parity: not run, the Cargo sequence above failed");
+				return [];
+			}
+			const controller = new AbortController();
+			const interrupt = () => controller.abort();
+			process.on("SIGINT", interrupt);
+			process.on("SIGTERM", interrupt);
+			const dir = mkdtempSync(join(tmpdir(), "rv-fast-parity-"));
+			try {
+				requireDiskFloor();
+				for (const command of parityCommands(dir, cwd)) {
+					const options = { cwd: command.cwd ? join(cwd, command.cwd) : cwd, env: { ...env, ...command.env }, signal: controller.signal };
+					let result: FastResult;
+					if (command.cargo) {
+						const hold = await acquireFastCargo(target, { signal: controller.signal, waiting: (pid?: number) => console.log(`  waiting for the gate's Cargo sequence (pid ${pid ?? "pending"})`) });
+						try {
+							waited += hold.waitedMs;
+							requireDiskFloor();
+							hold.assertOwned();
+							stamped.push(...claim(cwd, target, withDependencies(PARITY_CRATES, graph), graph));
+							result = await run(command.label, command.cmd, command.args, options);
+						} finally {
+							hold.release();
+						}
+					} else {
+						result = await run(command.label, command.cmd, command.args, options);
+					}
+					parityResults.push(result);
+					// Each command feeds the next (the Wasm, the News release), so the first failure stops the sequence.
+					if (result.status === "fail") break;
+				}
+			} catch (error) {
+				if (!controller.signal.aborted) throw error;
+				parityResults.push({ label: "publish parity", status: "fail", output: "Interrupted", ms: 0, blockedMs: 0 });
+			} finally {
+				rmSync(dir, { recursive: true, force: true });
+				process.off("SIGINT", interrupt);
+				process.off("SIGTERM", interrupt);
+			}
+			return parityResults;
+		}));
 	}
 	const results = (await Promise.all(jobs)).flat();
 	for (const result of results) {
@@ -448,6 +548,7 @@ export async function fastGate({ cwd, target, base = "origin/dev", all = false, 
 		const blocked = result.blockedMs > 500 ? `, ${seconds(result.blockedMs)} of it waiting for another checkout's build` : "";
 		console.log(`  ${result.status.padEnd(4)}  ${result.label.padEnd(22)} ${seconds(result.ms).padStart(7)}${count ? `  ${count} tests` : ""}${blocked}`);
 	}
+	if (parityResults.length) console.log(`  publish parity: ${parityResults.length} command(s) in ${seconds(parityResults.reduce((sum, result) => sum + result.ms, 0))}`);
 	if (stamped.length) console.log(`  rebuilt from this checkout (another checkout built them last): ${stamped.join(", ")}`);
 	if (dropped.count) console.log(`  deleted ${dropped.count} test binaries after they ran (${(dropped.bytes / 2 ** 30).toFixed(1)} GiB), with / under ${KEEP_TEST_BINARIES_GIB} GiB free`);
 	if (waited > 1000) console.log(`  waited ${seconds(waited)} for a gate run's Cargo sequence`);

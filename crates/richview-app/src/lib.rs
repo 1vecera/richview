@@ -1,4 +1,6 @@
 //! Native host for the shared Rust RichView engine. Browser policy remains in richview-site.
+// Tests print through the `std` macros; the command line does not (`output`, `clippy.toml`).
+#![cfg_attr(test, allow(clippy::disallowed_macros))]
 pub mod access;
 pub mod asset_upload;
 pub mod banner;
@@ -15,6 +17,7 @@ pub mod input_limits;
 pub mod mail;
 pub mod mcp;
 pub mod ops;
+mod output;
 mod publish_destination;
 pub mod reference;
 pub mod registration;

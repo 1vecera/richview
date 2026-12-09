@@ -161,8 +161,9 @@ fn drawn_marks_css(c: &Value, props: &BTreeMap<String, String>) -> String {
             ".rv-report__header{{border-bottom:0;background:{} left bottom/100% 8px no-repeat;{PRINT}}}\n",
             rule("rule.header", 1.7, ink)
         ));
+        // Longhands, so the big footer's band colour stays under the stroke.
         css.push_str(&format!(
-            ".rv-report__footer{{border-top:0;background:{} left top/100% 8px no-repeat;{PRINT}}}\n",
+            ".rv-report__footer,.rv-footer{{border-top:0;background-image:{};background-position:left top;background-size:100% 8px;background-repeat:no-repeat;{PRINT}}}\n",
             rule("rule.footer", 1.3, faint)
         ));
         // Section rules vary between three strokes; the first section follows the header rule.

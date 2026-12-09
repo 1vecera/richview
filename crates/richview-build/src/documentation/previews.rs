@@ -47,13 +47,6 @@ const ELEMENT: Picture = Picture {
 };
 /// The chart types the elements overview shows as pictures: charts, flow charts and tables.
 const ELEMENT_CHARTS: [&str; 3] = ["streamgraph", "flow", "pivot"];
-/// A report's larger preview on the Reports page, its 1000:750 viewport.
-pub(super) const PAGE: Picture = Picture {
-    name: "page",
-    width: 1000,
-    height: 750,
-    scale: 1.0,
-};
 
 /// The address of a picture the build draws for `slug` in `style`.
 pub(super) fn picture_src(slug: &str, style: &str, picture: Picture) -> String {
@@ -156,9 +149,6 @@ pub(super) const REPORT_CARDS: &[(&str, &str, &str)] = &[
     ),
 ];
 
-/// The flagship's title, which names its larger preview on the Reports page.
-pub(super) const FLAGSHIP_TITLE: &str = "The Most Expensive Race Ever Run";
-
 pub(super) fn report_grid() -> String {
     let mut html = "<div class=\"docs-report-grid\">".to_owned();
     html.push_str(&flagship_card());
@@ -229,9 +219,9 @@ pub(super) const MORE_ELEMENTS: &[(&str, &str, &str, &str, &str)] = &[
     ),
     (
         "Contents",
-        "The report's sections, and how far the reader is.",
+        "The report's sections, listed beside the text.",
         "authoring",
-        "contents-and-reading-progress",
+        "contents",
         "<span class=\"docs-mini__toc\"><b>The verdict</b><span>Money and risk</span><span>Method</span></span>",
     ),
 ];
@@ -334,8 +324,171 @@ pub(super) fn elements_grid() -> String {
     html
 }
 
+/// A card of the Tables gallery: an example, what the reader learns from it, and its picture, a
+/// crop of the example's real render at the size its numbers read.
+pub(super) struct TableCard {
+    pub(super) name: &'static str,
+    pub(super) title: &'static str,
+    /// What the reader learns, in the reader's words.
+    pub(super) learn: &'static str,
+    /// What the picture shows, its alt text.
+    pub(super) alt: &'static str,
+    /// The crop's size in CSS px; `thumbnail.png` is drawn twice as large.
+    pub(super) width: u32,
+    pub(super) height: u32,
+}
+
+/// The Tables overview's gallery, in the order the cards stand.
+pub(super) const TABLE_CARDS: &[TableCard] = &[
+    TableCard {
+        name: "twenty-economies",
+        title: "Twenty economies at a glance",
+        learn: "Give each column one way of showing its numbers, a bar, a line, an arrow or a colour, and twenty economies in nine columns still read calmly.",
+        alt: "The first region of a table of twenty economies: a bar for income behind each figure, a line for 2019 to 2024, the change since 2019, and growth with an arrow, for Germany, France, Italy, Spain, Poland, Czechia and Sweden.",
+        width: 597,
+        height: 256,
+    },
+    TableCard {
+        name: "premier-league-2023-24",
+        title: "The 2023-24 Premier League",
+        learn: "Band the rows that decided something and keep the order the data came in, and a final table says who won and who qualified before anyone reads a number.",
+        alt: "The top six rows of the 2023-24 Premier League table: position and team, matches and goals under their headings, goal difference with arrows and points as bars, the first four rows banded.",
+        width: 688,
+        height: 269,
+    },
+    TableCard {
+        name: "growth-by-region",
+        title: "The 2020 shock and the rebound",
+        learn: "Keep 120 rows long and let a pivot lay them out: one scale across the grid shows the 2020 fall as a single red column, and a subtotal closes each region.",
+        alt: "Yearly GDP growth, 2019 to 2022, for the seven European economies and their regional subtotal, shaded red below zero and green above, with 2020 the one column of red.",
+        width: 520,
+        height: 233,
+    },
+];
+
+/// The Tables overview's first screen: its two ways on, as the docs home sets its own.
+pub(super) fn table_actions() -> String {
+    "<div class=\"docs-actions\"><a class=\"docs-button\" href=\"#gallery\">See the gallery <span aria-hidden=\"true\">↓</span></a><a class=\"docs-button docs-button--secondary\" href=\"#what-every-part-is-called\">Name every part <span aria-hidden=\"true\">↓</span></a></div>".into()
+}
+
+/// The Tables overview's gallery: a card for each example, its text beside its picture.
+pub(super) fn table_gallery() -> String {
+    let mut html = "<div class=\"docs-table-grid\">".to_owned();
+    for card in TABLE_CARDS {
+        let src = format!("/docs/examples/{}/thumbnail.png", card.name);
+        let picture = Picture {
+            name: "thumbnail",
+            width: card.width,
+            height: card.height,
+            scale: 1.0,
+        };
+        html.push_str(&format!(
+            "<article class=\"docs-table-card\"><a class=\"docs-table-card__link\" href=\"/docs/examples/{}/\"><div class=\"docs-table-card__text\"><h3>{}</h3><p>{}</p><p class=\"docs-table-card__open\">Open the example <span aria-hidden=\"true\">→</span></p></div><div class=\"docs-table-card__picture\">{}</div></a></article>",
+            card.name,
+            escape(card.title),
+            escape(card.learn),
+            picture_img(&src, card.alt, picture)
+        ));
+    }
+    html.push_str("</div>");
+    html
+}
+
+/// The anatomy picture: a real render of the `anatomy` example with numbered callouts drawn over
+/// it, a docs asset that names each part by the field that sets it. The page's definition list
+/// carries the same numbers and names in text.
+const ANATOMY: Picture = Picture {
+    name: "anatomy",
+    width: 1799,
+    height: 1175,
+    scale: 1.0,
+};
+const ANATOMY_ALT: &str = "A table of eight economies in four regions with numbered callouts on every part: the title and description above it, the column groups, the stub, the sections, the bars, the sparkline, the arrows, the mark with its key, the total row, the source note and the tools in the corner. The numbered list below names each part.";
+
+pub(super) fn table_anatomy() -> String {
+    format!(
+        "<figure class=\"docs-anatomy\">{}</figure>",
+        picture_img("/docs/examples/anatomy/anatomy.png", ANATOMY_ALT, ANATOMY)
+    )
+}
+
+/// The first-report guide's picture: the NASA example as a reader opens it, the top of its
+/// one HTML file at 1440 px, drawn at 1.25 times its size.
+const FINISHED: Picture = Picture {
+    name: "finished-report",
+    width: 1800,
+    height: 1338,
+    scale: 1.0,
+};
+const FINISHED_ALT: &str = "The NASA temperature report opened in a browser: a headline that names 2024 as the warmest year in NASA's record, a metric reading 1.28, and a line chart of the yearly anomaly since 1880 with 2024 marked.";
+
+pub(super) fn finished_report() -> String {
+    format!(
+        "<figure class=\"docs-finished\">{}<figcaption>A finished report, as you open it: the example of the last section, one HTML file of about 2 MB.</figcaption></figure>",
+        picture_img(
+            "/docs/examples/nasa-temp/finished-report.png",
+            FINISHED_ALT,
+            FINISHED
+        )
+    )
+}
+
+/// The closing table's strip: the same source in three styles, each a crop of its real render.
+pub(super) const TABLE_STYLES: &[(&str, &str)] = &[
+    ("sleek", "Sleek"),
+    ("hand-drawn", "Hand-drawn"),
+    ("brutalist", "Brutalist"),
+];
+const STYLE_STRIP: Picture = Picture {
+    name: "style",
+    width: 900,
+    height: 560,
+    scale: 1.0,
+};
+
+pub(super) fn table_styles() -> String {
+    let mut html = "<div class=\"docs-table-styles\">".to_owned();
+    for &(style, label) in TABLE_STYLES {
+        html.push_str(&format!(
+            "<figure>{}<figcaption>{label}</figcaption></figure>",
+            picture_img(
+                &format!("/docs/examples/twenty-economies/style-{style}.png"),
+                &format!("The top of the twenty-economy table in the {label} style."),
+                STYLE_STRIP,
+            )
+        ));
+    }
+    html.push_str("</div>");
+    html
+}
+
+/// The Tables overview as Markdown for agents: its placeholders become what they stand for in
+/// text, or go.
+pub(super) fn table_twin(page: &str) -> String {
+    let gallery: String = TABLE_CARDS
+        .iter()
+        .map(|card| {
+            format!(
+                "- [{}](https://richview.ai/docs/examples/{}/): {}\n",
+                card.title, card.name, card.learn
+            )
+        })
+        .collect();
+    page.replace(
+        "{{table-actions}}\n",
+        "[See the gallery](https://richview.ai/docs/tables#gallery) or [name every part](https://richview.ai/docs/tables#what-every-part-is-called).\n",
+    )
+    .replace("{{table-gallery}}\n", &gallery)
+    .replace("{{table-anatomy}}\n", "")
+    .replace("{{table-styles}}\n", "")
+    .replace("{{docs-wide}}\n", "")
+    .replace("{{/docs-wide}}\n", "")
+}
+
+/// The three doors of the docs home, named for what a reader came to do, in the order of a first
+/// visit: make a report, pick a chart for it, look up a field or rule.
 pub(super) fn doors() -> String {
-    "<nav class=\"docs-doors\" aria-label=\"Explore the documentation\"><a href=\"/docs/charts\"><strong>Gallery</strong><span>Choose a chart, then take its source.</span></a><a href=\"/docs/first-report\"><strong>How to use</strong><span>Install, make a report and check the result.</span></a><a href=\"/docs/reference\"><strong>Nitty-gritty</strong><span>Find a field, rule or diagnostic.</span></a></nav>".into()
+    "<nav class=\"docs-doors\" aria-label=\"Explore the documentation\"><a href=\"/docs/first-report\"><strong>Make a report</strong><span>Install RichView, give your agent the job and check the result.</span></a><a href=\"/docs/charts\"><strong>Pick a chart</strong><span>Choose a chart type, then take its source.</span></a><a href=\"/docs/reference\"><strong>Look something up</strong><span>Find a field, rule or diagnostic.</span></a></nav>".into()
 }
 
 /// The end of the rules a preview frame carries in `docs.css`; everything after it styles the
@@ -622,15 +775,8 @@ pub(super) fn stage(
         )?;
         draw(&preview, slug, style(name), &rendered, &[CARD], &mut names)?;
     }
-    // The Reports page: each report's card and larger preview are pictures of its first chart,
-    // drawn from the report itself; the flagship's card is its cover.
-    report_pictures(
-        FLAGSHIP,
-        &root.join("examples").join(FLAGSHIP).join("report.rmd"),
-        &preview,
-        &[PAGE],
-        &mut names,
-    )?;
+    // The Reports grid: each report's card is a picture of its first chart, drawn from the report
+    // itself; the flagship's card is its cover.
     for &(name, _) in REPORTS
         .iter()
         .filter(|(name, _)| *name != SLIDES_REPORT && !live_report_preview(name))
@@ -642,11 +788,12 @@ pub(super) fn stage(
                 .join(name)
                 .join("report.rmd"),
             &preview,
-            &[CARD, PAGE],
+            &[CARD],
             &mut names,
         )?;
     }
     backgrounds(&preview.join("backgrounds"), &options, charts, flags, &css)?;
+    footers(root, &preview.join("footers"), &options, flags, &css)?;
     name_pictures(docs, &names)
 }
 
@@ -688,6 +835,79 @@ fn backgrounds(
         })
         .collect();
     render_variants(&source, options, folder, &variants, true, flags, css)?;
+    Ok(())
+}
+
+/// The footers guide's frames: the small footer, one with the author's name, and the big footer
+/// of an invented company in Air with and without a logo, then in each other built-in style. The
+/// company is made up: its name, address and links are placeholders on the reserved `.example` domain.
+pub(super) const FOOTERS: [(&str, &str, &str); 8] = [
+    ("small", "Small: the default", "air"),
+    ("named", "Small with a name", "air"),
+    ("big", "Big", "air"),
+    ("big-logo", "Big with a logo", "air"),
+    ("big-sleek", "Big in Sleek", "sleek"),
+    ("big-scientific", "Big in Scientific", "scientific"),
+    ("big-brutalist", "Big in Brutalist", "brutalist"),
+    ("big-hand-drawn", "Big in Hand-drawn", "hand-drawn"),
+];
+
+const FOOTER_COMPANY: &str = "company:\n  name: Larkfield Harbour Co.\n";
+const FOOTER_NAME: &str =
+    "footer:\n  name: Larkfield Harbour Co.\n  link: https://larkfield.example/\n";
+const FOOTER_BIG: &str = "  address:\n    - 4 Quayside Row\n    - Larkfield LK1 9ZZ\n    - Exampleland\n  contact:\n    - text: hello@larkfield.example\n      link: mailto:hello@larkfield.example\n    - text: +00 000 000 0000\n      link: tel:+000000000000\n  sections:\n    - heading: Customers\n      links:\n        - text: Help centre\n          link: https://larkfield.example/help\n        - text: Track a parcel\n          link: https://larkfield.example/track\n    - heading: Company\n      links:\n        - text: About us\n          link: https://larkfield.example/about\n        - text: Careers\n          link: https://larkfield.example/careers\n    - heading: Legal\n      links:\n        - text: Terms\n          link: https://larkfield.example/terms\n        - text: Privacy\n          link: https://larkfield.example/privacy\n  legal: Larkfield Harbour Co. Ltd is registered in Exampleland, company no. 000000.\n";
+
+fn footers(
+    root: &Path,
+    folder: &Path,
+    options: &RenderOptions,
+    flags: BuildFlags,
+    css: &str,
+) -> Result<()> {
+    let source = "---\ntitle: The harbour's autumn\ndescription: A short report that ends with a footer.\nauthor: RichView example\n---\n\nLarkfield Harbour Co. is an invented company. It handled 146 thousand parcels this autumn, up from 121 thousand last year, and the winter timetable keeps both cranes in service.\n\n*Source: invented example figures.*\n";
+    // The example company's logo, read as a host reads a report folder's files.
+    use base64::Engine;
+    let logo = fs::read(root.join("examples/company-style/logo.png"))?;
+    let mut options = options.clone();
+    options.data.insert(
+        "logo.png".into(),
+        format!(
+            "data:application/octet-stream;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(logo)
+        ),
+    );
+    let big = format!("{FOOTER_COMPANY}{FOOTER_NAME}{FOOTER_BIG}");
+    let variants: Vec<(String, Vec<String>)> = FOOTERS
+        .iter()
+        .map(|(file, _, preset)| {
+            let house = match *file {
+                "small" => String::new(),
+                "named" => FOOTER_NAME.to_owned(),
+                "big-logo" => format!("company:\n  name: Larkfield Harbour Co.\n  logo: logo.png\n{FOOTER_NAME}{FOOTER_BIG}"),
+                _ => big.clone(),
+            };
+            let mut styles = vec![(*preset).to_owned()];
+            if !house.is_empty() {
+                styles.push(house);
+            }
+            ((*file).to_owned(), styles)
+        })
+        .collect();
+    // No header: the frame is about the end of the report, and a footer's columns need the room.
+    render_variants(source, &options, folder, &variants, false, flags, css)?;
+    // The frame shows the footer the guide is about, which the other frames hide.
+    for (file, ..) in FOOTERS {
+        let path = folder.join(format!("{file}.html"));
+        let html = fs::read_to_string(&path)?;
+        fs::write(
+            &path,
+            html.replacen(
+                "<body class=\"docs-preview\">",
+                "<body class=\"docs-preview docs-preview--footer\">",
+                1,
+            ),
+        )?;
+    }
     Ok(())
 }
 

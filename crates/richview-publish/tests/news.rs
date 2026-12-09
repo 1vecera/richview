@@ -437,7 +437,7 @@ fn news_leads_with_charts_and_every_page_says_it_is_fictional() {
         // The frame shows the report without its own title: the report's only `h1` is in the
         // header the embed style hides.
         let frame = host.text(&format!("/_content/{}/report.html?embed=1", item.meta.id));
-        assert!(frame.contains(".rv-report__header,.rv-report__footer{display:none}"));
+        assert!(frame.contains(".rv-report__header,.rv-report__footer,.rv-footer{display:none}"));
         let head = frame.find("class=\"rv-report__header\"").unwrap();
         let close = head + frame[head..].find("</header>").unwrap();
         assert_eq!(frame.matches("<h1").count(), 1, "{}", item.meta.id);

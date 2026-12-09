@@ -9,7 +9,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { MF_ENV, missingEnv } from "./connectors.mts";
 import { dirname, join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { affected } from "./impact.mts";
+import { PARITY_STEP, affected, parityReason } from "./impact.mts";
 import type { WorkspaceCrate } from "./impact.mts";
 import type { GateStep } from "./steps.mts";
 import type { StepOutcome } from "./results.mts";
@@ -153,9 +153,9 @@ function skipReason(step: GateStep, { impact, product, changed, scriptChanged }:
 	// The tool tests read more than tools/ (the lockdown map, RMD-SPEC, examples/every-block, the
 	// editor snippets) and take seconds, so every release runs them.
 	if (step.id === "tool-tests") return undefined;
-	// publish-tests builds the Rust Publish server to Wasm and runs the Worker against it.
-	if (step.id === "publish-tests")
-		return changed.some((file: string) => file.startsWith("cloudflare/publish/") || file.startsWith("publications/")) || ["richview-publish-server", "richview-publish"].some((name) => impact.crates.has(name))
+	// publish-tests builds the Rust Publish server to Wasm and runs the Worker against it; the fast gate asks the same question.
+	if (step.id === PARITY_STEP)
+		return parityReason(changed, impact.crates)
 			? undefined
 			: "Neither the publish worker, its publications nor the Publish crates changed.";
 	if (step.id === "fonts") return changed.some((file: string) => /font/i.test(file)) ? undefined : "No font file or font script changed.";

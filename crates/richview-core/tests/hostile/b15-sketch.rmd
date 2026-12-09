@@ -1,0 +1,17 @@
+---
+title: Sketch text
+---
+
+```sketch
+title: Sketch <script>HOSTILE_SKETCH_TITLE()</script>
+rows:
+  - id: rv-hostile-row
+    label: "<img src=x onerror=HOSTILE_SKETCH_LABEL()>"
+    kind: token
+    cells: ["<script>HOSTILE_SKETCH_CELL()</script>", { text: "<a href=javascript:HOSTILE_SKETCH_LINK()>x</a>", tone: accent }]
+  - { id: two, label: "$x<script>HOSTILE_SKETCH_MATH()</script>$", op: "+", cells: ["1", "2"] }
+groups:
+  - { id: rv-hostile-group, label: "<b onmouseover=HOSTILE_SKETCH_BRACE()>brace</b>", over: rv-hostile-row }
+links:
+  - { link: "rv-hostile-row.1 -> two.2", weight: 0.5 }
+```

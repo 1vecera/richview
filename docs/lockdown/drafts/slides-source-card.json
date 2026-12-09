@@ -1,0 +1,69 @@
+{
+  "id": "drafts-slides-source",
+  "title": "Draft card: a slide's source is a note in its foot; a long one hangs under the foot's line and is named",
+  "status": "draft",
+  "summary": "DRAFT-50 amends FEA-RP-71 (how the foot holds a source that wraps, and the credit's size), FEA-RP-73 (`slides.density` names a source longer than two lines of its foot) and DRAFT-49 (the foot's type), after the docs benchmark of 8 December 2026 found that a two-line source ran into the chart above it and was cut by the foot's hairline in every builtin style. DRAFT-50 belongs in part 04b beside FEA-RP-71 and FEA-RP-73; it is not in a part file yet.",
+  "items": [
+    {
+      "id": "DRAFT-50",
+      "part": "04b-features-report",
+      "kind": "decision",
+      "importance": "important",
+      "refId": "F-SLIDES-SOURCE",
+      "component": "C-RICHVIEW-CORE",
+      "group": "PDF and other outputs",
+      "title": "A slide's source note: set as a note, hanging under the foot's line, and named when it is longer than the foot shows",
+      "question": "When a slide's source runs to two or three lines, what gives way: the chart's height, the source's size or the source's length?",
+      "why": "Real citations are long. The foot is rows 23 and 24 (FEA-RP-71, DRAFT-49), about 54 px of a 1280 by 720 stage, and it centred everything it held at the subtitle's size and wrapped its parts onto a second line when they did not fit. A source of two lines therefore stood about 13 px above the hairline, on the chart's x-axis labels, and the deck's line and count dropped onto a line of their own, in all five styles; three lines stood 26 px above it. `richview check` also warned `block.source` on every chart of a deck, even on a slide whose `source` is its note, so the Slides page's sentence that its small deck checks clean was false.",
+      "proposed": "**The chart never gives way.** The content keeps rows 5 to 22 (1 to 22 without a head) whatever the source holds: the chart area never moves with the length of a label.\n\n**The source is a note.** It is set at the stage's note size, the size of a chart's lettering (1.2% of the stage's width), as FEA-RP-71 says, and so is the last slide's credit, which stands where a source would: the foot's left side holds the notes and its right side the deck's line and the count at about the subtitle's size (DRAFT-49), so the count still reads from the back of the room. The source takes the width the right side leaves, and the two sides stand at least as far apart as the line and the count.\n\n**The line keeps its place.** The foot's texts share the baseline of its first line, centred in rows 23 and 24 as before, so the count does not move from slide to slide. A source that wraps hangs under its first line, as a footnote does, into the stage's bottom margin; two lines fit with room to spare. Only a longer source lifts the line, never closer to the hairline than a third of a unit, and keeps 1.4 units of the margin under it, so three lines still stand clear of the chart and of the stage's edge at every stage size and on paper.\n\n**A long source is named.** `slides.density` warns when a source has more letters than two lines of its foot hold beside that slide's line, count and credit (about 176 on an ordinary slide, 134 on the last), naming the slide and the source's line: shorten it on the slide and give the full citation on a closing slide of sources, as the demo deck does. Nothing is cut: a longer source still renders whole.\n\n**A slide's source is the source note of its charts and tables.** `richview check` warns `block.source` (INT-13, FEA-RP-09) only for a chart or table on a slide without a `source`, at `slides[N].source`, with a fix that names the key.\n\n**On a phone** the card column is unchanged: the source stands under the slide's content and wraps as long as it needs.",
+      "options": [
+        {
+          "label": "Hang the source under a fixed line, at the note size, and name a long one",
+          "detail": "The chart and the count keep their places; two lines hang into the margin, three lift the line a little; `slides.density` names a source past two lines."
+        },
+        {
+          "label": "Give the source the chart's room",
+          "detail": "The foot grows upward with the source and the content region shrinks: the chart moves from slide to slide with the length of a citation."
+        },
+        {
+          "label": "Keep the source at the subtitle's size and cut it",
+          "detail": "Two lines at the subtitle's size barely fit the foot's rows; a third would be clipped, and a citation the reader cannot see is not a source note."
+        },
+        {
+          "label": "Shrink each source until it fits",
+          "detail": "Sources differ in size from slide to slide, and a long one becomes too small to read on a projector or in print."
+        }
+      ],
+      "recommendation": "Hang the source under a fixed line: FEA-RP-71 already sets the source at the note size, the chart never moves, the count does not move for one or two lines, and the author learns from `check` when a citation is too long for a slide, as with a title or a table.",
+      "confidence": "inferred",
+      "sources": [
+        {
+          "label": "The docs benchmark of 8 December 2026: a two-line slide source collides with the chart above it in all five styles, and `check` warns `block.source` on a slide chart whose slide has a `source`",
+          "ref": "docs benchmark, defects D1 and D2",
+          "date": "2026-12-08"
+        },
+        {
+          "label": "Daniel's standing rulings on decks: the header stays visible; the chart area never moves with the length of a label",
+          "ref": "relayed by the lead, 8 December 2026",
+          "date": "2026-12-08"
+        },
+        {
+          "label": "Rich Slides: the format, its grid and its furniture",
+          "ref": "FEA-RP-71",
+          "date": "2026-11-24"
+        },
+        {
+          "label": "Presenting a deck: keys, phone, print, notes and reveals",
+          "ref": "FEA-RP-73",
+          "date": "2026-11-24"
+        },
+        {
+          "label": "Slides are normal slides: a count and a foot on every slide",
+          "ref": "DRAFT-49",
+          "date": "2026-12-07"
+        }
+      ],
+      "conflicts": "DRAFT-49 sets the foot \"in type about the size of the subtitle\"; this card keeps that for the deck's line and the count and sets the source and the credit at the note size, as FEA-RP-71's sentence on the source already does. FEA-RP-73's density list gains the source. Everything else in the three cards stands."
+    }
+  ]
+}

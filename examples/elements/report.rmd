@@ -57,6 +57,22 @@ columns:
 
 *Source: Florence Nightingale's Crimean War mortality record, via [HistData](https://vincentarelbundock.github.io/Rdatasets/doc/HistData/Nightingale.html). The displayed rates sum preventable disease, wounds and other causes in each of the first three months. They are annualized rates, not monthly death counts. The April metric is authored from the same observations.*
 
+## Show how a number is worked out
+
+An annualized rate starts as a handful of deaths. A sketch sets the sum out as it is worked on paper, one step a row, so the reader can check every figure.
+
+```sketch
+title: Six deaths in April are 8.4 a year for every 1,000 soldiers
+rows:
+  - { id: month, label: month, kind: token, cells: [Apr, May, Jun] }
+  - { id: deaths, label: deaths, cells: ["6", "21", "17"] }
+  - { id: army, label: army, op: "÷", cells: ["8,571", "23,333", "28,333"] }
+  - { id: scale, label: "per 1,000 a year", op: "×", cells: ["12,000", "12,000", "12,000"] }
+  - { id: rate, label: rate, op: "=", cells: ["8.4", "10.8", "7.2"] }
+```
+
+*Source: Nightingale's mortality record via HistData: deaths from every cause and the army's average strength in each month of 1854. 12,000 is 12 months for every 1,000 soldiers.*
+
 ## The original document
 
 ::: columns {align: center}

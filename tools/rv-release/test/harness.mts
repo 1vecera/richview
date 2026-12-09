@@ -50,7 +50,7 @@ export function harness({ failing = [], builtin = {}, go = true, chosen, journal
 		},
 	};
 	const pass = async () => ({ status: "pass", detail: "stub" });
-	const ctx = { desc, journal, repo: world?.repo ?? dir, scratch: join(dir, "scratch"), builtin: { "site-baseline": pass, "site-edge": pass, ...builtin }, newWorker: () => journal.get("NEW_WORKER") ?? null };
+	const ctx = { desc, journal, repo: world?.repo ?? dir, scratch: join(dir, "scratch"), builtin: { "site-baseline": pass, "site-edge": pass, "public-rules": pass, ...builtin }, newWorker: () => journal.get("NEW_WORKER") ?? null };
 	const log: string[] = [];
 	return { dir, desc, journal, model, calls, runner, ctx, parts, log: (line: string) => log.push(line), lines: log };
 }

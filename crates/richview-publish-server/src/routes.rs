@@ -63,7 +63,7 @@ fn embed_fonts() -> String {
 pub fn embed_style(theme: &Theme) -> String {
     let ink = *theme == Theme::Ink;
     format!(
-        "<style>{}{EMBED_TYPE}html,body{{height:auto!important;min-height:0!important{}}}html:root{{--rv-measure:620px!important}}.rv-report__header,.rv-report__footer{{display:none}}.rv-report{{max-width:none!important;margin:0!important;padding:{}!important}}.rv-report__body>:is(.rv-chart,.rv-table,table,.rv-image,.rv-embed,.rv-keep),.rv-report__body>.rv-keep>:is(.rv-chart,.rv-image,.rv-embed){{max-width:100%}}.rv-report__body{{min-width:0}}.rv-report__body :not(pre)>code,.rv-report__body a{{overflow-wrap:anywhere}}.rv-report__body :is(.rv-table,table){{display:block;max-width:100%;overflow-x:auto}}.rv-report__body>:is(.rv-table,table){{max-width:var(--rv-measure)}}.rv-report__body .rv-table table{{display:table}}</style></head>",
+        "<style>{}{EMBED_TYPE}html,body{{height:auto!important;min-height:0!important{}}}html:root{{--rv-measure:620px!important}}.rv-report__header,.rv-report__footer,.rv-footer{{display:none}}.rv-report{{max-width:none!important;margin:0!important;padding:{}!important}}.rv-report__body>:is(.rv-chart,.rv-table,table,.rv-image,.rv-embed,.rv-keep),.rv-report__body>.rv-keep>:is(.rv-chart,.rv-image,.rv-embed){{max-width:100%}}.rv-report__body{{min-width:0}}.rv-report__body :not(pre)>code,.rv-report__body a{{overflow-wrap:anywhere}}.rv-report__body :is(.rv-table,table){{display:block;max-width:100%;overflow-x:auto}}.rv-report__body>:is(.rv-table,table){{max-width:var(--rv-measure)}}.rv-report__body .rv-table table{{display:table}}</style></head>",
         embed_fonts(),
         if ink {
             ""

@@ -8,6 +8,8 @@ mod access;
 mod cli_oauth;
 #[path = "cli_update.rs"]
 mod cli_update;
+#[path = "closed_pipe.rs"]
+mod closed_pipe;
 #[path = "connectors_e2e.rs"]
 mod connectors_e2e;
 #[path = "docs_match.rs"]

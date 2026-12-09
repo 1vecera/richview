@@ -1,0 +1,26 @@
+---
+title: One grid, five scales
+description: Yearly GDP growth of four economies, shaded on one scale for the table.
+styles: [scientific]
+---
+
+## Four economies, four years
+
+```table
+title: GDP growth, 2020 to 2023
+description: Percent a year. One shade scale for every cell.
+data:
+  csv: data/growth-grid.csv
+sections: region
+columns:
+  - {key: region, label: Region}
+  - {key: country, label: Country, stub: true}
+  - {key: y2020, label: "2020", group: Shock, decimals: 1, sign: always}
+  - {key: y2021, label: "2021", group: Shock, decimals: 1, sign: always}
+  - {key: y2022, label: "2022", group: After, decimals: 1, sign: always}
+  - {key: y2023, label: "2023", group: After, decimals: 1, sign: always}
+heat: diverging
+heat_scale: table
+```
+
+*Source: World Bank, World Development Indicators, indicator NY.GDP.MKTP.KD.ZG, retrieved 8 December 2026 (last updated 11 November 2026).*

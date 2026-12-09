@@ -11,6 +11,7 @@ else
   [[ $p = "$FINAL" && -f "$HERE/attempt-private-prod" ]] || die 'Private prod changed outside this attempt.'
 fi
 check_prod
+pin_prod_build
 jq -e --arg c "$FINAL" --arg go "$go" '.commit==$c and .go==$go' "$E/receipts/$R.go.json" >/dev/null
 jq -e --arg c "$FINAL" --arg t "$TREE" '.commit==$c and .tree==$t' "$E/receipts/$R.prod-merge.json" >/dev/null
 save GO_SHA "$(printf '%s' "$go" | shasum -a 256 | awk '{print $1}')"

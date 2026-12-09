@@ -74,7 +74,7 @@ Keep exactly one `.rmd` anywhere under the report folder. Paths are relative to 
 
 ## Keep Markdown useful
 
-Use ordinary headings, lists, links, block quotations, GFM tables, footnotes, definition lists and strikethrough. Task checkboxes display their saved state. Inline and display LaTeX become native MathML, with diagnostics for unsupported expressions. Code remains literal. Source notes get a consistent treatment without custom HTML.
+Use ordinary headings, lists, links, block quotations, GFM tables, footnotes, definition lists and strikethrough. Task checkboxes display their saved state. Inline and display LaTeX become native MathML (named variables, text with spaces, labelled braces, bold vectors, matrices and arrays with rules, aligned and cases blocks, sized brackets, a boxed term, and a term coloured by its meaning with `\textcolor{up}{…}`), with a diagnostic that quotes the TeX for what cannot be set. Code remains literal. Source notes get a consistent treatment without custom HTML.
 
 ````rmd
 A fraction: $p = x / n$.
@@ -91,9 +91,11 @@ The cohort excludes missing observations.[^cohort]
 
 Use ordinary links for other reports. Raw HTML is stripped with diagnostics; source cannot execute CSS or JavaScript. Unsafe link and media protocols are blocked. [Blocks and media](https://richview.ai/docs/blocks) provides the supported building blocks.
 
-## Contents and reading progress
+## Contents
 
-A report with three or more `##` sections lists them in a table of contents: beside the text on a wide screen, where it follows the scroll and marks the section being read, and folded under the header on a phone. A thin bar along the bottom of the window shows how far the reader has scrolled, with a small gap where each section starts. Both are on by default and stay off paper. Set `toc: false` or `progress: false` in the frontmatter to turn either off; a tabbed report has no table of contents, because its tabs do that job.
+A report with three or more `##` sections lists them in a table of contents: beside the text on a wide screen, where it follows the scroll and marks the section being read, and folded under the header on a phone. It is on by default and stays off paper. Set `toc: false` in the frontmatter to turn it off; a tabbed report has no table of contents, because its tabs do that job. Nothing is fixed to the bottom of the window: how far the reader has scrolled is the page's own scroll bar.
+
+A report ends with a footer that scrolls with the page. The [footers guide](https://richview.ai/docs/footers) shows the small line every report has and the big footer a company can ask for.
 
 ## Split a long report into tabs
 

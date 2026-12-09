@@ -388,7 +388,7 @@ async function runCommandList(step: GateStep, ctx: GateContext, env: NodeJS.Proc
 		}
 		if (partial && commandAttempt === 2) {
 			const prior = firstLogs.get(index)!;
-			const archived = archiveAttempt({...step, run: [command]}, ctx, {logs: [prior]});
+			const archived = archiveAttempt({...step, run: [command]}, ctx, {logs: [prior]}, {earlier: step.run!.slice(0, index)});
 			const position = logs.indexOf(prior);
 			if (position >= 0) logs[position] = archived.logs![0];
 		}

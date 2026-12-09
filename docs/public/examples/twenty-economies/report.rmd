@@ -1,0 +1,33 @@
+---
+title: Twenty economies at a glance
+description: Income, growth and everyday life for twenty large economies, from the World Bank.
+styles: [scientific]
+---
+
+## Where each economy stands
+
+```table
+title: Twenty economies, one row each
+description: Latest year in the World Bank data is 2024. Income is GDP per person at purchasing power parity.
+data:
+  csv: data/scorecard.csv
+sections: region
+wide: true
+columns:
+  - {key: region, label: Region}
+  - {key: country, label: Country, stub: true}
+  - {key: gdp_2024, label: GDP per person, group: Income, unit: $, decimals: 0, heat: true, heat_style: bar}
+  - {key: trend, label: 2019 to 2024, group: Income, spark: {from: [gdp_2019, gdp_2020, gdp_2021, gdp_2022, gdp_2023, gdp_2024], dots: [min, last]}}
+  - {key: gdp_chg, label: Change since 2019, group: Income, format: percent, decimals: 0, sign: always}
+  - {key: growth, label: GDP growth, group: Economy, unit: "%", decimals: 1, sign: always, arrows: true}
+  - {key: infl, label: Inflation, group: Economy, unit: "%", decimals: 1}
+  - {key: pop, label: Population, group: People, format: number_compact, digits: 3}
+  - {key: life, label: Life expectancy, group: People, decimals: 1, heat: true, heat_style: text}
+  - {key: net, label: Online, group: People, unit: "%", decimals: 0}
+mark:
+  - {best: max, top: 2, scale: column, columns: [infl], icon: warning, label: highest inflation}
+total: [pop]
+legend: auto
+```
+
+*Source: World Bank, World Development Indicators, retrieved 8 December 2026 (last updated 11 November 2026). GDP per person is in current international dollars at purchasing power parity.*

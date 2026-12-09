@@ -1,5 +1,8 @@
 //! Lightweight Wasm entry for documentation; no chart renderer or playground is linked.
 #[cfg(target_arch = "wasm32")]
+#[path = "../docs_search.rs"]
+mod docs_search;
+#[cfg(target_arch = "wasm32")]
 #[path = "../docs_ui.rs"]
 mod docs_ui;
 #[cfg(target_arch = "wasm32")]

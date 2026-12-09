@@ -1,0 +1,8 @@
+# Writes to the terminal go through `crate::output` (`outln!`, `out!`, `errln!`, `err!`). The `std`
+# macros panic when the reader closes the pipe, and a release build aborts on that panic.
+disallowed-macros = [
+  { path = "std::print", reason = "use crate::output::out!: print! panics on a closed pipe" },
+  { path = "std::println", reason = "use crate::output::outln!: println! panics on a closed pipe" },
+  { path = "std::eprint", reason = "use crate::output::err!: eprint! panics on a closed pipe" },
+  { path = "std::eprintln", reason = "use crate::output::errln!: eprintln! panics on a closed pipe" },
+]

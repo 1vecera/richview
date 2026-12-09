@@ -32,10 +32,14 @@
   /* The colophon stays with the last block only when that block is text: a chart or table never
      leaves half a page empty to keep a one-line colophon beside it (the colophon then opens the
      last page alone). */
-  .rv-report__body:has(> :is(p, ul, ol, blockquote, .rv-callout, .rv-metric):last-child) + .rv-report__footer { break-before: avoid; }
+  .rv-report__body:has(> :is(p, ul, ol, blockquote, .rv-callout, .rv-metric):last-child) + .rv-footer--small { break-before: avoid; }
+  /* The big footer stays whole on one page and is not kept with the last block: asking for both made
+     Chrome split it across two pages. Its mark stands under its legal line, as on a phone. */
+  .rv-footer--big .rv-footer__line { flex-direction: column; align-items: flex-start; gap: .5rem; }
+  .rv-footer--big .rv-footer__mark { margin-inline-start: 0; }
   /* The colophon's link is 80 % opaque on a screen; on paper its grey is its own, as an opacity would
      make Chrome draw it as a transparency group, a form the PDF checks do not take for a drawing. */
-  .rv-report .rv-report__colophon a { opacity: 1; }
+  .rv-report .rv-report__colophon a, .rv-footer__mark a { opacity: 1; }
   .rv-report__body :is(p, li) { orphans: 3; widows: 3; }
   .rv-report__body > .rv-keep { display: block; max-width: 100%; }
   .rv-keep > .rv-chart { margin-bottom: calc(var(--rv-line) * .25); }

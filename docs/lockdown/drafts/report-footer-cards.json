@@ -1,0 +1,113 @@
+{
+  "id": "drafts-report-footer",
+  "title": "Draft cards: a report ends with a footer, and the reading-progress line goes",
+  "status": "draft",
+  "summary": "Draft cards proposing that every report ends with a small footer and may end with a big one written under a `footer` key in a style file or the frontmatter (DRAFT-47), and that the reading-progress line and its `progress` key are removed (DRAFT-48), written under DEL-06 because FEA-RP-06 and STY-04 decide a one-line colophon and nothing else, and FEA-RP-64 decided the bar. DRAFT-47 belongs in part 04b beside FEA-RP-06 and amends it and STY-04; DRAFT-48 belongs there beside FEA-RP-63 and adds a row to TYP-83. Neither is in a part file yet.",
+  "items": [
+    {
+      "id": "DRAFT-47",
+      "part": "04b-features-report",
+      "kind": "feature",
+      "importance": "key",
+      "refId": "F-REPORT-FOOTER",
+      "component": "C-RICHVIEW-CORE",
+      "group": "Document and header",
+      "title": "A report ends with a footer: small by default, big when a company asks for one",
+      "question": "Does every report end with a small footer that scrolls with the page, can an author ask for a big one with a company's name or logo, address, contact lines and own sections of links, and where do they write it?",
+      "why": "FEA-RP-06 ends every report with one line, \"Made with RichView\", under a rule, and nothing else. Daniel read a report beside the Financial Times on 7 December and wanted two things from its end: a normal footer that scrolls with the page, carrying a name such as RichView's and a link, \"or something that you can customize\"; and a big footer that \"tells the company, its address and everything\" so that a report \"feels official\", with \"custom footer sections if you want\". He shows reports to colleagues. The header of 4 December (STY-72) already lets a house style file carry a company's name or logo across all its reports and a report override it; the footer should follow that, and stay inside the validated vocabulary (INT-28, ARC-12, ARC-13).",
+      "proposed": "**Every report ends with a small footer, and an author can ask for a big one. Both are written in a style file or in the frontmatter under one key, `footer`.**\n\n- **The small footer** is the last thing inside the article, on the text's measure, under a hairline: the owner's `name`, linked with `link` when given, on the left and \"Made with RichView\" on the right, in the style's soft ink. It scrolls with the page; nothing is fixed to the window. `colophon: hide` removes the mark as before (FEA-RP-06, STY-04); a name keeps the line, and with neither there is no footer.\n- **The big footer** is a band after the article, edge to edge. Its first column is the company: the name, or the company's logo where the style has one for the header, at four fifths of the header's size with the name as its alternative text; then the `address` lines and the `contact` lines. Beside it stand up to six `sections`, each a `heading` and up to twelve `links`. Under them, past a hairline, stand the `legal` line on the left and the RichView mark; on a phone the columns stack and everything shares one left edge, the mark under the legal line.\n- **When it is big.** An `address`, `contact` or `sections` makes it big; `size: big` or `size: small` forces one whatever else is set; a bare word, `footer: big`, says it in one.\n- **One container.** The band's content stands in the same container as the pinned header, with the same left and right edges at every width, so a company's name stands under its name.\n- **Where it is written.** `footer` in a style file travels with a house style; in the frontmatter it replaces the style's field by field, and a list replaces the whole list, as other style keys do.\n- **Validated vocabulary only.** Every value is plain text of a stated length on one line: a name, a line or a link text up to 120 characters, a heading up to 60, the legal line up to 300, up to six address lines, six contact lines and six sections of twelve links. A link is an absolute `http`, `https`, `mailto` or `tel` address of up to 500 characters with no credentials, and passes the test of the report's own links (INT-28) at the style and again where the footer is written; a refused link is reported as `security.link` at its field, its text stays unlinked and the rest of the footer renders. No HTML, CSS, script or SVG is accepted from any source.\n- **Print and PDF.** Paper prints the footer under the last block with no band fill, and keeps it whole on one page; the colophon's rule that it shares a page with the last block stays (FEA-RP-43).\n- **Wrapper pages.** A page that wraps a report and has a footer of its own, such as a docs page, shows one footer; the page's own.\n- **Decks.** A deck's last slide keeps its colophon; the slides builder decides the rest.",
+      "options": [
+        {
+          "label": "A small footer for all and a big one on request, under one `footer` key, as proposed",
+          "detail": "One vocabulary in a style file and in the frontmatter, the same override as the header's, validated like every other author link. The cost is a new key with seven fields and their limits."
+        },
+        {
+          "label": "Only the small footer, with a name and a link",
+          "detail": "Smaller: no new layout. It does not give the company's address, contacts and sections that Daniel asked for."
+        },
+        {
+          "label": "Footer sections as Markdown at the end of the report",
+          "detail": "No new vocabulary, but every report repeats its company's footer, and a house style cannot carry it."
+        }
+      ],
+      "recommendation": "A small footer for all and a big one on request, under one `footer` key, as proposed: it is what Daniel asked for, it follows the header's route through the house style, and it keeps the vocabulary closed.",
+      "confidence": "stated",
+      "sources": [
+        {
+          "label": "Daniel's dictation beside the Financial Times: the bottom line goes, a scrolling footer with a name and a link, a big footer with the company and its address, and custom sections",
+          "ref": "tmp/team/dec7/brief-report-footer.md (frames a4440a3b/01.png to 05.png)",
+          "date": "2026-12-07"
+        },
+        {
+          "label": "The coordinator's confirmations at checkpoint 1: the band after the article and edge to edge, the key `footer` with `size` and `legal`, the progress line off decks too",
+          "ref": "tmp/team/dec7/brief-report-footer.md",
+          "date": "2026-12-07"
+        },
+        {
+          "label": "The report header that carries a company's name or logo, written in a house style file and overridden per report",
+          "ref": "STY-72",
+          "date": "2026-12-04"
+        },
+        {
+          "label": "The colophon and its setting",
+          "ref": "FEA-RP-06, STY-04",
+          "date": "2026-10-16"
+        },
+        {
+          "label": "Print keeps the colophon with the last block",
+          "ref": "FEA-RP-43",
+          "date": "2026-10-16"
+        },
+        {
+          "label": "No raw HTML, CSS or script from any source; links are checked",
+          "ref": "INT-28, ARC-12, ARC-13",
+          "date": "2026-10-16"
+        }
+      ],
+      "conflicts": "FEA-RP-06 says a report ends with one small colophon under a rule and that a style switches it off; it becomes the small footer's right-hand mark, and a report may now also end with a band. STY-04 describes the colophon as one line \"under the footer rule\" in `size-small`; the footer's line keeps that look and gains the owner on its left. STY-31 puts the footer's rule on the 880 px column; the big band is the one part of a report wider than the column, by design. FEA-RP-65 puts a colophon on a deck's last slide; this card leaves it to the slides builder.\n\nNames the build assumed on unanswered ground: the key `footer`; the field names `size` and `legal`; the limits above; the placement after the article; the logo at four fifths of the header's size."
+    },
+    {
+      "id": "DRAFT-48",
+      "part": "04b-features-report",
+      "kind": "decision",
+      "importance": "important",
+      "refId": "D-REPORT-NO-PROGRESS-LINE",
+      "component": "C-RICHVIEW-CORE",
+      "group": "Document and header",
+      "title": "A report shows no reading-progress line, and the `progress` key is retired",
+      "question": "Does the bar along the bottom of the window that showed how far a reader had scrolled go, from reports and from decks, and how does the `progress` key fail?",
+      "why": "FEA-RP-64 gave every report a 3 px bar along the bottom of the window, filled with the share of the page scrolled, on by default (the card is recorded as assumed, with the table of contents of FEA-RP-63). Daniel, reading a report on 7 December: \"this bottom line has to go ... people can see by scrolling how deep they are in the web page, so it's just an additional thread.\" The same thread, he said, belongs on slides. The browser's own scroll bar already says it, and the line took the one fixed strip of the window that a footer now needs to be free.",
+      "proposed": "**No report and no deck draws the reading-progress line.** The markup, its rules, its scripts and its tests go, and nothing is fixed to the bottom edge of the window.\n\n- **The `progress` key** is retired under TYP-83: `progress: true` or `false` in a report's frontmatter fails with `frontmatter.renamed`, an error whose fix says to remove the line and names the footer; the migration removes it.\n- **The table of contents** (FEA-RP-63) stays, as does `toc: false`.\n- **Slides.** The line goes from decks too. The slides builder removes what is left in the stage's rules and in FEA-RP-65's text, which still names a progress bar that fills as slides pass.",
+      "options": [
+        {
+          "label": "Remove the line and retire the key, as proposed",
+          "detail": "Daniel's words; the page stays quiet, and an old `progress` line says what to do."
+        },
+        {
+          "label": "Keep the bar and switch it off by default",
+          "detail": "No break for authors, but a feature nobody uses stays in every report's code and tests."
+        }
+      ],
+      "recommendation": "Remove the line and retire the key, as proposed: it is what Daniel asked for, and a retired key never fails silently.",
+      "confidence": "stated",
+      "sources": [
+        {
+          "label": "Daniel's dictation beside the Financial Times: the bottom line goes, a scrolling footer with a name and a link, a big footer with the company and its address, and custom sections",
+          "ref": "tmp/team/dec7/brief-report-footer.md (frames a4440a3b/01.png to 05.png)",
+          "date": "2026-12-07"
+        },
+        {
+          "label": "The coordinator's confirmations at checkpoint 1: the band after the article and edge to edge, the key `footer` with `size` and `legal`, the progress line off decks too",
+          "ref": "tmp/team/dec7/brief-report-footer.md",
+          "date": "2026-12-07"
+        },
+        {
+          "label": "The breaking-change catalogue: a retired name fails with a diagnostic that names the fix",
+          "ref": "TYP-83",
+          "date": "2026-10-26"
+        }
+      ],
+      "conflicts": "FEA-RP-64, recorded as assumed in the private list, is retired by this card. TYP-83's table gains one row, `progress`. FEA-RP-65 describes a deck's progress bar and is the slides builder's card to amend.\n\nNames the build assumed on unanswered ground: the diagnostic `frontmatter.renamed` and the wording of its fix for `progress`."
+    }
+  ]
+}

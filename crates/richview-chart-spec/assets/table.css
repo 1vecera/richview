@@ -22,8 +22,8 @@
    scrolls; a long table's folded rows scroll with its columns. */
 [data-rv-cues] { display: grid; grid-template-columns: 0 minmax(100%, max-content) 0; }
 [data-rv-cues] > * { grid-column: 2; }
-[data-rv-cues] > :not(table, p, button) { contain: inline-size; }
-[data-rv-cues] > :is(p, button), [data-rv-cues] > details > summary {
+[data-rv-cues] > :not(table, p, button, .rv-chart__table-line) { contain: inline-size; }
+[data-rv-cues] > :is(p, button, .rv-chart__table-line), [data-rv-cues] > details > summary {
   position: sticky; inset-inline-start: 0; z-index: 2; justify-self: start; width: fit-content; max-width: var(--rv-box-w, 100%);
 }
 [data-rv-cues]::before, [data-rv-cues]::after {
@@ -48,3 +48,12 @@
 .rv-report__body td.center, .rv-report__body th.center { text-align: center; }
 .rv-table { overflow-x: auto; }
 .rv-table table { width: 100%; margin: 0; }
+/* A chart's Table is the one table that scrolls down inside its own box (FEA-CH-45). Its heading row stays
+   at the top of the box while the rows pass under it, on the surface the box sits on (--rv-table-surface:
+   the page's, unless a style shades the figure), whole as the row is drawn, so a style's rule under it, a
+   pencil stroke too, stays one line. Only the surface is set here: the style's own background goes on
+   under it. A collapsed border stays where the table was laid out and would scroll away from the pinned
+   row, so each cell keeps its own rule instead, which looks the same. The box has the line above the table
+   and its margin, so the table has none. */
+.rv-chart__table table { margin: 0; border-collapse: separate; border-spacing: 0; }
+.rv-chart__table table thead { position: sticky; top: 0; background-color: var(--rv-table-surface, var(--rv-bg)); }

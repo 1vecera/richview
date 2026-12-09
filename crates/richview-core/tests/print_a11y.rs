@@ -100,7 +100,7 @@ fn the_page_has_landmarks_focus_rings_reduced_motion_and_header_scopes() {
     let html = render("---\ntitle: T\n---\n\n| a | b |\n|---|---|\n| 1 | 2 |\n").html;
     assert!(html.contains("<header class=\"rv-report__header\">"));
     assert!(html.contains("<main class=\"rv-report__body\">"));
-    assert!(html.contains("<footer class=\"rv-report__footer\">"));
+    assert!(html.contains("<footer class=\"rv-footer rv-footer--small\">"));
     assert!(html.contains("<th scope=\"col\">a</th>"), "{html}");
     assert!(html.contains("<th scope=\"col\">b</th>"));
     assert!(

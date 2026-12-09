@@ -17,6 +17,10 @@ const FLATTEST: f64 = 6.0;
 /// The tallest panels a chart fills its box with; a box taller than that leaves room around it.
 const TALLEST: f64 = 0.8;
 
+/// A ratio flatter than any layout allows: the panel takes the least height the chart can have
+/// (its plot's floor and its lettering), the one a chart too tall for its box falls back to.
+const LEAST_RATIO: f64 = 1000.0;
+
 /// The least room a chart is fitted to; a slide that leaves less grows.
 const LEAST_ROOM: f64 = 120.0;
 
@@ -140,6 +144,22 @@ pub(super) fn fit(
         geometry,
         ratio: None,
     };
+    // A chart that fits nowhere is laid out as short as it can be, not at its own ratio, so
+    // its slide grows by what the chart cannot give up and no more.
+    let least = |v: &View, own: Geometry| {
+        let flat = v
+            .chart
+            .geometry_at_ratio(full, Some(LEAST_RATIO), hidden, zoom);
+        if flat.height + 0.5 < own.height {
+            Fitted {
+                width: full,
+                geometry: flat,
+                ratio: Some(LEAST_RATIO),
+            }
+        } else {
+            keep(own)
+        }
+    };
     if (own.height - room).abs() <= 0.5 {
         return keep(own);
     }
@@ -185,14 +205,14 @@ pub(super) fn fit(
         };
     }
     if full <= LEAST_WIDTH {
-        return keep(own);
+        return least(v, own);
     }
-    let (least_fits, least) = fits(v, LEAST_WIDTH);
-    if !least_fits {
-        return keep(own);
+    let (narrowest_fits, narrowest) = fits(v, LEAST_WIDTH);
+    if !narrowest_fits {
+        return least(v, own);
     }
     // The chart fits at `lo` and not at `hi`.
-    let (mut lo, mut hi, mut found) = (LEAST_WIDTH, full, least);
+    let (mut lo, mut hi, mut found) = (LEAST_WIDTH, full, narrowest);
     while hi - lo > 2.0 {
         let mid = ((lo + hi) / 2.0).floor();
         match fits(v, mid) {

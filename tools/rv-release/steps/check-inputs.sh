@@ -80,7 +80,7 @@ check "public-main font inventory and private scan describe $BEFORE8 (in ${SCANS
 check 'prepare-source.sh exists' test -s "$PREPARE_SOURCE"
 check 'Docker wrapper for Lenovo has its pinned digest' test "$(hashfile "$L/lenovo-bin/docker")" = "$(dget .pins.dockerSha256)"
 if jq -e '.worker.keptAfterFailedCheck' "$D" >/dev/null 2>&1; then
-  # The previous deploy failed its live check and Daniel kept it (the descriptor names his answer): the offline half of the kept-baseline check, the same code
+  # The previous deploy failed its live route check, or its 42-verify failed only on the playing home pictures, and Daniel kept it (the descriptor names his answer): the offline half of the kept-baseline check, the same code
   # the site's checks stage runs. The live half (the deployment listing) runs in 40-dry-run, which records it.
   check "the previous site deploy was kept by Daniel's recorded answer ($(dget .worker.keptAfterFailedCheck.ask)) and matches the baseline Worker" "$node" --input-type=module -e "
 import {readFileSync} from 'node:fs'; import {checkKeptOffline} from '$KITROOT/lib/baseline.mts';

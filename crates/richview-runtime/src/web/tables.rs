@@ -12,8 +12,11 @@
 //! many it kept. The static page has no field, so no control is dead before the runtime starts.
 //! Sorting and filtering arrange the rows through one function, so each keeps the other.
 //!
-//! Every table block gets two tools (DRAFT-33): Expand, which opens the table at the width of the
-//! window in a dialog and returns it to its place on Close or Escape, and Download, which saves
+//! Every table block gets two tools (DRAFT-33): Expand, which opens the table in a dialog that
+//! covers the window, its title, tools and headings standing at the top while the rows of a table
+//! that fills it scroll, and a shorter table standing in the window's middle with room around its
+//! rows (`compose_view`), and returns it to its place on Close, Escape or the browser's Back, and
+//! Download, which saves
 //! every row the author's data has, in the author's order, as a CSV or an Excel workbook. The
 //! rows are read from the page and written by `richview_chart::sheet`, which is pure.
 
@@ -459,6 +462,14 @@ fn sides(node: &Element) {
     if !node.has_attribute("data-rv-cues") {
         return;
     }
+    let more = more_sides(node);
+    if node.get_attribute("data-rv-more").as_deref() != Some(more) {
+        let _ = node.set_attribute("data-rv-more", more);
+    }
+}
+
+/// The sides of a box that scrolls sideways with more to show, as the reader sees them.
+fn more_sides(node: &Element) -> &'static str {
     let max = f64::from(node.scroll_width() - node.client_width());
     // Every engine counts a right-to-left box's scroll from 0 at its start down to -max.
     let at = f64::from(node.scroll_left()).abs();
@@ -474,14 +485,11 @@ fn sides(node: &Element) {
     } else {
         (behind, ahead)
     };
-    let more = match (left, right) {
+    match (left, right) {
         (true, true) => "left right",
         (true, false) => "left",
         (false, true) => "right",
         (false, false) => "",
-    };
-    if node.get_attribute("data-rv-more").as_deref() != Some(more) {
-        let _ = node.set_attribute("data-rv-more", more);
     }
 }
 
@@ -552,6 +560,9 @@ fn refit(changed: Changed) {
         };
         mark_scrollers();
         fit_folds(&folds);
+        for view in query_all("dialog.rv-table-dialog[open]") {
+            fit_view(&view);
+        }
     });
     let _ = window().request_animation_frame(next.unchecked_ref());
 }
@@ -1375,14 +1386,257 @@ fn arrange_block(wrap: &Element) {
     }
 }
 
-/// Open a table block at the width of the window. The block itself moves into a modal dialog
-/// that sits in its own parent, so the report's table styles still reach it, and a placeholder
-/// of its height keeps its place on the page. Sorting and filtering are the block's own, so they
-/// work as they did and the block comes back as it was left.
+/// The mark on the history entry an expanded table adds, so that the browser's Back closes it.
+const VIEW_ENTRY: &str = "rvTableView";
+
+thread_local! {
+    /// Steps back the runtime took itself, over the entry of a view closed by Close or Escape:
+    /// the `popstate` each of them brings closes nothing.
+    static OWN_BACKS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    /// Where the page stood when a table was expanded, to stand there again when it closes.
+    static RETURN_TO: std::cell::Cell<(f64, f64)> = const { std::cell::Cell::new((0.0, 0.0)) };
+}
+
+/// Whether the current history entry is an expanded table's.
+fn on_view_entry() -> bool {
+    window()
+        .history()
+        .ok()
+        .and_then(|h| h.state().ok())
+        .filter(|state| state.is_object())
+        .and_then(|state| js_sys::Reflect::get(&state, &VIEW_ENTRY.into()).ok())
+        .is_some_and(|mark| mark.is_truthy())
+}
+
+/// Gather an expanded block's title and line of tools (with the filter box, where it has one)
+/// into the head that stands at the top of the view, in their order.
+fn gather_head(wrap: &Element) {
+    let title = wrap
+        .query_selector(":scope > p.rv-table__title")
+        .ok()
+        .flatten();
+    let line = wrap
+        .query_selector(":scope > .rv-table__bar, :scope > .rv-table__filter")
+        .ok()
+        .flatten();
+    let Some(first) = title.clone().or_else(|| line.clone()) else {
+        return;
+    };
+    let head = el("div", "rv-table__head");
+    let _ = wrap.insert_before(&head, Some(&first));
+    for part in [title, line].into_iter().flatten() {
+        let _ = head.append_child(&part);
+    }
+}
+
+/// Put the head's parts back where they stood in the block, in their order.
+fn scatter_head(wrap: &Element) {
+    let Ok(Some(head)) = wrap.query_selector(":scope > .rv-table__head") else {
+        return;
+    };
+    while let Some(part) = head.first_element_child() {
+        let _ = wrap.insert_before(&part, Some(&head));
+    }
+    head.remove();
+}
+
+/// Mark an expanded view as it scrolls: `data-rv-scrolled` once its rows have moved under the
+/// headings, and the sides with more to show (`data-rv-more`) while its table is wider than the
+/// window.
+fn mark_view(dialog: &Element) {
+    if dialog.scroll_top() > 0 {
+        if !dialog.has_attribute("data-rv-scrolled") {
+            let _ = dialog.set_attribute("data-rv-scrolled", "");
+        }
+    } else {
+        let _ = dialog.remove_attribute("data-rv-scrolled");
+    }
+    if dialog.scroll_width() <= dialog.client_width() + 1 {
+        let _ = dialog.remove_attribute("data-rv-more");
+        return;
+    }
+    let more = more_sides(dialog);
+    if dialog.get_attribute("data-rv-more").as_deref() != Some(more) {
+        let _ = dialog.set_attribute("data-rv-more", more);
+    }
+}
+
+/// The share of a window's free height a table that does not fill it grows into; the rest is the
+/// margin it stands in.
+const VIEW_GROWS: f64 = 0.5;
+/// The most the rows' padding grows: 2.2 times the page's (`--rv-density`), so a row of one line
+/// at the page's density is at most about 1.6 times as tall as on the page.
+const VIEW_ROWS_MAX: f64 = 2.2;
+/// The most the block's type grows, once its rows have all the room they take: an eighth, which
+/// keeps a table's text under the page's own text size.
+const VIEW_TYPE_MAX: f64 = 1.125;
+/// The most room each column gains beside its neighbours, in the table's own em, reached together
+/// with the rows' most.
+const VIEW_COLUMN_EM: f64 = 1.25;
+/// Where a table that does not fill the window stands: 42 % of the room left over above it and 58 %
+/// under it, the optical middle, a little above the geometric one.
+const VIEW_ABOVE: f64 = 0.42;
+
+/// A length the browser computed, in pixels.
+fn computed_px(node: &Element, property: &str) -> f64 {
+    window()
+        .get_computed_style(node)
+        .ok()
+        .flatten()
+        .and_then(|s| s.get_property_value(property).ok())
+        .and_then(|v| v.trim_end_matches("px").parse::<f64>().ok())
+        .unwrap_or(0.0)
+}
+
+/// How many columns a table has, read from its last heading row, or its first row without one.
+fn columns(main: &Element) -> f64 {
+    let mut cells = query_all_in(main, ":scope > thead > tr:last-child > *");
+    if cells.is_empty() {
+        cells = query_all_in(main, ":scope > tbody > tr:first-child > *");
+    }
+    cells
+        .iter()
+        .map(|c| {
+            c.get_attribute("colspan")
+                .and_then(|n| n.parse::<f64>().ok())
+                .unwrap_or(1.0)
+        })
+        .sum::<f64>()
+        .max(1.0)
+}
+
+/// Compose an expanded table for the window it stands in. A table that fills the window keeps the
+/// page's rows and stands at the top, its head and headings standing while the rows scroll. One
+/// that does not fill it grows into half the height it leaves free: first its rows (their padding,
+/// up to `VIEW_ROWS_MAX`), then its type (up to `VIEW_TYPE_MAX`, and only as far as its widest
+/// line still fits the window), and its columns gain room in step with its rows (up to
+/// `VIEW_COLUMN_EM` each); the rest of the free height is the margin it stands in, 42 % above
+/// (`VIEW_ABOVE`). Each of these grows from nothing with the free height, so the table does not
+/// jump as the window resizes between the two cases.
+///
+/// The table is measured with every row, the ones a filter hides too, so the view is composed for
+/// the whole table: a filter takes rows away under the head and the headings, which stand where
+/// they stood while the reader types. Measuring sets the rows' padding to the page's and twice
+/// it, read the growth from the difference, and sets the chosen values before the frame is drawn.
+fn compose_view(dialog: &HtmlElement, wrap: &Element, main: &Element) {
+    let style = dialog.style();
+    let set = |rows: f64, type_scale: f64| {
+        let _ = style.set_property("--rv-view-k", &format!("{rows}"));
+        let _ = style.set_property("--rv-view-t", &format!("{type_scale}"));
+    };
+    let height = |node: &Element| node.get_bounding_client_rect().height();
+    let width = |node: &Element| node.get_bounding_client_rect().width();
+    let window_height = f64::from(dialog.client_height());
+    let _ = dialog.set_attribute("data-rv-measure", "");
+    let _ = style.remove_property("--rv-view-table-w");
+    set(1.0, 1.0);
+    let tight = height(wrap);
+    let free = window_height - tight;
+    if free > 0.5 {
+        let table = height(main);
+        let natural = width(main);
+        set(2.0, 1.0);
+        let grow = (height(wrap) - tight).max(1.0);
+        let grow_table = (height(main) - table).max(1.0);
+        let room_w = f64::from(dialog.client_width()) - 2.0 * computed_px(wrap, "padding-left");
+        let room = VIEW_GROWS * free;
+        let rows = 1.0 + (VIEW_ROWS_MAX - 1.0).min(room / grow);
+        let rest = room - grow * (rows - 1.0);
+        // Type grows only while the widest line still fits, with a margin for the few pixels a
+        // larger size's glyphs do not scale by.
+        let mut type_scale = 1.0
+            + (VIEW_TYPE_MAX - 1.0)
+                .min(rest / (table + grow_table * (rows - 1.0)))
+                .min(0.97 * room_w / natural.max(1.0) - 1.0)
+                .max(0.0);
+        set(rows, type_scale);
+        let mut wide = width(main);
+        if type_scale > 1.0 && wide >= room_w - 1.0 {
+            // It met the window's edge after all, where its text would wrap: half the step.
+            type_scale = 1.0 + (type_scale - 1.0) / 2.0;
+            set(rows, type_scale);
+            wide = width(main);
+        }
+        let em = computed_px(main, "font-size");
+        let extra = (room_w - 8.0 - wide)
+            .min(columns(main) * VIEW_COLUMN_EM * em * (rows - 1.0) / (VIEW_ROWS_MAX - 1.0));
+        if extra > 0.5 {
+            let _ = style.set_property("--rv-view-table-w", &format!("{}px", wide + extra));
+        }
+    }
+    let block = height(wrap);
+    let _ = dialog.remove_attribute("data-rv-measure");
+    let above = ((window_height - block) * VIEW_ABOVE).max(0.0);
+    let _ = style.set_property("--rv-view-top", &format!("{above}px"));
+}
+
+/// Measure what an expanded view's rules take from its layout, once it is composed for its
+/// window (`compose_view`): the table's width, which the head and the lines under the table share
+/// (`--rv-view-w`); the head's height, under which the headings stand (`--rv-head-h`); and the
+/// style's rule under the headings, which the view draws under the standing headings once the
+/// rows move, read from the last heading cell (`data-rv-head-rule`, absent where the style draws
+/// no such border).
+fn fit_view(dialog: &Element) {
+    let Some(html) = dialog.dyn_ref::<HtmlElement>() else {
+        return;
+    };
+    let Ok(Some(wrap)) = dialog.query_selector(":scope > .rv-table") else {
+        return;
+    };
+    let style = html.style();
+    if let Ok(Some(main)) = wrap.query_selector(":scope > table") {
+        compose_view(html, &wrap, &main);
+        let width = main.get_bounding_client_rect().width();
+        let _ = style.set_property("--rv-view-w", &format!("{width}px"));
+        let rule = main
+            .query_selector("thead > tr:last-child > :last-child")
+            .ok()
+            .flatten()
+            .and_then(|cell| window().get_computed_style(&cell).ok().flatten())
+            .and_then(|s| {
+                Some((
+                    s.get_property_value("border-bottom-style").ok()?,
+                    s.get_property_value("border-bottom-width").ok()?,
+                    s.get_property_value("border-bottom-color").ok()?,
+                ))
+            })
+            .filter(|(kind, width, _)| {
+                !matches!(kind.as_str(), "none" | "hidden") && width.as_str() != "0px"
+            });
+        match rule {
+            Some((_, width, colour)) => {
+                let _ = style.set_property("--rv-head-rule-w", &width);
+                let _ = style.set_property("--rv-head-rule-colour", &colour);
+                let _ = dialog.set_attribute("data-rv-head-rule", "");
+            }
+            None => {
+                let _ = dialog.remove_attribute("data-rv-head-rule");
+            }
+        }
+    }
+    if let Ok(Some(head)) = wrap.query_selector(":scope > .rv-table__head") {
+        let height = head.get_bounding_client_rect().height();
+        let _ = style.set_property("--rv-head-h", &format!("{height}px"));
+    }
+    mark_view(dialog);
+}
+
+/// Open a table block in a view that covers the window. The block itself moves into a modal
+/// dialog that sits in its own parent, so the report's table styles still reach it, and a
+/// placeholder of its height keeps its place on the page. Sorting and filtering are the block's
+/// own, so they work as they did and the block comes back as it was left. The page stops
+/// scrolling, keeping its scrollbar's room, and the view has an entry in the history, so the
+/// browser's Back closes it.
 fn expand(wrap: &Element) {
     let Some(parent) = wrap.parent_node() else {
         return;
     };
+    RETURN_TO.with(|at| {
+        at.set((
+            window().scroll_x().unwrap_or(0.0),
+            window().scroll_y().unwrap_or(0.0),
+        ))
+    });
     let hold = el("div", "rv-table-hold");
     let _ = hold.set_attribute("aria-hidden", "true");
     let _ = hold.style().set_property(
@@ -1411,24 +1665,65 @@ fn expand(wrap: &Element) {
     // all of it, as one table: the folded rows join the main body and the fold goes (arrange).
     arrange_block(wrap);
     name_expand(wrap, true);
+    gather_head(wrap);
+    // A window that shows a scrollbar keeps its room while the page stops scrolling, so nothing
+    // on the page moves; an overlay scrollbar takes none.
+    if let Some(root) = document().document_element() {
+        let window_width = window()
+            .inner_width()
+            .ok()
+            .and_then(|w| w.as_f64())
+            .unwrap_or(0.0);
+        if window_width - f64::from(root.client_width()) > 0.5 {
+            let _ = root.class_list().add_1("rv-scroll-gutter");
+        }
+    }
     let _ = dialog.show_modal();
     let _ = document()
         .body()
         .map(|b| b.class_list().add_1("rv-scroll-locked"));
+    if let Ok(history) = window().history() {
+        let entry = js_sys::Object::new();
+        let _ = js_sys::Reflect::set(&entry, &VIEW_ENTRY.into(), &JsValue::TRUE);
+        let _ = history.push_state(&entry, "");
+    }
     let element: Element = dialog.clone().into();
+    let view = element.clone();
     on(&element.clone().into(), "cancel", move |event| {
         event.prevent_default();
         collapse(&element);
     });
+    let scrolled = view.clone();
+    on(&view.into(), "scroll", move |_| mark_view(&scrolled));
+    // Measured now, so the first frame of the view already has its head and headings in place.
+    fit_view(&dialog.clone().into());
     refit(Changed::Table(wrap));
     if let Ok(Some(button)) = wrap.query_selector(".rv-table__action--expand") {
         focus(&button);
     }
 }
 
-/// Close an expanded table: the block returns to its place and the page is as it was.
+/// Close an expanded table by Close or Escape: the view closes and its history entry goes, so
+/// the reader's Back leads where it led before the table was expanded.
 fn collapse(dialog: &Element) {
+    close_view(dialog);
+    if on_view_entry()
+        && let Ok(history) = window().history()
+    {
+        OWN_BACKS.with(|n| n.set(n.get() + 1));
+        if history.back().is_err() {
+            OWN_BACKS.with(|n| n.set(n.get().saturating_sub(1)));
+        }
+    }
+}
+
+/// Close an expanded table: the block returns to its place and the page is as it was, standing
+/// where it stood when the table was expanded.
+fn close_view(dialog: &Element) {
     let wrap = dialog.query_selector(":scope > .rv-table").ok().flatten();
+    if let Some(wrap) = &wrap {
+        scatter_head(wrap);
+    }
     let hold = dialog
         .previous_element_sibling()
         .filter(|h| h.class_list().contains("rv-table-hold"));
@@ -1456,8 +1751,20 @@ fn collapse(dialog: &Element) {
     let _ = document()
         .body()
         .map(|b| b.class_list().remove_1("rv-scroll-locked"));
+    if let Some(root) = document().document_element() {
+        let _ = root.class_list().remove_1("rv-scroll-gutter");
+    }
+    // The block comes back as wide as the view left its labels until the next frame measures them
+    // again, and a browser that anchors its scroll would move the page for that frame's change:
+    // the page stands where it stood, now and after that frame.
+    let (x, y) = RETURN_TO.with(std::cell::Cell::get);
+    window().scroll_to_with_x_and_y(x, y);
     if let Some(wrap) = wrap {
         refit(Changed::Table(&wrap));
+        let again = wasm_bindgen::closure::Closure::once_into_js(move || {
+            window().scroll_to_with_x_and_y(x, y);
+        });
+        let _ = window().request_animation_frame(again.unchecked_ref());
         if let Ok(Some(button)) = wrap.query_selector(".rv-table__action--expand") {
             focus(&button);
         }
@@ -1544,7 +1851,10 @@ fn add_actions() {
             }
         }
     });
-    // Escape folds the formats first, and a second one closes an expanded table.
+    // Escape folds the formats first, and a second one closes an expanded table. It folds the
+    // open menu wherever the key arrives from: Safari does not focus a button on a click, so a
+    // menu the pointer opened has no focus in it and the key arrives from the page. A text field
+    // keeps its own Escape (the filter box empties first).
     on(&target, "keydown", |event| {
         let Some(key) = event.dyn_ref::<web_sys::KeyboardEvent>() else {
             return;
@@ -1552,16 +1862,37 @@ fn add_actions() {
         if key.key() != "Escape" {
             return;
         }
-        let Some(target) = event.target().and_then(|t| t.dyn_into::<Element>().ok()) else {
-            return;
-        };
-        if let Ok(Some(menu)) = target.closest(".rv-table__download")
-            && let Ok(Some(button)) = menu.query_selector(".rv-table__action--download")
-            && button.get_attribute("aria-expanded").as_deref() == Some("true")
+        let in_field = event
+            .target()
+            .and_then(|t| t.dyn_into::<Element>().ok())
+            .and_then(|t| {
+                t.closest("input, textarea, select, [contenteditable]")
+                    .ok()
+                    .flatten()
+            })
+            .is_some();
+        if !in_field
+            && let Some(button) =
+                query_all(".rv-table__download button[aria-expanded=true]").first()
         {
             event.prevent_default();
-            set_formats(&button, false);
-            focus(&button);
+            set_formats(button, false);
+            focus(button);
+        }
+    });
+    // The browser's Back closes an expanded table; a step back the runtime took itself, after
+    // Close or Escape, closes nothing.
+    on(&window().into(), "popstate", |_| {
+        let own = OWN_BACKS.with(|n| {
+            let k = n.get();
+            n.set(k.saturating_sub(1));
+            k > 0
+        });
+        if own {
+            return;
+        }
+        if let Ok(Some(view)) = document().query_selector("dialog.rv-table-dialog[open]") {
+            close_view(&view);
         }
     });
 }

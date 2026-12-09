@@ -93,7 +93,69 @@ function docsSource(source: string) {
   source = source.replace(/<!-- windows-preview:start -->([\s\S]*?)<!-- windows-preview:end -->/g, (_, body) => windowsShips ? body : '');
   source = source.replace(/<!-- windows-unsupported:start -->([\s\S]*?)<!-- windows-unsupported:end -->/g, (_, body) => windowsShips ? '' : body);
   source = source.replaceAll('{{agent-prompt}}', siteModeExpectations(installEnabled, repositoryPublic).prompt);
-  return source;
+  return resultFrames(tableExamples(source));
+}
+
+// A fence line as the docs build reads one (`documentation/frames.rs`): its mark, length and info.
+function fenceLine(line: string) {
+  const trimmed = line.replace(/^ +/, '');
+  if (line.length - trimmed.length > 3) return undefined;
+  const match = trimmed.match(/^(`{3,}|~{3,})(.*)$/);
+  if (!match) return undefined;
+  const info = match[2].trim();
+  if (match[1][0] === '`' && info.includes('`')) return undefined;
+  return { mark: match[1][0], count: match[1].length, info };
+}
+
+function closesFence(line: string, mark: string, count: number) {
+  const found = fenceLine(line);
+  return !!found && found.mark === mark && found.count >= count && !found.info;
+}
+
+// The build replaces a `{{table:<name>}}` paragraph with a result frame of the example report's
+// first table and its source note.
+function tableExamples(source: string) {
+  return source.split('\n').map(line => {
+    const name = line.trimEnd().match(/^\{\{table:([^}]+)\}\}$/)?.[1];
+    if (!name) return line;
+    const lines = readFileSync(join(root, 'docs/public/examples', name, 'report.rmd'), 'utf8').split('\n');
+    let inside: { mark: string; count: number } | undefined;
+    for (let at = 0; at < lines.length; at++) {
+      if (inside) { if (closesFence(lines[at], inside.mark, inside.count)) inside = undefined; continue; }
+      const found = fenceLine(lines[at]);
+      if (!found) continue;
+      if (found.mark === '`' && found.info === 'table') {
+        const end = lines.findIndex((next, n) => n > at && closesFence(next, found.mark, found.count));
+        return '```result table wide source=closed\n' + lines.slice(at + 1, end).join('\n') + '\n```';
+      }
+      inside = found;
+    }
+    throw new Error(`the example ${name} needs a table block`);
+  }).join('\n');
+}
+
+// A top-level result fence shows its live block and, under it, the same text as a copyable `rmd`
+// block that keeps the fence lines; `source=none` shows the live block alone.
+function resultFrames(source: string) {
+  const lines = source.split('\n');
+  const out: string[] = [];
+  let inside: { mark: string; count: number } | undefined;
+  for (let at = 0; at < lines.length; at++) {
+    const line = lines[at];
+    if (inside) { if (closesFence(line, inside.mark, inside.count)) inside = undefined; out.push(line); continue; }
+    const found = fenceLine(line);
+    if (!found || found.mark !== '`' || found.info.split(/\s+/)[0] !== 'result') { if (found) inside = found; out.push(line); continue; }
+    const [, tag, ...options] = found.info.split(/\s+/);
+    const end = lines.findIndex((next, n) => n > at && closesFence(next, found.mark, found.count));
+    assert.ok(end > at, `result fence at line ${at + 1} is closed`);
+    const body = lines.slice(at + 1, end);
+    const ticks = '`'.repeat(found.count);
+    const longest = Math.max(0, ...body.map(text => text.trimStart().match(/^`*/)![0].length));
+    const outer = '`'.repeat(Math.max(found.count + 1, longest + 1, 4));
+    if (!options.includes('source=none')) out.push(`${outer}rmd`, `${ticks}${tag}`, ...body, ticks, outer);
+    at = end;
+  }
+  return out.join('\n');
 }
 
 // Rich-block fences are drawn as live blocks, not as code (richview-core's RICH_TAGS). A `code`

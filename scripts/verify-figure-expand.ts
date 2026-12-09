@@ -108,14 +108,22 @@ const source = '---\ntitle: Figure expansion\n---\n\n## A section heading\n\nThe
   + fence(chart)
   + fence({ ...chart, title: 'Independent facet panels', encoding: { ...chart.encoding, facet: 'panel' }, data: { inline: rows.map((row, index) => ({ ...row, panel: index ? 'Later' : 'Earlier' })) } })
   + fence({ ...chart, title: "Chart with no subtitle", subtitle: undefined });
+// The Table view (FEA-CH-45) is judged on a chart that has more rows than its box shows and a control, so
+// that its count line has a "Show all", beside a table block of the same kind of data.
+const longRows = Array.from({ length: 60 }, (_, index) => ({ id: `k${String(index + 1).padStart(2, '0')}`, group: index < 30 ? 'first' : 'second', value: Math.round((index + 1) * 37) / 10 }));
+const tableSource = '---\ntitle: Table view\n---\n\n## A section heading\n\nThe Table opens directly under its chart.\n'
+  + fence({ type: 'bar', title: 'Sixty rows under a control', subtitle: 'Two groups of thirty', data: { inline: longRows }, encoding: { x: 'id', y: 'value' }, controls: [{ kind: 'filter', id: 'group', field: 'group', label: 'Group', options: ['first', 'second'], initial: 'first', as: 'buttons' }] })
+  + `\n\`\`\`table\n${JSON.stringify({ data: { inline: longRows.slice(0, 6) }, columns: [{ key: 'id', label: 'id' }, { key: 'group', label: 'group' }, { key: 'value', label: 'value', format: 'number', align: 'right' }] })}\n\`\`\`\n`;
 for (const theme of buildThemes) {
-  const report = join(directory, theme);
-  mkdirSync(report);
-  const path = join(report, 'report.rmd');
-  writeFileSync(path, source);
-  execFileSync(cli, ['generate', path, '--style', theme], { cwd: root, stdio: 'pipe' });
+  for (const [name, text] of [[theme, source], [`${theme}-table`, tableSource]] as const) {
+    const report = join(directory, name);
+    mkdirSync(report);
+    const path = join(report, 'report.rmd');
+    writeFileSync(path, text);
+    execFileSync(cli, ['generate', path, '--style', theme], { cwd: root, stdio: 'pipe' });
+  }
 }
-const server = await serveStatic(Object.fromEntries(buildThemes.map(theme => [`/${theme}/`, join(directory, theme, 'Rendered')])));
+const server = await serveStatic(Object.fromEntries(buildThemes.flatMap(theme => [theme, `${theme}-table`].map(name => [`/${name}/`, join(directory, name, 'Rendered')]))));
 // Genuine runtime gaps stay failing assertions, collected so one gap does not hide the rest.
 const failures: string[] = [];
 const evidence: FigureEvidence = { engine: h.engine, browser: h.browser.version(), cases: [], errors: [] };
@@ -168,6 +176,113 @@ try {
     await page.mouse.move(2, 2);
     return seen;
   };
+  /**
+   * The Table view of a chart (FEA-CH-45), inline and in the expanded view, against the table block on the same
+   * page: it starts directly under the chart; its count and "Show all" are one compact line that belongs to it,
+   * with no empty band above or below; its headings stay at the top of its box while the rows scroll; and its
+   * type, spacing, rules and number alignment are the table block's. Returns what fails.
+   */
+  const tableView = async (view: Page, label: string, url: string) => {
+    const found: string[] = [];
+    await view.goto(url);
+    await view.waitForFunction(() => window.__richview);
+    await view.evaluate(() => window.__richview!.settled());
+    const figure = view.locator('figure[data-rv-chart]').first();
+    const read = (root: Locator) => root.evaluate(node => {
+      const box = node.querySelector<HTMLElement>('.rv-chart__table');
+      if (!box) return null;
+      const edges = (element: Element | null) => { if (!element) return null; const r = element.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
+      // One line of the report's rhythm, which scales every spacing the Table keeps.
+      const probe = document.createElement('div');
+      probe.style.cssText = 'position:absolute;visibility:hidden;height:var(--rv-line,1.75rem)';
+      box.append(probe);
+      const unit = probe.offsetHeight;
+      probe.remove();
+      const status = box.querySelector('.rv-chart__table-status'), head = box.querySelector('thead th'), above = box.previousElementSibling;
+      const properties = ['font-family', 'font-size', 'font-weight', 'line-height', 'color', 'letter-spacing', 'text-transform', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'border-bottom-width', 'border-bottom-style', 'border-bottom-color', 'text-align', 'font-variant-numeric', 'vertical-align'];
+      const look = (cell: Element | null) => cell && Object.fromEntries(properties.map(name => [name, getComputedStyle(cell).getPropertyValue(name)]));
+      const parts = (table: Element | null) => ({
+        head: look(table?.querySelector('thead th:not(.num)') ?? null), number: look(table?.querySelector('thead th.num') ?? null),
+        cell: look(table?.querySelector('tbody td:not(.num)') ?? null), value: look(table?.querySelector('tbody td.num') ?? null),
+      });
+      const dialog = node.closest('dialog');
+      return {
+        // The line's height is its tallest part: Show all, on its target (44 px in the expanded view on a touch screen).
+        unit, target: dialog && matchMedia('(pointer: coarse)').matches ? 44 : 32, turned: !!dialog?.hasAttribute('data-rv-turned'),
+        gap: box.getBoundingClientRect().top - above!.getBoundingClientRect().bottom,
+        box: edges(box), status: edges(status), all: edges(box.querySelector('.rv-chart__all')), head: edges(head),
+        statusMargin: status ? parseFloat(getComputedStyle(status).marginBottom) : null,
+        statusText: status?.textContent ?? null, scrolls: box.scrollHeight > box.clientHeight + 1,
+        chart: parts(box.querySelector('table')), block: parts(document.querySelector('.rv-report__body div.rv-table table')),
+      };
+    });
+    // The headings stay in the box while the rows pass under them: scrolled far down, a heading is still
+    // inside the box and is what shows at its centre, on a surface of its own (its row's).
+    const pin = (root: Locator) => root.evaluate(node => {
+      const box = node.querySelector<HTMLElement>('.rv-chart__table')!;
+      box.scrollIntoView({ block: 'center' });
+      const out: { at: number; inside: boolean; hit: boolean; opaque: boolean }[] = [];
+      for (const share of [.35, 1]) {
+        box.scrollTop = (box.scrollHeight - box.clientHeight) * share;
+        const head = box.querySelector('thead th')!, h = head.getBoundingClientRect(), b = box.getBoundingClientRect();
+        // What paints highest over the heading's centre among the Table's own parts is the heading, not a row.
+        const hit = document.elementsFromPoint(h.left + h.width / 2, h.top + h.height / 2).find(e => box.contains(e));
+        const colour = getComputedStyle(head.closest('thead')!).backgroundColor.match(/[\d.]+/g)?.map(Number) ?? [];
+        out.push({
+          at: Math.round(box.scrollTop),
+          inside: h.top >= b.top - 1 && h.bottom <= b.bottom + 1 && h.left >= b.left - 1 && h.right <= b.right + 1,
+          hit: !!hit && head.contains(hit), opaque: colour.length < 4 || colour[3] >= .99,
+        });
+      }
+      box.scrollTop = 0;
+      return out;
+    });
+    const judge = (where: string, v: NonNullable<Awaited<ReturnType<typeof read>>>, pinned: Awaited<ReturnType<typeof pin>>, phone: boolean) => {
+      if (!v.scrolls) found.push(`${label} ${where}: the Table needs more rows than its box holds to be judged`);
+      for (const p of pinned) if (!p.inside || !p.hit || !p.opaque) found.push(`${label} ${where}: scrolled to ${p.at}, the Table's headings do not stay at the top of its box: ${JSON.stringify(p)}`);
+      if (!v.statusText?.includes('of 60 observations') || !v.all) found.push(`${label} ${where}: the count line and "Show all" are not there: ${v.statusText}`);
+      // A turned dialog's boxes are on the screen, which is a quarter turn from the page: the rest reads them upright.
+      if (v.turned) return;
+      // Under the chart, whatever the chart's box ends in (its frame or a legend set below it), by a rule's gap.
+      if (v.gap < 0 || v.gap > v.unit * .5) found.push(`${label} ${where}: the Table starts ${Math.round(v.gap)} px under the chart, which is not directly under it (a line is ${Math.round(v.unit)} px)`);
+      if (!v.status || !v.all || !v.head || !v.box) return;
+      // No band under the count: a paragraph's own margin once set one, from the report's rule.
+      if (v.statusMargin! > 1) found.push(`${label} ${where}: the count line keeps a ${v.statusMargin} px margin under it`);
+      // The count and "Show all" share a line wherever both fit it, and the Table has no band above the line.
+      const middle = (r: { top: number; bottom: number }) => (r.top + r.bottom) / 2;
+      const shared = v.all.left >= v.status.right - 1 && Math.abs(middle(v.all) - middle(v.status)) <= 4;
+      if (!phone && !shared) found.push(`${label} ${where}: "Show all" does not share the count's line: ${JSON.stringify({ status: v.status, all: v.all })}`);
+      if (v.status.top - v.box.top > v.unit * .5) found.push(`${label} ${where}: ${Math.round(v.status.top - v.box.top)} px of empty band above the count line`);
+      // From the box's top to the headings: one compact line, or two where the width cannot hold both.
+      const lines = shared ? 1 : 2, band = v.head.top - v.box.top, each = Math.max(v.unit * 1.3, v.target);
+      if (band > lines * each + v.unit * .4) found.push(`${label} ${where}: the headings start ${Math.round(band)} px under the box's top, more than ${lines} compact line(s) of ${Math.round(each)} px`);
+    };
+    const same = (where: string, v: NonNullable<Awaited<ReturnType<typeof read>>>) => {
+      for (const part of ['head', 'number', 'cell', 'value'] as const) {
+        const own = v.chart[part], block = v.block[part];
+        if (!own || !block) { found.push(`${label} ${where}: the ${part} cell is missing from the Table or the table block`); continue; }
+        const differ = Object.keys(block).filter(name => own[name] !== block[name]);
+        if (differ.length) found.push(`${label} ${where}: the Table's ${part} cell is not set like the table block's: ${JSON.stringify(differ.map(name => [name, own[name], block[name]]))}`);
+      }
+    };
+    const phone = view.viewportSize()!.width <= 600;
+    await figure.getByRole('button', { name: 'Table', exact: true }).click(); await settled(view);
+    await view.evaluate(() => window.__richview!.settled());
+    const inline = await read(figure);
+    if (!inline) return [`${label}: the Table did not open under the chart`];
+    judge('inline', inline, await pin(figure), phone);
+    same('inline', inline);
+    await figure.getByRole('button', { name: 'Table', exact: true }).click(); await settled(view);
+    await figure.getByRole('button', { name: 'Expand', exact: true }).click(); await settled(view);
+    const dialog = view.locator('dialog.rv-chart-dialog[open]');
+    await dialog.getByRole('button', { name: 'Table', exact: true }).click(); await settled(view);
+    await view.evaluate(() => window.__richview!.settled());
+    const expanded = await read(dialog);
+    if (!expanded) found.push(`${label}: the expanded view's Table did not open`);
+    else { judge('expanded', expanded, await pin(dialog), phone); same('expanded', expanded); }
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click(); await settled(view);
+    return found;
+  };
   for (const theme of themes) for (const width of FIGURE_WIDTHS) {
     if (!wants(`theme/${theme}/${width}`)) continue;
     await page.setViewportSize({ width, height: 1000 });
@@ -179,7 +294,7 @@ try {
     // must not shrink them to their content, and a measure in ch must not widen a heading.
     const edges = await page.evaluate(() => {
       const left = (selector: string) => { const node = document.querySelector(selector); return node ? Math.round(node.getBoundingClientRect().left) : null; };
-      return { header: left('.rv-report__header'), heading: left('.rv-report__body h2'), prose: left('.rv-report__body > p'), footer: left('.rv-report__footer') };
+      return { header: left('.rv-report__header'), heading: left('.rv-report__body h2'), prose: left('.rv-report__body > p'), footer: left('.rv-footer') };
     });
     for (const [name, edge] of Object.entries(edges)) if (edge !== null) assert.ok(Math.abs(edge - edges.prose!) <= 1, `${theme}/${width}: the ${name} starts at ${edge}, the prose at ${edges.prose}`);
     const figure = figures.first();
@@ -454,6 +569,7 @@ try {
     assert.equal(await page.evaluate(() => document.getAnimations().length), 0, 'Reduced motion has no width or entrance animation');
     await dialog.getByRole('button', { name: 'Close', exact: true }).click(); await settled(page);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
+    failures.push(...await tableView(page, `${theme}/${width}`, `${server.base}/${theme}-table/report.html`));
     evidence.cases.push({ theme, width, contracted: before.figure.width, expanded: expandedBox.width, turned: expandedBox.turned, lifecycle });
     if (selection.scope) completedCases.push(`theme/${theme}/${width}`);
   }
@@ -919,12 +1035,12 @@ try {
   const cuesOf = async (page: import('playwright').Page, box: Locator) => {
     const read = () => box.evaluate((node: Element) => {
       const cue = (side: string|null|undefined) => { const c = getComputedStyle(node, side); return { shown: c.content !== 'none' && parseFloat(c.opacity) > .99 && parseFloat(c.width) >= 16, opacity: c.opacity, width: c.width }; };
-      // What stands with the table, in the box's visible width: a chart Table's status line and
+      // What stands with the table, in the box's visible width: a chart Table's line of status and
       // Show all, a long table's "Showing 10 of 64 rows". A long table's folded rows scroll with
       // its columns: their fold starts where the table does.
       const b = node.getBoundingClientRect();
       const view = [b.left + node.clientLeft, b.left + node.clientLeft + node.clientWidth];
-      const kept = [...node.querySelectorAll(':scope > :is(p, button), :scope > details > summary')].filter(c => c.getClientRects().length).map(c => {
+      const kept = [...node.querySelectorAll(':scope > :is(p, button, .rv-chart__table-line), :scope > details > summary')].filter(c => c.getClientRects().length).map(c => {
         const r = c.getBoundingClientRect();
         return { what: c.textContent.trim().slice(0, 40), inside: r.left >= view[0] - 1 && r.right <= view[1] + 1 };
       });

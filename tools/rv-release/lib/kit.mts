@@ -15,7 +15,7 @@ export const kitEnvironment = (desc: ReleaseDescriptor, base = process.env) => (
 /** Run one step through steps/run with the operator's terminal, so prompts typed by a person still work. */
 export function kitRunner({ desc, kit = KIT_DIR, spawn = spawnProcess, env = kitEnvironment(desc) }: {desc: ReleaseDescriptor; kit?: string; spawn?: typeof spawnProcess; env?: NodeJS.ProcessEnv}): Runner {
 	return {
-		async step({ step, args }) {
+		async step({ step, args, stage }) {
 			const auto = desc.preparation === "promoted-full";
 			const reserve = auto && step === "16-macos" ? await holdRelease(env.CARGO_TARGET_DIR!) : undefined;
 			const aws = auto && ["11-windows","49-archive","49b-preflight","50-mail-window","32w-public-walk","reopen-signup-after-privacy"].includes(step);
@@ -27,7 +27,8 @@ export function kitRunner({ desc, kit = KIT_DIR, spawn = spawnProcess, env = kit
 			const prefix = wrap ? ["run", item!, "--as", "AWS_ACCESS_KEY_ID=AWS_ACCESS_KEY_ID", "--as", "AWS_SECRET_ACCESS_KEY=AWS_SECRET_ACCESS_KEY", "--", "bash"] : [];
 			try { return await new Promise<{code: number}>(resolve => {
 				const child = spawn(program, [...prefix, join(kit, "run"), step, ...args], { stdio: [auto ? "ignore" : "inherit","inherit","inherit"],
-					env: {...childEnv, RV_RELEASE_RUNNER_PID: String(process.pid), ...(reserve && {RV_GATE_HOLDER: String(process.pid)})} });
+					// Only the orchestrator's own rollback of a part (DEL-48's pre-authorized one) says so; a person who runs a rollback step by hand does not, and is asked for a terminal.
+					env: {...childEnv, RV_RELEASE_RUNNER_PID: String(process.pid), ...(stage === "rollback" && {RV_RELEASE_AUTOMATIC_ROLLBACK: "yes"}), ...(reserve && {RV_GATE_HOLDER: String(process.pid)})} });
 				child.once("error", () => resolve({code: 1}));
 				child.once("close", (code, signal) => resolve({code: code ?? (signal ? 128 : 1)}));
 			}); } finally { reserve?.(); }

@@ -2,7 +2,7 @@
 import {existsSync, mkdirSync, renameSync} from "node:fs";
 import {dirname, isAbsolute, join, relative, resolve, sep} from "node:path";
 import type {PhasePolicy} from "./phase.mts";
-import type {GateStep} from "./steps.mts";
+import type {GateCommand, GateStep} from "./steps.mts";
 import type {CommandVerdict, StepOutcome} from "./results.mts";
 
 type Attempt = StepOutcome & {number: number; interrupted?: boolean};
@@ -45,15 +45,29 @@ function ownedRelative(root: string, path: string) {
 	return rel;
 }
 
-/** Move only this step's outputs, never the complete shared run or another step's files. */
-export function archiveAttempt<T extends Pick<StepOutcome, "logs" | "details">>(step: GateStep, ctx: ArchiveContext, result: T) {
+/** The run-relative paths a command names in its arguments, environment and shard output (`{run}/parity/out` is `parity/out`). */
+function namedPaths(command: Pick<GateCommand, "args" | "env" | "shard">) {
+	return [...command.args, ...Object.values(command.env ?? {}), command.shard?.out]
+		.filter((value): value is string => typeof value === "string" && value.startsWith("{run}"))
+		.map(value => value.slice(5).replace(/^\//, ""));
+}
+
+/**
+ * Move only this step's outputs, never the complete shared run or another step's files.
+ *
+ * `earlier` holds the commands that ran before `step.run` in the same step, when one command of it is
+ * archived on its own for a retry. A path they name is theirs: the retried command reads it (the News
+ * release the parity test replays, built by the command before it), and moving it would leave the
+ * retry nothing to run on and its message naming the missing folder, not the failure it retries.
+ */
+export function archiveAttempt<T extends Pick<StepOutcome, "logs" | "details">>(step: GateStep, ctx: ArchiveContext, result: T, { earlier = [] }: { earlier?: readonly GateCommand[] } = {}) {
 	if (!/^[a-z][a-z0-9-]*$/.test(step.id)) throw new Error("Invalid rerun step id");
 	const root = resolve(ctx.runDir), paths = new Set(step.retryArtifacts ?? []);
-	for (const command of step.run ?? []) for (const value of [...command.args, ...Object.values(command.env ?? {}), command.shard?.out]) {
-		if (typeof value !== "string" || !value.startsWith("{run}")) continue;
-		const rel = value.slice(5).replace(/^\//, "");
+	const theirs = earlier.flatMap(namedPaths).filter(Boolean);
+	const inTheirs = (rel: string) => theirs.some(other => rel === other || rel.startsWith(`${other}/`) || other.startsWith(`${rel}/`));
+	for (const command of step.run ?? []) for (const rel of namedPaths(command)) {
 		if (!rel) { if (!step.retryArtifacts?.length) throw new Error(`${step.id} needs explicit retryArtifacts for a run-root output`); continue; }
-		paths.add(rel);
+		if (!inTheirs(rel)) paths.add(rel);
 	}
 	for (const command of step.run ?? []) {
 		const protocol = command.env?.RV_GATE_FIREFOX_PROTOCOL_LOG;

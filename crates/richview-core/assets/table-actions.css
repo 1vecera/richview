@@ -44,6 +44,9 @@
   font: var(--rv-size-small, 14px)/1.2 var(--rv-font-ui, system-ui); color: var(--rv-ink-soft); background: transparent; border: 0; border-radius: 0; cursor: pointer;
 }
 .rv-table__action svg { width: 18px; height: 18px; flex: none; stroke-width: 1.5; }
+/* A dense table sizes the icons of its marks to its text (.rv-table--dense .rv-table__icon); the tools'
+   icons share the class and keep their size, unfilled. Which icon shows is the rules' below. */
+.rv-table .rv-table__action > svg.rv-table__icon { width: 18px; height: 18px; margin: 0; fill: none; vertical-align: baseline; }
 .rv-table__action:hover, .rv-table__action:focus-visible { color: var(--rv-ink); }
 .rv-table__action:focus-visible, .rv-table__format:focus-visible { outline: 2px solid var(--rv-accent); outline-offset: 2px; }
 /* An open menu is underlined by a bar under its icon, as a pressed chart action is. */
@@ -54,8 +57,11 @@
 }
 .rv-table__format:hover { border-color: var(--rv-ink-soft); }
 @media (pointer: coarse) { .rv-table__action { width: 44px; height: 44px; } .rv-table__format { min-height: 44px; padding: 0 1rem; } }
-.rv-table__icon--close, .rv-table[data-rv-expanded] .rv-table__icon--expand { display: none; }
-.rv-table[data-rv-expanded] .rv-table__icon--close { display: block; }
+/* Which tool icon shows outranks a dense table's rule for the icons of its marks, which would show
+   both: a stray Close icon stuck out of the block, its scroll cue changed the layout so it no longer
+   did, and the two states took turns on every frame. */
+.rv-table .rv-table__action > .rv-table__icon--close, .rv-table[data-rv-expanded] .rv-table__action > .rv-table__icon--expand { display: none; }
+.rv-table[data-rv-expanded] .rv-table__action > .rv-table__icon--close { display: block; }
 /* The edge cues of a box that scrolls sideways span the title and the tools too. */
 .rv-table[data-rv-actions][data-rv-cues]::before, .rv-table[data-rv-actions][data-rv-cues]::after { grid-row: 1 / span 6; }
 @media screen and (scripting: enabled) {
@@ -69,25 +75,116 @@
 }
 @keyframes rv-bar-room-out { to { padding-top: 0; } }
 @keyframes rv-bar-title-out { to { padding-block-end: .5em; padding-inline-end: 0; } }
-/* An expanded table: the block itself, in a modal dialog as wide as the window allows, keeping its
-   place on the page as a hold of its height. On a phone it fills the screen. */
+/* An expanded table is a page of its own: the block itself, in a modal dialog that covers the whole
+   window in the page's colours, the page out of sight behind it and its place held by a hold of its
+   height. The table stands in the middle, as wide as its columns need, never narrower than it was on
+   the page (the text measure) and never wider than the window unless its columns cannot fit, when it
+   scrolls sideways. A table that fills the window has the page's rows; its title and tools stand at
+   the top, on the table's edges, and its headings under them, while the rows pass beneath; a wide
+   table's title and tools stay at the window's left while its columns move. A table that leaves the
+   window room stands in its optical middle and takes some of the room: taller rows, then a larger
+   type and wider columns, each up to a limit, and as much more as the room allows, so it does not
+   jump between the two (the runtime's compose_view chooses them: --rv-view-k, the rows' padding as
+   a multiple of the page's; --rv-view-t, the type's scale; --rv-view-table-w, the table's width;
+   --rv-view-top, the margin above it). */
 .rv-table-hold { margin: var(--rv-block-gap) 0; }
 .rv-table-dialog {
-  box-sizing: border-box; width: min(96vw, 1400px); max-width: none; max-height: 92vh; max-height: 92dvh; overflow: auto; margin: auto;
-  padding: .75rem 1rem 1rem; color: var(--rv-ink); background: var(--rv-bg); border: 1px solid var(--rv-rule); border-radius: 0;
+  /* A phone keeps the small inset the screen's edge needs and gives the rest to the table. */
+  --rv-view-gutter: clamp(.5rem, 4vw - .5rem, 3rem);
+  /* The page's density and type sizes, which the block's own scale multiplies. */
+  --rv-view-density: var(--rv-density, 1); --rv-view-small: var(--rv-size-small, 14px); --rv-view-base: var(--rv-size-base, 1.125rem);
+  box-sizing: border-box; color: var(--rv-ink); background: var(--rv-bg);
+  container-type: inline-size; overflow: auto; overscroll-behavior: contain;
 }
-.rv-table-dialog::backdrop { background: color-mix(in oklch, var(--rv-bg) 94%, transparent); }
-.rv-table-dialog > .rv-table { margin: 0; max-width: none; }
+/* The window is where the dialog stands, whatever the report says about a block's place among its
+   siblings. The dialog takes the table's place in the body, so a rule for the block before a source
+   note (`.rv-report__body > :has(+ .rv-source)`), a column's or a callout's last block, or a column's
+   blocks (up to 0,3,0) reached its margins too: a modal dialog is centred by its auto margins, and with
+   the bottom one zeroed it stood on the window's bottom edge. This one (0,3,1) outranks them, and with
+   no margin left to share out it covers the window. */
+:is(.rv-report, body) dialog.rv-table-dialog:modal {
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0;
+}
+.rv-table-dialog::backdrop { background: var(--rv-bg); }
+/* The block is as wide as its table or the window, so that what stays at the window's left (the head,
+   the lines under the table) has the whole width to stay in while a wide table scrolls; the dialog is
+   what scrolls, both ways, so the head and the headings can stand while the rows pass. */
+.rv-table-dialog > .rv-table {
+  display: block; box-sizing: border-box; width: max-content; min-width: 100%; max-width: none; margin: var(--rv-view-top, 0px) 0 0;
+  padding: 0 var(--rv-view-gutter) var(--rv-view-gutter); overflow: visible;
+  --rv-size-small: calc(var(--rv-view-small) * var(--rv-view-t, 1)); --rv-size-base: calc(var(--rv-view-base) * var(--rv-view-t, 1));
+}
+.rv-table-dialog > .rv-table > table { --rv-density: calc(var(--rv-view-density) * var(--rv-view-k, 1)); }
+/* While the runtime measures the view, the rows a filter hides count too and the filter's status line
+   takes no room: the view is composed for the whole table, so a filter takes rows away without moving
+   the title or the rows' room. Where the status line takes a second line under the box (FEA-RP-70),
+   the headings stand that much lower, as on the page. */
+.rv-table-dialog[data-rv-measure] > .rv-table > table tr[hidden] { display: table-row !important; }
+.rv-table-dialog[data-rv-measure] .rv-table__status { flex: none; width: 0; height: 0; overflow: hidden; }
+.rv-table-dialog > .rv-table::before, .rv-table-dialog > .rv-table::after { content: none; }
+/* As wide as its columns need: at least the text measure, as it was on the page, and the window at most,
+   where its text wraps; only columns that still cannot fit make it wider, and it scrolls. A table that
+   leaves the window room gains room between its columns (--rv-view-table-w). The runtime gives the
+   head and the lines under the table its width (--rv-view-w). */
+.rv-table-dialog > .rv-table > table {
+  width: var(--rv-view-table-w, auto); min-width: min(100cqi - 2 * var(--rv-view-gutter), var(--rv-measure-w, 40rem));
+  max-width: calc(100cqi - 2 * var(--rv-view-gutter)); margin: 0 auto;
+}
+.rv-table-dialog > .rv-table > :not(table, .rv-table__head) {
+  position: sticky; inset-inline-start: var(--rv-view-gutter); box-sizing: border-box; max-width: none;
+  width: min(100cqi - 2 * var(--rv-view-gutter), var(--rv-view-w, 100cqi));
+  margin-inline: max(0px, (100% - var(--rv-view-w, 100%)) / 2) 0;
+}
+/* The head: the title and the line of tools the page had, the filter box with them where the table has
+   one, gathered by the runtime while the table is expanded and standing at the top of the window, on the
+   page's colour, over the rows that pass under it. */
+.rv-table-dialog .rv-table__head {
+  position: sticky; top: 0; inset-inline-start: 0; z-index: 3; box-sizing: border-box;
+  display: flex; flex-wrap: wrap; align-items: center; column-gap: 1.5rem; row-gap: var(--rv-bar-gap);
+  width: 100cqi; margin: 0 calc(-1 * var(--rv-view-gutter));
+  padding-block: clamp(.75rem, 4vh, 2.5rem) calc(var(--rv-line) * .5);
+  padding-inline: max(var(--rv-view-gutter), (100cqi - var(--rv-view-w, 100cqi)) / 2);
+  background: var(--rv-bg);
+}
+.rv-report__body .rv-table__head > p.rv-table__title { flex: 1 1 0; min-width: min(10rem, 100%); }
+.rv-report__body .rv-table__head > .rv-table__bar { flex: none; margin: 0 0 0 auto; }
+/* The headings stand under the head (--rv-head-h, its height). A collapsed rule stays where the table laid
+   it out, so once the rows move the runtime draws the style's own rule under the standing headings
+   (--rv-head-rule-w and -colour, read from the last heading cell; none where the style draws its rule
+   another way). */
+.rv-table-dialog > .rv-table > table > thead { position: sticky; top: var(--rv-head-h, 0px); z-index: 2; background-color: var(--rv-bg); }
+.rv-table-dialog[data-rv-scrolled][data-rv-head-rule] > .rv-table > table > thead > tr:last-child > *,
+.rv-table-dialog[data-rv-scrolled][data-rv-head-rule] > .rv-table > table > thead th[rowspan] {
+  background-image: linear-gradient(var(--rv-head-rule-colour), var(--rv-head-rule-colour));
+  background-size: 100% var(--rv-head-rule-w); background-position: 0 100%; background-repeat: no-repeat;
+}
 /* Expanded, the table is one: the runtime moves the folded rows into the main body, so the fold has nothing to show. */
 .rv-table[data-rv-expanded] > details.rv-table__overflow { display: none; }
-/* On a phone the dialog is the whole screen with a small inset, and the cells give up some of their side
-   room, so as many columns as can fit do. */
+/* A table wider than the window shows on each side that has more that it scrolls, as on the page: an edge
+   that fades the rows into the page, under the headings and a phone's pinned row headings. */
+.rv-table-dialog[data-rv-more]::before, .rv-table-dialog[data-rv-more]::after {
+  content: ""; position: fixed; z-index: 1; top: var(--rv-head-h, 0px); bottom: 0; width: 2rem; pointer-events: none; opacity: 0;
+}
+.rv-table-dialog[data-rv-more]::before { left: 0; background: linear-gradient(to right, var(--rv-bg), transparent); }
+.rv-table-dialog[data-rv-more]::after { right: 0; background: linear-gradient(to left, var(--rv-bg), transparent); }
+.rv-table-dialog[data-rv-more~="left"]::before, .rv-table-dialog[data-rv-more~="right"]::after { opacity: 1; }
+/* On a phone the cells give up some of their side room, so as many columns as can fit do; the pinned row
+   headings of a dense table stay at the window's edge. */
 @media (max-width: 640px) {
-  .rv-table-dialog { width: 100vw; height: 100vh; height: 100dvh; max-height: none; padding: .5rem; border: 0; }
+  .rv-table-dialog .rv-table__head { padding-block-start: .75rem; }
   .rv-report__body .rv-table-dialog th, .rv-report__body .rv-table-dialog td { padding-inline: .5em; }
   /* A table with folded rows carries a minimum width of its widest cells and headings in characters, so on the page it
      scrolls. In the dialog the columns may squeeze, headings wrapping, and scroll only when they still cannot fit. */
   .rv-report__body .rv-table-dialog .rv-table__part { min-width: 0 !important; }
 }
+/* The view arrives by fading in, without moving; a reader who asked for less motion gets it at once. */
+@media (prefers-reduced-motion: no-preference) {
+  .rv-table-dialog[open] { animation: rv-view-in .14s ease-out; }
+  .rv-report[data-motion="off"] .rv-table-dialog[open] { animation: none; }
+}
+@keyframes rv-view-in { from { opacity: 0; } }
+/* The page stops scrolling behind the view; where the window shows a scrollbar its room is kept, so
+   nothing on the page moves when the view opens or closes. */
 .rv-scroll-locked { overflow: hidden; }
+html.rv-scroll-gutter { scrollbar-gutter: stable; }
 @media print { .rv-table__bar, .rv-table__actions { display: none; } }

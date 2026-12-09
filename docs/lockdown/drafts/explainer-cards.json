@@ -1,0 +1,190 @@
+{
+ "id": "drafts-explainers",
+ "title": "Draft cards: a sketch block, an explain block and \\part in a formula",
+ "status": "draft",
+ "summary": "Draft cards for the explainer elements of proposal A, which Daniel chose on 8 December 2026 (\"let's do A, but maximize polish please thanks\"), written under DEL-06 because the lockdown decides no block that draws a schematic or ties a figure to its notes. DRAFT-51 (the `sketch` block) is built first and alone; DRAFT-52 (the `explain` block) and DRAFT-53 (`\\part` in an explain's formula) follow. All three belong in part 04b; DRAFT-51 and DRAFT-52 add their tags to TYP-09 and their codes to TYP-55, DRAFT-53 adds a sentence to FEA-RP-11, and INT-28's hostile-input test covers every new key. None is in a part file yet, and no accepted answer changes.",
+ "items": [
+  {
+   "id": "DRAFT-51",
+   "part": "04b-features-report",
+   "kind": "feature",
+   "importance": "key",
+   "refId": "F-SKETCH",
+   "component": "C-RICHVIEW-CORE",
+   "group": "Rich blocks: explanations",
+   "title": "A sketch: rows of labelled cells, braces over runs of cells and lines between rows, drawn in HTML",
+   "question": "Does RichView get a `sketch` block, a small schematic of rows of labelled cells with labelled braces over runs of cells and weighted lines between cells, written in a closed vocabulary and drawn as HTML so that it reads the same without scripts, on paper and to a screen reader?",
+   "why": "The schematic of discrete things is the one device every explainer studied uses, and the Illustrated Transformer uses nothing else. Today a chart is blank without scripts (ARC-05) and nothing outside it can light its marks; a table cannot draw braces, lines or empty places. Daniel asked for \"a sketch of the formula, a sketch of shows and unseen shows\" built from \"few elements\", and chose proposal A on 8 December 2026 with \"maximize polish\".",
+   "proposed": "**A `sketch` block draws rows of labelled cells, with labelled braces over runs of neighbouring cells and lines between cells of neighbouring rows. It is an HTML table drawn by CSS, its lines a renderer-made inline SVG, so it reads the same without scripts, prints as it shows and is a table to a screen reader. RichView computes nothing in it.**\n\n- **What the author writes.** `title` (required: the caption and the accessible name; `$…$` is math), `rows` (1 to 8), and optional `groups`, `links` and `wide`. A row has an optional `id` (lowercase letters, digits and hyphens; needed only to address it), a `label` (text with inline math), a `kind` (`box`, the default: outlined values; `token`: filled words; `shade`: numbers tinted by their size; `plain`: text alone), an optional `op` (`+`, `-`, `−`, `×`, `÷`, `=` or `→`: the sign between the row and the one above it; `-` is drawn as a minus sign; `=` also rules the result off) and `cells` (1 to 12): text, a number, `~` for an empty place, or `{text, tone}` with `tone: muted` (outside the matter at hand: dashed and faint) or `accent` (the cell the sketch is about: ringed in the accent). A brace has a `label`, an `over` address and an optional `id` and `tone`. A line is `value.2 -> out.5`, or `{link, weight}` with a weight from 0 to 1 drawn as its width and tone. An address is `row`, `row.3` or `row.1-4`, cells counted from 1. Rows and braces share one set of ids. Unknown keys and nesting are today's `block.unknown-key` and `block.nested`.\n- **Numbers are the author's text** (FEA-CH-37): a cell prints what the author wrote, and a cell written as a bare YAML number prints its source digits, so `0.80` stays `0.80`. A hyphen before a figure is set as a minus sign, and a number may group its thousands with commas (`23,333`).\n- **Layout.** The cells of every row share the same columns, all of one width, between 2.25rem (or the widest cell) and 4rem (5rem with `wide: true`) at the room the sketch has, so a sketch is as wide as it needs up to the text measure, or the report's width with `wide`. Labels stand right-aligned left of the cells with the sign between them. A brace's words stand over a bracket that opens toward its cells; braces over one row stand side by side. Lines run in a band of their own between their two rows, drawn as a careful hand draws them (Daniel, 8 December 2026, of the first build's straight fan: \"The lines look a bit ugly\"): each leaves its cell's edge and reaches the other's square to it, bending halfway as a Sankey link does. A cell that one line meets is met at its centre; where several meet one cell they stand side by side within the middle six tenths of it, ordered by the cells at their other ends, leaning toward them and spaced by their widths and a clear gap, so none piles onto one point and two lines cross only where their cells do. A line's weight sets its width (1.25 px at 0 to 5.5 px at 1, 1.5 px without a weight) and its tone (the ink at 55 % strength at 0 to the full ink at 1, so a line crossing another lets it show through), so the weakest is still a line; lines are painted weakest first, the strongest on top, with flat ends set on the cells' edges. The band grows with the longest sideways run of its lines, by a tenth of that run's width, from 2.25rem for lines straight down to 4.5rem.\n- **Kinds and tones are the style's.** Faces, rules, radii, the accent and the heat colours of FEA-RP-69 (a `shade` row's tint grows with the cell's number on one scale anchored at zero and shared by neighbouring shade rows, and the ink keeps its contrast on the strongest shade) come from the style's tokens, so the sketch is native to each builtin: Brutalist sets tokens as ink blocks, as its metric is a knockout; Hand-drawn letters braces by hand over a pencil bracket, rings the accented cell in its red pencil, draws the `=` rule in graphite and its lines in graphite with a pencil's round ends; Brutalist draws its lines in ink; a monospaced interface face gets wider columns.\n- **No motion, no hover.** A sketch has no control, so nothing in it moves or changes on hover or focus (STY-38).\n- **Phone.** Below 30rem of room cells and labels are set a little smaller; past the cells' narrowest the sketch scrolls sideways inside its frame with its row labels pinned, and `check` says so beforehand with `sketch.phone-fit`, counted for a 358 px column.\n- **Paper and PDF.** The same picture on the light paper cascade, kept on one page, tints and lines printed.\n- **Screen reader.** A table named by the title; a first row of tokens is the column heads, row labels are row headers with their sign spoken, braces are header cells spanning their columns, and the lines follow the table as a list (\"value v of “animal” to new it of “it”, weight 0.45\").\n- **Scripts off and export.** Identical: it is HTML. An export that holds no picture gets the table.\n- **Refuses.** Coordinates, sizes, colours, fonts, free shapes and curves, images in cells, more than 12 cells or 8 rows, a line within one row, between rows that are not neighbours or to an empty place, and raw HTML, SVG or CSS from any source (INT-28).\n- **Diagnostics.** `sketch.address` (error: a brace or line names a row or cell that does not exist; names the rows and the row's length), `sketch.id-duplicate` (error), `sketch.size` (error: no rows, more than 8, a row without cells or with more than 12), `sketch.link-rows` (error), `sketch.group-range` (error: a brace that runs backwards or overlaps another over the same row), `sketch.shade-value` (warning: a `shade` cell that is not a number is drawn without a tint), `sketch.phone-fit` (info). A cell of the wrong type and a malformed id are `block.schema`; bad TeX stays `markdown.math`.",
+   "options": [
+    {
+     "label": "An HTML block of its own, as proposed",
+     "detail": "Reads without scripts, prints, is a table to a screen reader, and a formula term can later light its cells. The cost is one new tag and its CSS."
+    },
+    {
+     "label": "A chart type",
+     "detail": "Gets Expand and the PNG download for free, but shows ARC-05's notice without scripts and needs new chart events before anything outside it can light its marks."
+    },
+    {
+     "label": "Stretch `table` or `flow` instead",
+     "detail": "No new tag, but a table cannot draw braces, lines or empty places, and a flow chart is a chart."
+    }
+   ],
+   "recommendation": "An HTML block of its own, as proposed: it is Daniel's chosen proposal A, and only HTML reads the same without scripts, on paper and to a screen reader.",
+   "confidence": "stated",
+   "sources": [
+    {
+     "label": "Daniel's ruling after seeing the two proposals side by side: \"let's do A, but maximize polish please thanks\"",
+     "ref": "tmp/team/dec8/sketches/brief-build-a.md",
+     "date": "2026-12-08"
+    },
+    {
+     "label": "Daniel on the first build's attention sketch, whose straight weighted lines met at one corner of the result: \"This looks a bit weird to me. The lines look a bit ugly, but apart from it, this looks very helpful. So this is super cool.\"",
+     "ref": "tmp/team/dec8/sketches/build/lines/brief.md",
+     "date": "2026-12-08"
+    },
+    {
+     "label": "Daniel's request: \"interactive explainer sketches\"; \"a sketch of the formula ... and then having clickable versions\"; \"it should be few, it should not be all-encompassing JavaScript\"; \"a good test is explaining how a transformer works\"",
+     "ref": "tmp/team/dec8/sketches/brief-build-a.md",
+     "date": "2026-12-08"
+    },
+    {
+     "label": "Proposal A, the specification: the sketch and explain blocks and \\part{id}{…}, their behaviour in every medium, diagnostics and two full examples",
+     "ref": "tmp/team/dec8/sketches/best/report.md",
+     "date": "2026-12-08"
+    },
+    {
+     "label": "Readers never get more precision than the author chose",
+     "ref": "FEA-CH-37",
+     "date": "2026-10-16"
+    },
+    {
+     "label": "Charts render only with WebGL; without it a notice",
+     "ref": "ARC-05",
+     "date": "2026-10-16"
+    },
+    {
+     "label": "Heat colours of a table's cells",
+     "ref": "FEA-RP-69",
+     "date": "2026-10-16"
+    },
+    {
+     "label": "Hover and focus change colour, never position",
+     "ref": "STY-38",
+     "date": "2026-10-16"
+    },
+    {
+     "label": "No raw HTML, CSS, JavaScript or SVG from any source",
+     "ref": "INT-28, ARC-12, ARC-13",
+     "date": "2026-10-16"
+    }
+   ],
+   "conflicts": "TYP-09 lists the rich block tags; it gains `sketch`. TYP-55's catalogue gains the seven `sketch.*` codes. INT-28's hostile-input test (ARC-12, ARC-13, TYP-51) covers every new key and the cell text. FEA-RP-39 needs no exception: the block is HTML. FEA-RP-53 is unchanged: a sketch is a top-level block, and an explain (DRAFT-52) holds a `sketch:` mapping, not a nested fence.\n\nNames the build assumed on unanswered ground: the tag and its keys; the limits of 8 rows and 12 cells; columns from 2.25rem to 4rem (5rem wide); lines only between neighbouring rows; how lines bend, meet a cell, show their weight and are painted, and the band's height; the shade scale anchored at zero and shared by neighbouring shade rows; `-` drawn as a minus sign; the phone sizes below 30rem; the Brutalist and Hand-drawn treatments; `sketch.phone-fit` as info."
+  },
+  {
+   "id": "DRAFT-52",
+   "part": "04b-features-report",
+   "kind": "feature",
+   "importance": "key",
+   "refId": "F-EXPLAIN",
+   "component": "C-RICHVIEW-CORE",
+   "group": "Rich blocks: explanations",
+   "title": "An explain block: one figure and its notes, read as a key, as steps or as tabs",
+   "question": "Does RichView get an `explain` block that holds one figure, a formula, a sketch or both, and 2 to 9 notes that light the parts they name, read in one of three ways (`as: key`, `steps` or `tabs`), with selection kept inside the block?",
+   "why": "Four devices carry the understanding in the explainers studied: a schematic, one name and colour for a thing wherever it appears, a part you can point at to get its meaning, and a fixed sequence you can step through. A sketch gives the first; the other three need a figure and its notes tied together. Daniel asked for \"clickable versions\" of the formula and the sketch, and \"few elements\", not \"all-encompassing JavaScript\".",
+   "proposed": "**An `explain` block holds one figure (a `formula`, a `sketch` mapping with the sketch block's keys, or both) and 2 to 9 `notes`. A note has a `title`, a `text` (inline Markdown), an optional `worked` line and `on`, the parts it lights; in `steps` and `tabs` also `show`, the rows visible while it is current (all when left out). A formula part and a sketch row may share an id: the same name is the same thing in both views.**\n\n- **`as: key`** (\"what does each term mean?\"): every formula part carries its note's number and colour; all note titles show, one is open; the reader clicks a term, a sketch row or a note.\n- **`as: steps`** (\"how is it computed?\"): step 1 is current; later rows are hidden but keep their place; Previous and Next, the step titles or a row move it.\n- **`as: tabs`** (\"show me another case\"): the first case; the tab row moves it.\n- **Pointer, keyboard, touch.** Hover lights a part and its note's title, colour only (STY-38). A click selects: the note opens and everything it names lights in the formula and the sketch at once; nothing moves. The notes are the controls and each is a tab stop: native disclosures in `key`, buttons in `steps`, a tab list with roving focus in `tabs` (FEA-BR-10); Left and Right step inside the block, Home and End jump; formula terms and cells are not tab stops. Notes and the step buttons are at least 44 px; cells at least 32 px.\n- **Scripts off.** `key` and `steps`: native disclosures, the first open, opening one still lights its parts by a CSS rule, every row shown. `tabs`: every case stacked under its label, as page tabs do (FEA-BR-09).\n- **Paper and PDF.** `key`: the figure once with numbered, coloured marks, then every note open. `steps` and `tabs`: one small figure per note beside its text, as a scrolly prints (FEA-RP-48).\n- **Phone.** Figure first, the notes under it. **Screen reader.** The formula as MathML, the sketch as a table, then the notes as an ordered list, each saying which parts it is about. **Export.** The paper state.\n- **Motion.** Short and interruptible, none under reduced motion, never autoplay. Selection is local to the block (INT-33); the runtime does it in Rust (ARC-03), and the static render is in the pure core (ARC-02).\n- **Refuses.** A chart or another block inside a note (FEA-RP-53), more than one selection, notes that reach into another block, autoplay, reader-typed values, and `\\part` anywhere but in an explain's formula.\n- **Diagnostics.** `explain.part-unknown` (error: an `on` or `show` id that is neither a formula part nor a sketch address; names the nearest), `explain.part-unexplained` (warning: a `\\part` no note lights), `explain.part-shared` (warning, `key` only: one formula part in two notes), `explain.note-empty` (warning, `key`: a note without `on`), `explain.notes-count` (fewer than 2 or more than 9), `explain.figure-missing` (error: no formula and no sketch outside `tabs`), `explain.show-mode` (`show` in `key` is ignored), `explain.part-syntax` (error: a nested `\\part`, a bad id, or `\\part` outside an explain).",
+   "options": [
+    {
+     "label": "A new explain block that reuses scrolly's step keys, as proposed",
+     "detail": "One block, three reading modes, and scrolly is left alone."
+    },
+    {
+     "label": "Fold the three modes into scrolly",
+     "detail": "One tag fewer, a name that misleads, and FEA-RP-48 rewritten."
+    },
+    {
+     "label": "Tabs in the body with links from a formula",
+     "detail": "Proposal B, which Daniel did not choose on 8 December 2026."
+    }
+   ],
+   "recommendation": "A new explain block, as proposed: it is Daniel's chosen proposal A.",
+   "confidence": "stated",
+   "sources": [
+    {
+     "label": "Daniel's ruling after seeing the two proposals side by side: \"let's do A, but maximize polish please thanks\"",
+     "ref": "tmp/team/dec8/sketches/brief-build-a.md",
+     "date": "2026-12-08"
+    },
+    {
+     "label": "Daniel's request: \"interactive explainer sketches\"; \"a sketch of the formula ... and then having clickable versions\"; \"it should be few, it should not be all-encompassing JavaScript\"; \"a good test is explaining how a transformer works\"",
+     "ref": "tmp/team/dec8/sketches/brief-build-a.md",
+     "date": "2026-12-08"
+    },
+    {
+     "label": "Proposal A, the specification: the sketch and explain blocks and \\part{id}{…}, their behaviour in every medium, diagnostics and two full examples",
+     "ref": "tmp/team/dec8/sketches/best/report.md",
+     "date": "2026-12-08"
+    },
+    {
+     "label": "Scrollytelling's step keys and print rule, reused",
+     "ref": "FEA-RP-48",
+     "date": "2026-10-16"
+    },
+    {
+     "label": "Chart controls stay inside their chart",
+     "ref": "INT-33, FEA-BR-01",
+     "date": "2026-10-16"
+    },
+    {
+     "label": "Page tabs without scripts, and their keyboard",
+     "ref": "FEA-BR-09, FEA-BR-10",
+     "date": "2026-10-16"
+    }
+   ],
+   "conflicts": "TYP-09 gains `explain`; TYP-55 gains the eight `explain.*` codes. FEA-RP-48 is unchanged; its step keys (`title`, `text`) and its print rule are reused. INT-33 and FEA-BR-01 are unchanged: selection never leaves the block. A chart or a flow chart as an explain's figure is left for a card of its own, since it needs chart selection events (FEA-BR-07).\n\nNames the build will assume on unanswered ground: the tag, `as` and its three words, `notes`, `on`, `show`, `worked`; 2 to 9 notes."
+  },
+  {
+   "id": "DRAFT-53",
+   "part": "04b-features-report",
+   "kind": "feature",
+   "importance": "important",
+   "refId": "F-MATH-PART",
+   "component": "C-RICHVIEW-CORE",
+   "group": "Markdown",
+   "title": "`\\part{id}{…}` names a term of an explain's formula",
+   "question": "May the formula of an explain block name its terms with `\\part{id}{…}`, so that a note can light them, while TeX everywhere else stays as FEA-RP-11 converts it?",
+   "why": "Today's converter refuses every way of marking a term: in the probe `\\color`, `\\textcolor`, `\\htmlId` and `\\class` all came out as code with `markdown.math`. Without a name a term cannot be pointed at, and the loss formula cannot be clicked through term by term.",
+   "proposed": "**Inside an explain's `formula`, `\\part{id}{…}` wraps a term and names it. RichView takes the macro out before the TeX is converted, validates the id as a name (lowercase letters, digits and hyphens) and wraps the term's MathML, so no TeX extension, class or colour reaches the output.** A nested `\\part`, a bad id, or `\\part` anywhere but an explain's formula is `explain.part-syntax` (error). Bad TeX stays `markdown.math`.",
+   "options": [
+    {
+     "label": "Yes, inside an explain only",
+     "detail": "Terms become pointable; prose math is untouched."
+    },
+    {
+     "label": "No macro: the terms are listed under the formula",
+     "detail": "Nothing new in the TeX, and nothing in the formula can be clicked."
+    }
+   ],
+   "recommendation": "Yes, inside an explain only: it is Daniel's chosen proposal A.",
+   "confidence": "stated",
+   "sources": [
+    {
+     "label": "Daniel's ruling after seeing the two proposals side by side: \"let's do A, but maximize polish please thanks\"",
+     "ref": "tmp/team/dec8/sketches/brief-build-a.md",
+     "date": "2026-12-08"
+    },
+    {
+     "label": "Proposal A, the specification: the sketch and explain blocks and \\part{id}{…}, their behaviour in every medium, diagnostics and two full examples",
+     "ref": "tmp/team/dec8/sketches/best/report.md",
+     "date": "2026-12-08"
+    },
+    {
+     "label": "TeX math as MathML",
+     "ref": "FEA-RP-11",
+     "date": "2026-10-16"
+    }
+   ],
+   "conflicts": "FEA-RP-11 gains one sentence: `\\part{id}{…}` is valid only in an explain's formula. INT-28's hostile-input test covers the `\\part` id."
+  }
+ ]
+}

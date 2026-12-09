@@ -11,12 +11,14 @@ import { changeEvidence } from "./review.mts";
 /** The website Worker's reviewed behaviour change, when the release records one and deploys the site: the patch Daniel reads, and the stored files his go is bound to. */
 const workerChange = (desc: ReleaseDescriptor, parts: string[]) => parts.includes("site") ? changeEvidence(desc.dir, "site-worker") : undefined;
 
+/** The staged pictures of the website the go reviews and 42-verify compares the live site with: the smoke run's captures, then the reduced-motion stills (predeploy.mts), each folder in name order. */
+export const stagedPictures = (here: string) => ["staged-captures", "staged-stills"].flatMap(name => readdirSync(join(here, name)).sort().map(file => join(here, name, file)));
+
 function preparationRecord(desc: ReleaseDescriptor, journal: Journal, parts: string[], stub: boolean, resetAddress?: string) {
 	const evidence = journal.evidence();
 	if (!stub && (evidence.get("R") !== desc.full || evidence.get("FINAL") !== desc.final || evidence.get("CANDIDATE") !== desc.candidate))
 		throw Error("The release journal differs from the promoted source");
 	const bindings = parts.map(id => bindingFor(id, desc, evidence, {stubbed: stub}));
-	const captures = join(journal.here, "staged-captures");
 	const baseline = desc.hosted.previous ?? desc.previous;
 	const prior = join(desc.dir, "..", baseline.release, baseline.journal);
 	const files = stub ? [] : [
@@ -26,7 +28,7 @@ function preparationRecord(desc: ReleaseDescriptor, journal: Journal, parts: str
 		...["outbox.plan", "update.plan", "smtp.plan"].map(name => join(prior, name)),
 		join(desc.dir, desc.pins.controllerHashes), join(desc.dir, "delta-"+desc.final.slice(0,8)+".patch"),
 		join(desc.dir, "seed-"+evidence.get("SEED")!.slice(0,8)+".md"),
-		...readdirSync(captures).sort().map(f => join(captures, f)),
+		...stagedPictures(journal.here),
 		...(workerChange(desc, parts)?.files ?? []),
 	];
 	const kit = stub ? "stub" : execFileSync("git", ["rev-parse","HEAD:tools/rv-release"], {

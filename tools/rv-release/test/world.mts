@@ -62,3 +62,47 @@ export async function historyFor(world: ReturnType<typeof buildWorld>) {
 	process.env.RV_REPO = world.repo;
 	return (await import(`../steps/worker-history.mts?world=${counter++}`)) as typeof import("../steps/worker-history.mts");
 }
+
+// ---- The second class of failure a keep covers: the deploy passed, and the kit's 42-verify then failed only on the playing home pictures (release 37's deploy of candidate/39). ----
+
+/** The deploy record of such a deploy: the upload and the deployer's own live route check passed. */
+export const PASSED_DEPLOY = { ...FAILED_DEPLOY, result: "pass", http: "pass", error: undefined, liveChecks: [{ attempt: 1, at: "2026-11-26T00:26:19.105Z", result: "pass" }], finished: "2026-11-26T00:26:19.683Z" };
+/** When 42-verify failed (failures.tsv keeps whole seconds), and Daniel's keep of it, later. */
+export const PICTURES_FAILED_AT = "2026-11-26T00:29:41Z";
+export const KEEP_PICTURES = { ...KEEP, at: "2026-11-26T09:25:00+00:00" };
+const PAGES = ["docs-charts", "docs-gallery-longer-lives", "docs", "home", "install", "privacy", "showcase-openai-vs-anthropic"];
+export const PICTURE_NAMES = PAGES.flatMap((page) => [1440, 390].map((width) => `${width}-${page}.png`)).sort();
+
+type Failure = {
+	/** The pictures whose live bytes differ from the staged ones. */ differ?: string[];
+	/** Make a `staged-stills` folder, as the kit that compares the home page as a still does. */ stills?: boolean;
+	/** What gate-browser.json says, or null for none. */ gate?: string | null;
+	/** The engines whose mount check left a record. */ mounts?: string[];
+	/** The text of failures.tsv. */ failures?: string;
+};
+
+/** The evidence of a failed 42-verify in the previous release's journal: the two sets of pictures, the browser smoke and mount checks that ran before the comparison, and the failure row. */
+export function writePicturesFailure(previous: string, { differ = ["1440-home.png", "390-home.png"], stills = false, gate = "pass", mounts = ["chromium", "firefox"], failures = `${PICTURES_FAILED_AT}\t2c220f5929aca0cc0b59cdae0a11d5b77b9a2db2\t42-verify\t1\n` }: Failure = {}) {
+	for (const folder of ["staged-captures", "site-smoke"]) mkdirSync(join(previous, folder), { recursive: true });
+	for (const name of PICTURE_NAMES) {
+		writeFileSync(join(previous, "staged-captures", name), `staged ${name}`);
+		writeFileSync(join(previous, "site-smoke", name), differ.includes(name) ? `a later frame of ${name}` : `staged ${name}`);
+	}
+	if (stills) mkdirSync(join(previous, "staged-stills"), { recursive: true });
+	if (gate !== null) writeFileSync(join(previous, "gate-browser.json"), `${JSON.stringify({ status: gate, pages: [] })}\n`);
+	for (const engine of mounts) { mkdirSync(join(previous, `mount-${engine}`), { recursive: true }); writeFileSync(join(previous, `mount-${engine}`, "record.json"), "{}\n"); }
+	writeFileSync(join(previous, "failures.tsv"), failures);
+}
+
+/** release 32's folder with the previous deploy as release 37's was: passed, its Worker recorded, 42-verify failed on the home pictures, and Daniel's keep after it. */
+export function picturesWorld({ failure = {}, ...options }: Options & { failure?: Failure } = {}) {
+	const world = buildWorld({
+		answers: [KEEP_PICTURES], deploy: PASSED_DEPLOY,
+		journal: ["FINAL\t2c220f5929aca0cc0b59cdae0a11d5b77b9a2db2", "BEFORE_WORKER\tffbd972b-952c-4deb-a8c9-aea3e5ad80b0", "ok-40-dry-run\tyes", "NEW_WORKER\t61f5b99a-c50c-4330-ba37-c8ac7b1ae5ba", "ok-41-deploy\tyes"],
+		...options,
+	});
+	writePicturesFailure(world.previous, failure);
+	// What the writer observed of the deploy, which release 37's journal has too: the ordinary check reads it before it finds the missing `ok-42-verify`.
+	writeFileSync(join(world.previous, "worker-history-observed.json"), `${JSON.stringify({ attempt: MESSAGE, deployment: "325251fe-79c8-4fa0-af83-d3f8a377a317", from: "61f5b99a-c50c-4330-ba37-c8ac7b1ae5ba" })}\n`);
+	return world;
+}

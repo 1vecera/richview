@@ -1968,3 +1968,20 @@ steps:
     text: The last step marks a box on the image.
     highlight: {x: 0.3, y: 0.3, w: 0.4, h: 0.4}
 ```
+
+### Sketch
+
+```sketch
+title: A fixture sketch with every kind, a brace, a sign and a line
+rows:
+  - { id: tok, label: token, kind: token, cells: [a, b, { text: c, tone: accent }, { text: d, tone: muted }] }
+  - { id: note, label: note, kind: plain, cells: [one, two, three, four] }
+  - { id: heat, label: shade, kind: shade, cells: ["0.1", "0.4", "0.9", "−0.3"] }
+  - { id: x, label: "$x_i$", cells: ["1.0", "2.0", "3.0", ~] }
+  - { id: y, label: "$y_i$", op: "+", cells: ["0.5", "0.5", "0.5", ~] }
+  - { id: sum, label: sum, op: "=", cells: ["1.5", "2.5", "3.5", ~] }
+groups:
+  - { id: first, label: the first three, over: tok.1-3 }
+links:
+  - { link: "y.2 -> sum.2", weight: 0.5 }
+```

@@ -1,0 +1,45 @@
+{
+ "id": "drafts-home-page-match",
+ "title": "Draft card: the home page's specimens show today's product",
+ "status": "draft",
+ "summary": "DRAFT-57 amends STY-58 (how the home page's elements look), ARC-03 (where JavaScript is allowed) and the brand section of FEA-SF-56 after Daniel's look at richview.ai on 8 December 2026: the Charts card's chart is live, with the product's readout and no buttons; the Tables card shows what a table does since 8 December; the brand example is an invented company with its own colours, logo and typeface; the elements list names formulas and sketches. DRAFT-57 belongs in part 06 beside STY-58; it is not in a part file yet.",
+ "items": [
+  {
+   "id": "DRAFT-57",
+   "part": "06-styles",
+   "kind": "design",
+   "importance": "detail",
+   "refId": "S-ELEMENT-DECK",
+   "component": "C-WEB-LANDING",
+   "group": "The site",
+   "title": "The home page's specimens are today's product: a live chart without buttons, a table with its emphasis, a company of its own",
+   "question": "How does the home page show a chart, a table and a company's style so that a visitor sees what RichView does today, without the page getting louder?",
+   "why": "The best elements' specimens were drawn by the site on 9 November and the brand example was a placeholder, \"Your Company Name Inc.\". Since then tables gained data bars, marks and bands (DRAFT-54), and formulas and sketches arrived. Daniel, looking at richview.ai on 8 December 2026 at about 21:20: \"can you update the website to match this\". On the Tables card: \"can we have a cool table but also not ruining the beautiful design of the simplistic stuff?\" On the Charts card: \"it should have this cool clean look with no extra button but the hover should work. That would be awesome.\" On the brand example: \"in the launch video for RichView we had a much cooler company example, better colors, more interesting, not just Your Company Name Inc.\" And of the page as a whole: \"But this is quite cool.\" STY-58 keeps the elements as cards of real artifacts; ARC-03 lets only the RichView Charts docs page load the chart package.",
+   "proposed": "**Charts.** The card keeps its drawing of the example's four regions, and over it RichView Charts draws the same rows as the reader nears the card: the public package's browser entry, the one the RichView Charts page loads, mounted with `actions: false`, in Air on the page's paper, without a title, which the card's heading takes. It shows once it has drawn, in the drawing's place, so the card does not move; pointing at it or touching it gives the product's own readout. Without scripts or WebGL 2, or if the package fails, the drawing stays. The package loads only near the card, never before the reader scrolls (PRF-36). ARC-03's entry for the landing bootstrap (`assets/browser/landing.ts`) adds: \"and mounts the public chart package on the home page's Charts card as the reader nears it\".\n\n**Tables.** The card's table is the example's Gapminder rows set as today's renderer sets them, with the least ink (DRAFT-54): a data bar behind each gain, one bold mark on the largest, and the two regions that started above 60 years on one light band that reads as one block, named in a small key. No filter, no Download or Expand on the card.\n\n**Your brand.** The example company is invented and says so: Tidewell Health, a logo of a coral sun over two waves on navy, its headlines in Fraunces, and a palette of navy, coral, sky and wine that passes the palette rule under every colour vision RichView checks. Its report picture is retaken from today's renderer.\n\n**The elements list** names formulas and sketches; a slide picture on the page shows today's foot (DRAFT-55).",
+   "options": [
+    {
+     "label": "Live chart from the public package, drawing as fallback (built)",
+     "detail": "The product's real readout and no buttons, through the package's own `actions: false`. It adds about 1.0 MB to download (Brotli: 927 KB of Wasm, 16 KB of script, 59 KB of fonts; 3.7 MB raw), only when the reader nears the card, and shared with the RichView Charts page; a first visit before any scroll grows by about 2 KB, the card's JSON. Measured on loopback on 8 December 2026, the chart is live about 280 ms after the card scrolls into view."
+    },
+    {
+     "label": "A report page in a frame",
+     "detail": "Reuses the report runtime the styles row already loads, so almost nothing more to download, but a report shows its chart's action buttons and needs its header and margins cropped by the frame."
+    },
+    {
+     "label": "Static drawing only",
+     "detail": "No download, but no readout: what Daniel asked to change."
+    }
+   ],
+   "recommendation": "The live chart from the public package with the drawing as its fallback: it is the only way to give the product's readout without buttons using a supported option, it never weighs on the first screen, and the card says that the same charts work on their own as RichView Charts.",
+   "confidence": "stated",
+   "sources": [
+    {
+     "label": "Daniel's spoken review of richview.ai, quoted above",
+     "ref": "the maintainers' review notes of 8 December 2026",
+     "date": "2026-12-08"
+    }
+   ],
+   "conflicts": "None with an accepted answer. STY-58, ARC-03, FEA-SF-56 and PRF-36 are unanswered; this card adds to STY-58's specimens and ARC-03's allowlist entry for the landing bootstrap, and keeps PRF-36's first-visit budget, since nothing loads before the reader nears the card."
+  }
+ ]
+}

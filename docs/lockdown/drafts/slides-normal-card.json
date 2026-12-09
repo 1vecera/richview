@@ -1,0 +1,65 @@
+{
+  "id": "drafts-slides-normal",
+  "title": "Draft card: slides are normal slides, a stage from 700 by 400 that you click through, with a count and a foot on every slide",
+  "status": "draft",
+  "summary": "DRAFT-49 amends FEA-RP-71 (the foot is on every slide; the deck's own `footer` setup key) and FEA-RP-73 (the stage line, clicking through the stage, the count) after Daniel's 7 December dictation and his review of the first pictures: slides are not scrolled down, you click left and right, and the foot has a count and a line of the company. DRAFT-49 belongs in part 04b beside FEA-RP-71 and FEA-RP-73; it is not in a part file yet.",
+  "items": [
+    {
+      "id": "DRAFT-49",
+      "part": "04b-features-report",
+      "kind": "feature",
+      "importance": "important",
+      "refId": "F-SLIDES-NORMAL",
+      "component": "C-RICHVIEW-CORE",
+      "group": "PDF and other outputs",
+      "title": "Slides are normal slides: a stage in any window of 700 by 400 that is clicked through, a count and a foot on every slide",
+      "question": "In which windows is a deck a stage, how does a reader step through it, and what does every slide's foot hold?",
+      "why": "FEA-RP-71 and FEA-RP-73 make a deck a stage only on a landscape window of 900 px or more, and steps through it with the wheel and keys under a counter in the corner. A window taller than it is wide (half of a laptop screen is 720 by 900) therefore showed the card column, which scrolls down, and nothing on a stage can be clicked. Daniel (7 December 2026): \"just go with normal slides which are not scrolling down. You can scroll down, but mostly you click left and right, and you have counts and a nice footer with stuff.\" On the first pictures he asked to drop the line along the bottom (\"very AI sloppy\") and the standing arrows (\"just click left and right ... they can appear at the start, but not more\").",
+      "proposed": "**The stage line is a size, not a shape.** A window at least 700 px wide and 400 px high shows the stage, as large as the window allows: the 16:9 stage centred between bands in a tall window. Half of a 1440 px laptop screen (720 px) is a stage. Below it, on a phone, in a window narrower than 700 px or shorter than 400 px (a phone held sideways), each slide is the card column of FEA-RP-73: a 16:9 stage that small would set its text below what can be read. Print is always the stage.\n\n**A reader clicks.** A click on the left half of the window goes back one slide and a click on its right half goes on one, each showing a whole slide at once. A link, a control, a chart (which opens on the whole stage) and a table (it sorts and scrolls) keep their own clicks; a drag that selects text, a double click and a modified click are not steps; nothing moves while a chart is open. There is no standing control and no pointer change. Two round arrows, previous and next, show once as a hint for about two seconds when the deck opens, fade out and never come back, whatever the mouse does; with reduced motion they come and go without a fade. They stay real, labelled, focusable buttons, so the keyboard and screen readers reach them, and one that receives keyboard focus is shown while it has it. The wheel, a trackpad and a swipe also move one slide, and a chart or table that scrolls keeps the wheel until it ends. Keys, `F` and `#slide=N` stay as FEA-RP-73 has them.\n\n**The foot is on every slide** (rows 23 and 24, so the content region is rows 5–22 with a head and rows 1–22 without), under a hairline in the style's rule colour, in type about the size of the subtitle. At its left stands the slide's `source`; on the last slide the credit \"Made with RichView\" stands there first, hidden by `colophon: hide` as the colophon of a report is. At its right stand a line and the count `N / total`, which is part of the page and shows without JavaScript. Every foot text reads at 4.5 to 1 on its stage, light or dark, including over a field. The line is the slide's own `footer`, else the deck's `footer`, else the deck's title. On paper the foot keeps the source and the line and drops the count.\n\n**A deck's `footer` is a setup key** (new vocabulary, `DECK_SETUP` in the registry): one line of inline Markdown, so a company name can link home; a value that starts with `[` is quoted in the YAML. No company field is invented: the key is the line of the foot and nothing else.\n\n**Nothing is drawn along the window's bottom edge**: a deck has no progress element and no rule for one. A phone's card column keeps the counter in the corner.\n\n**Small stages hold their slide.** Below about 760 px a chart that cannot get the height of its slot lays out flatter rather than leave it, a table sets its rows smaller, and a figure's number gives way to its band's height, so a slide at 700 px has no clipped or overlapping content.\n\n**It amends the text of FEA-RP-65, which still describes the first build.** \"On a field the counter and the progress bar take the field's ink\" becomes \"On a field a phone's counter and the keyboard's buttons take the field's ink\". \"A counter (`4 / 12`) sits in a corner of the stage, and the report's progress bar fills as the slides pass\" becomes \"The count (`4 / 12`) stands in each slide's foot, and nothing is drawn along the window's edge\". \"Without scripts the sequence, the snapping and the browser's own keys remain; the counter does not\" becomes \"... the count remains; the clicks, the keys, full screen and the address do not\", and print's \"without the counter\" becomes \"without the count\". The reading-progress line is removed everywhere by DRAFT-48; this card only takes it out of the slides' own text.\n\n**Its `footer` is not the report's.** A report's `footer` (DRAFT-47) is a word or a mapping (`name`, `link`, `size`, `address`, `contact`, `sections`, `legal`) for the band after the report, and a deck has none of it: a deck's setup and each slide's `footer` is one line of inline Markdown at the right of the foot, and a style's `footer` mapping is not read by a deck. The two never meet in one file, because a deck and a report never combine.",
+      "options": [
+        {
+          "label": "Stage from 700 by 400, clicked through, count and foot on every slide",
+          "detail": "Slides read as slides in half a laptop screen and in a tall window: click left and right, a count and a foot; the card column stays for phones."
+        },
+        {
+          "label": "Keep the 900 px landscape stage",
+          "detail": "A tall or half-screen window keeps scrolling down; nothing on the stage is clickable."
+        },
+        {
+          "label": "Stage from 760 px",
+          "detail": "Easier to hold a chart in its slot, but half of a 1440 px laptop screen (720) is not a stage."
+        }
+      ],
+      "recommendation": "Stage from 700 by 400, clicked through, count and foot on every slide: it is Daniel's dictation and review, and the size of half a laptop screen.",
+      "confidence": "stated",
+      "sources": [
+        {
+          "label": "Daniel's 7 December dictation: normal slides, not scrolling down, click left and right, counts and a nice footer with stuff",
+          "ref": "2026-12-07 dictation",
+          "date": "2026-12-07"
+        },
+        {
+          "label": "The coordinator's decisions on the first checkpoint: stage line at 700 by 400, the deck `footer` key and registry entry, the credit in the foot",
+          "ref": "2026-12-07 checkpoint 1",
+          "date": "2026-12-07"
+        },
+        {
+          "label": "Rich Slides: the format, its grid and its furniture",
+          "ref": "FEA-RP-71",
+          "date": "2026-11-24"
+        },
+        {
+          "label": "Presenting a deck: keys, phone, print, notes and reveals",
+          "ref": "FEA-RP-73",
+          "date": "2026-11-24"
+        },
+        {
+          "label": "Daniel's review of the first pictures: drop the line along the bottom, drop the standing arrows, click left and right, arrows only as a hint at the start",
+          "ref": "Mluva annotation e6d7c927, 7 December",
+          "date": "2026-12-07"
+        }
+      ],
+      "conflicts": "FEA-RP-71 puts a foot only on a slide with a `source` or a `footer` and lists the setup's keys without `footer`; FEA-RP-73 puts the phone below a landscape window of 900 px and leaves the counter in the corner. This card replaces those three sentences; everything else in both cards stands."
+    }
+  ]
+}

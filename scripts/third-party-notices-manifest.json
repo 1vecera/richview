@@ -1,5 +1,5 @@
 {
-  "notice_sha256": "f3ee52e594fd0775c3319607f4196c56763732c9a145e99fe3137bce4a956ee2",
+  "notice_sha256": "d4c6c4edab889ca42f772b42d1b37b157456c07ec620b355b6cefc1d063190a4",
   "crates": [
     {
       "name": "adler2",
@@ -1680,14 +1680,6 @@
       "texts": [
         "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
         "23c23145f6eac25c28cdcc03d38506a5712a9a8cffb5bd5301457f6173ea696e"
-      ]
-    },
-    {
-      "name": "latex2mathml",
-      "version": "0.2.3",
-      "licence": "MIT",
-      "texts": [
-        "94a6d1e8f135deb25f0a3b1f4dd101f8b62f95082caa71ef65d5b77f883032f0"
       ]
     },
     {

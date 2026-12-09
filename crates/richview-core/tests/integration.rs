@@ -38,6 +38,8 @@ mod figures;
 mod flow_chart;
 #[path = "fonts.rs"]
 mod fonts;
+#[path = "footer.rs"]
+mod footer;
 #[path = "geometry_invariants.rs"]
 mod geometry_invariants;
 #[path = "histogram_contract.rs"]
@@ -56,6 +58,10 @@ mod legend_cues;
 mod markdown_ext;
 #[path = "markdown_scans.rs"]
 mod markdown_scans;
+#[path = "math_rendering.rs"]
+mod math_rendering;
+#[path = "math_tex.rs"]
+mod math_tex;
 #[path = "numeric_range_contract.rs"]
 mod numeric_range_contract;
 #[path = "palettes.rs"]
@@ -74,6 +80,8 @@ mod registry;
 mod report_checks;
 #[path = "shell.rs"]
 mod shell;
+#[path = "sketch.rs"]
+mod sketch;
 #[path = "slides.rs"]
 mod slides;
 #[path = "spec_docs.rs"]

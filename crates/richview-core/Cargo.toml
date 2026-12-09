@@ -23,7 +23,6 @@ url = "2"
 # Keeps ICU4X out of the site Wasm (PRF-30); the idna crate documents this pin as the way to choose its unicode-rs backend.
 idna_adapter = "=1.0.0"
 unicode-normalization = "0.1"
-latex2mathml = "0.2.3"
 sha2 = "0.10"
 base64 = "0.22"
 richview-chart = { path = "../../richview-chart" }

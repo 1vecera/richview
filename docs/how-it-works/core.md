@@ -27,7 +27,8 @@ The Report renderer ([`richview-core`](../../crates/richview-core/Cargo.toml)) i
   - [`figure.rs`](../../crates/richview-core/src/figure.rs) calls the [Chart engine](chart-engine.md) and packages each chart for screen or paper.
   - [`columns.rs`](../../crates/richview-core/src/columns.rs) assigns blocks to the columns the author describes.
   - [`slides.rs`](../../crates/richview-core/src/slides.rs) reads a `.rslide` deck into slides and slots, places each slot on the 24 by 24 stage and measures the space available to each figure.
-  - [`reading.rs`](../../crates/richview-core/src/reading.rs) derives the table of contents and reading-progress markup from the document.
+  - [`reading.rs`](../../crates/richview-core/src/reading.rs) derives the table of contents markup from the document.
+  - [`footer.rs`](../../crates/richview-core/src/footer.rs) checks the `footer` vocabulary and writes the small footer inside the article and the big footer after it.
   - [`shell.rs`](../../crates/richview-core/src/shell.rs) writes page elements shared by reports, including the document head and content security policy.
   - [`knowledge.rs`](../../crates/richview-core/src/knowledge.rs) supplies the authoring guide returned by `richview learn`.
   - [`spec.rs`](../../crates/richview-core/src/spec.rs) derives the reference tables for the [Rich Markdown specification](../RMD-SPEC.md).
@@ -138,7 +139,9 @@ The [document types](../../crates/richview-core/src/document.rs#L212) describe w
 
 **Print figures.** The renderer tries to fit a chart within 60% of the printable page height. The renderer can narrow the figure toward a 240-pixel minimum. If the resulting figure is still too tall, the author receives a warning. [Print layout](../../crates/richview-core/src/figure.rs#L712) · [Print thresholds](../../crates/richview-core/src/figure.rs#L957)
 
-**Reading navigation.** The renderer offers a table of contents for reports with at least three top-level sections and no tabs. `toc: false` disables it and `progress: false` disables the reading-progress bar. The renderer writes plain links for the contents. [Reading aids](../../crates/richview-core/src/reading.rs#L1)
+**Reading navigation.** The renderer offers a table of contents for reports with at least three top-level sections and no tabs. `toc: false` disables it. The retired `progress` key is an error that says so. The renderer writes plain links for the contents. [Reading aids](../../crates/richview-core/src/reading.rs#L1)
+
+**Footer.** Every report ends with a small footer inside the article, on the text's measure. A `footer` mapping with an address, contact lines or sections, or `size: big`, makes it a big footer instead: a band after the article, with the small line under its columns. The mapping is checked field by field; a link must be an absolute `http`, `https`, `mailto` or `tel` target and passes the same test as any author link, again when the footer is written, and a refused link leaves its text unlinked with a `security.link` finding. [Footer](../../crates/richview-core/src/footer.rs#L1)
 
 **Heading depth.** The page title takes heading level 1. Body headings move down one level. An authored level-6 heading stays at level 6 and produces a warning because HTML has no deeper heading level. [Heading handling](../../crates/richview-core/src/markdown.rs#L618)
 

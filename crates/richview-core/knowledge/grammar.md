@@ -148,7 +148,7 @@ Options after `::: columns`, as a YAML flow mapping:
 
 ### Markdown
 
-- Markdown supports tables, strikethrough, tasks, footnotes, definition lists and native MathML from $inline$ / $$display$$ LaTeX.
+- Markdown supports tables, strikethrough, tasks, footnotes, definition lists and native MathML from $inline$ / $$display$$ LaTeX (`\text{}`, `\mathbf`, `\underbrace`, `aligned`, `cases`, `\substack`; `bmatrix` and the other matrices, `array` with `|` and `\hline` rules; `\boxed{…}` marks a term; `\textcolor{up}{…}` colours one by meaning, with `up`, `down`, `hold` or `neutral` and never a hex or a colour name; a display formula stays on one line; TeX it cannot set warns `markdown.math` and quotes the TeX).
 - Prose gets curly quotes, dashes and ellipses; code, math and URLs keep their characters.
 - A wholly emphasised paragraph starting with Source:, Sources:, Note: or Notes: directly after a rich block becomes that block's source note.
 - No JavaScript/JSX is evaluated. Raw HTML never renders: write Markdown or a rich block instead. Each HTML tag is removed with a security.html warning at its line that names the Markdown alternative (**bold**, [text](url), ![alt](path), a table, a list), the text inside it stays, and HTML comments are dropped without a warning; entities such as &nbsp; still work, and sub- and superscripts use Unicode (m², CO₂).

@@ -211,7 +211,9 @@ fn unknown_names(text: &str, commands: &[String], tools: &[String]) -> Vec<Strin
                 Some((open, _)) if info.is_empty() && ticks >= open => fence = None,
                 Some(_) => {}
                 None => {
-                    let skip = matches!(info, "rmd" | "chart" | "yaml" | "yml" | "json" | "csv");
+                    // A result frame holds the rich block it shows live, which is Rich Markdown too.
+                    let skip = matches!(info, "rmd" | "chart" | "yaml" | "yml" | "json" | "csv")
+                        || info.starts_with("result ");
                     fence = Some((ticks, skip));
                 }
             }
@@ -512,10 +514,16 @@ fn examples(text: &str) -> Vec<Example> {
 fn example_report(example: &Example, page: &Path, dir: &Path) -> Result<Option<String>, String> {
     let info: Vec<_> = example.info.split_whitespace().collect();
     let language = info.first().copied().unwrap_or("");
+    // A result frame shows the rich block it names, so it is checked as that block.
+    let language = if language == "result" {
+        info.get(1).copied().unwrap_or("")
+    } else {
+        language
+    };
     let context = info.iter().find_map(|word| word.strip_prefix("context="));
     let base = if let Some(context) = context {
         let path = Path::new(context);
-        if !path.starts_with("examples")
+        if !(path.starts_with("examples") || path.starts_with("docs/public/examples"))
             || path
                 .components()
                 .any(|c| !matches!(c, std::path::Component::Normal(_)))

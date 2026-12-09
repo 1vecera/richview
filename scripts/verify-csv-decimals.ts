@@ -34,6 +34,19 @@
 // numbers as numbers, dates as dates and a share as a percentage; the tools' line arrives in the
 // room the page reserved, so the headings do not move. Open folded rows share the column edges
 // of the first rows, including in a table that scrolls sideways on a phone.
+//
+// The expanded view covers the window wherever the table stood and whatever follows it (a source
+// note did leave it on the window's bottom edge), on a laptop and a phone: the table stands in the
+// middle, as wide as its columns need and never narrower than on the page, its title and tools on
+// its edges at the top and its headings under them while the rows pass; a wide table that scrolled
+// on the page shows every column where the window has room, and keeps its head in view where it
+// still scrolls. Close, Escape and the browser's Back leave the page standing where it stood, with
+// nothing on it moved and focus on Expand; focus stays in the view, which is named by the title;
+// it fades in, and a reader who asked for less motion gets it at once. A table that leaves the
+// window room stands in its optical middle with roomier rows, no more than the limit; one that
+// fills it keeps the page's rows and stands at the top; a filter moves neither the head, the
+// headings nor the rows' room; and as the window grows shorter the view changes in small steps
+// into the scrolling view at the top.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -106,8 +119,41 @@ writeFileSync(one('tools'), '---\ntitle: Tools\nversion: "1"\n---\n\nTables with
   + '\n```table\ndata: {inline: ' + JSON.stringify(words) + '}\n```\n'
   + '\n```table\ntitle: Plain title\ndata: {inline: ' + JSON.stringify(stations.slice(0, 3)) + '}\ncolumns: ' + stationColumns + '\n```\n');
 copyFileSync(join(root, 'scripts/fixtures/table-fold-offset.rmd'), one('fold-offset'));
+// The expanded view: a short table of three text columns, a long one of sixty rows and a wide one of a dozen
+// months, each with the source note `richview check` asks for, in a page long enough to scroll past them.
+const prose = '\n' + 'A paragraph of prose long enough to make the page scroll past the tables around it. '.repeat(10) + '\n';
+const note = '\n*Source: an example written for this check.*\n';
+const steps = [
+  ['split the list at its middle', 'msort.py:12-13', 'mid = len(items) // 2; left, right = items[:mid], items[mid:]'],
+  ['sort each half on its own, recursively, until a half has one item', 'msort.py:15', 'left = merge_sort(left)'],
+  ['the same for the right half', 'msort.py:16', 'right = merge_sort(right)'],
+  ['short runs', 'msort.py:20-24', 'if len(items) < 16: return insertion_sort(items)'],
+  ['take the smaller front item', 'merge.py:8-11', 'out.append(left[i] if left[i] <= right[j] else right[j])'],
+  ['keep equal items in order', 'merge.py:9', 'left[i] <= right[j]'],
+  ['copy what is left over', 'merge.py:14-15, merge.py:17', 'out.extend(left[i:]); out.extend(right[j:])'],
+  ['run size 16', 'config.py:4', 'MIN_RUN: int = 16'],
+].map(([step, line, code]) => ({ step, line, code }));
+const runs = Array.from({ length: 60 }, (_, k) => ({ run: k + 1, items: 1000 * (k + 1), input: ['random', 'sorted', 'reversed'][k % 3], ms: Math.round(2.1 * (k + 1) * 10) / 10 }));
+const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const cities = ['Brno', 'Graz', 'Linz', 'Bratislava', 'Vienna', 'Prague', 'Krakow', 'Budapest', 'Ljubljana', 'Zagreb', 'Dresden', 'Leipzig', 'Munich', 'Salzburg'];
+const regions = ['Northern Europe', 'Southern Europe', 'Western Europe', 'Eastern Europe', 'North America', 'South America', 'East Asia', 'Oceania']
+  .map((region, i) => ({ region, ...Object.fromEntries(months.map((m, k) => [m, 1000 + 137 * i + 11 * k])) }));
+writeFileSync(one('view'), '---\ntitle: The expanded view\nversion: "1"\n---\n' + prose.repeat(4)
+  + '\n```table\ntitle: The merge sort in the code\ndata: {inline: ' + JSON.stringify(steps) + '}\n```\n' + note + prose.repeat(3)
+  + '\n```table\ntitle: Sixty timed runs\ndata: {inline: ' + JSON.stringify(runs) + '}\n```\n' + note + prose.repeat(3)
+  + '\n```table\ntitle: Downloads by region and month\ntotal: true\ndata: {inline: ' + JSON.stringify(regions) + '}\ncolumns: [{key: region, label: Region, stub: true}, '
+  + months.map(m => `{key: ${m}, label: ${m[0].toUpperCase()}${m.slice(1)}, format: number}`).join(', ') + ']\n```\n' + note + prose.repeat(3)
+  // Tables that leave a window room: two rows, two columns, and fourteen rows with the filter box.
+  + '\n```table\ntitle: Two rows\ndata: {inline: ' + JSON.stringify([{ input: 'random', ms: 47.5 }, { input: 'sorted', ms: 12.1 }]) + '}\ncolumns: [{key: input, label: Input}, {key: ms, label: Merge sort, unit: ms}]\n```\n' + note + prose.repeat(3)
+  + '\n```table\ntitle: Two columns\ndata: {inline: ' + JSON.stringify(['random', 'sorted', 'reversed', 'few unique', 'nearly sorted', 'all equal'].map((input, k) => ({ input, runs: (k + 1) * 3 }))) + '}\ncolumns: [{key: input, label: Input}, {key: runs, label: Runs}]\n```\n' + note + prose.repeat(3)
+  + '\n```table\ntitle: Fourteen cities\ndata: {inline: ' + JSON.stringify(cities.map((city, k) => ({ city, runs: 120 + 7 * k, ms: Math.round(30 + 3.1 * k) }))) + '}\ncolumns: [{key: city, label: City}, {key: runs, label: Runs}, {key: ms, label: Median, unit: ms}]\n```\n' + note + prose.repeat(5));
+// A dense table: numbers under column groups, as wide as the window allows. Invented figures.
+const harbours = ['Aurora', 'Brightwater', 'Coldharbour', 'Deepwell', 'Eastmere', 'Farrow'].map((harbour, k) => ({ harbour, ships: 40 + 7 * k, tonnes: 12000 + 1731 * k, share: Math.round(1000 * (0.11 + 0.023 * k)) / 1000, crew: 300 + 41 * k, berths: 6 + k }));
+writeFileSync(one('dense'), '---\ntitle: A dense table\nversion: "1"\n---\n\nOne table with column groups.\n'
+  + '\n```table\ntitle: Harbour traffic in a year\ndescription: Ships, cargo and people at six harbours.\nwide: true\ndata: {inline: ' + JSON.stringify(harbours) + '}\n'
+  + 'columns: [{key: harbour, label: Harbour, stub: true}, {key: ships, label: Ships, group: Traffic, format: number}, {key: tonnes, label: Tonnes, group: Traffic, format: number}, {key: share, label: Share, group: Traffic, format: percent}, {key: crew, label: Crew, group: People, format: number}, {key: berths, label: Berths, group: People, format: number}]\n```\n' + note);
 // One source to a report folder.
-const reports = ['decimals', 'many', 'narrow', 'tools', 'fold-offset'];
+const reports = ['decimals', 'many', 'narrow', 'tools', 'fold-offset', 'view', 'dense'];
 for (const name of reports) {
   execFileSync(cli, ['generate', join(h.dir, name, 'report.rmd'), '--format', 'json'], { cwd: root, stdio: 'pipe' });
 }
@@ -582,11 +628,19 @@ for (const width of [1100, 390]) {
     await page.keyboard.press('Escape');
     const shut = await spots();
     open_.forEach((box, k) => assert.deepEqual([box!.x, box!.y], [shut[k]!.x, shut[k]!.y], `${['Download', 'Expand', 'the headings'][k]} stands where it stood when the menu opened`));
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false', 'Escape folds the formats');
     await menu.click();
     await page.keyboard.press('Escape');
     assert.equal(await menu.getAttribute('aria-expanded'), 'false');
     assert.equal(await menu.evaluate(m => document.activeElement === m), true, 'focus stays on Download');
     assert.equal(await block.locator('.rv-table__format').first().isVisible(), false);
+    // Safari does not focus a button on a click, so a menu the pointer opened has no focus in it: Escape still folds it, and focus comes to Download.
+    await menu.click();
+    await menu.evaluate(m => m.blur());
+    assert.equal(await menu.evaluate(m => document.activeElement === m), false, 'the click left focus off Download');
+    await page.keyboard.press('Escape');
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false', 'Escape folds the formats a click opened without focus');
+    assert.equal(await menu.evaluate(m => document.activeElement === m), true, 'and focus comes to Download');
     await menu.click();
     await page.mouse.click(2, 2);
     assert.equal(await menu.getAttribute('aria-expanded'), 'false', 'a click elsewhere folds them');
@@ -637,11 +691,41 @@ for (const width of [1100, 390]) {
     await expand(block).click();
     const wide = await save(block, 'xlsx');
     assert.equal(wide.name, 'Fuel prices at six stations.xlsx');
+    // Escape folds the formats before it closes the table, whether or not the click that opened them focused Download.
+    const menu = block.locator('.rv-table__action--download');
+    await menu.click();
+    await menu.evaluate(m => m.blur());
+    await page.keyboard.press('Escape');
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false', 'the first Escape folds the formats');
+    assert.equal(await open(), true, 'and leaves the table open');
     await expand(block).click();
     assert.equal(await open(), false);
   });
   await page.close();
 }
+
+// In a dense table the Expand button shows its one icon, and an idle page stays still: a second icon once
+// stuck out of the block, the scroll cue it caused undid it, and the table re-laid itself out every frame.
+for (const width of [1440, 1100]) await check(`${width}: a dense table shows one icon on Expand and stays still while idle`, async () => {
+  const page = await h.browser.newPage({ viewport: { width, height: 900 } });
+  watchErrors(page, errors, `dense ${width}: `);
+  await page.goto(`${server.base}/dense/report.html`);
+  await page.locator('.rv-table[data-rv-actions="ready"]').waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  await frames(page, 6);
+  const block = page.locator('.rv-table').first();
+  assert.ok(await block.evaluate(b => b.classList.contains('rv-table--dense')), 'the fixture is a dense table');
+  const shown = await block.locator('.rv-table__action--expand > svg').evaluateAll(icons => icons.filter(i => getComputedStyle(i).display !== 'none').map(i => i.getAttribute('class')));
+  assert.deepEqual(shown, ['rv-table__icon rv-table__icon--expand'], 'Expand shows its own icon only');
+  const changes = await page.evaluate(() => new Promise<number>(done => {
+    let n = 0;
+    const seen = new MutationObserver(records => { n += records.length; });
+    seen.observe(document.querySelector('.rv-report__body')!, { attributes: true, childList: true, subtree: true });
+    setTimeout(() => { seen.disconnect(); done(n); }, 1500);
+  }));
+  assert.equal(changes, 0, `an idle page changes nothing, not ${changes} times in 1.5 s`);
+  await page.close();
+});
 
 // A tap opens and closes an expanded table.
 await check('390: a tap expands a table and closes it', async () => {
@@ -659,6 +743,299 @@ await check('390: a tap expands a table and closes it', async () => {
   await block.locator('.rv-table__action--expand').tap();
   assert.equal(await page.locator('dialog.rv-table-dialog').count(), 0);
   await context.close();
+});
+
+// The expanded view, at Daniel's laptop window and on a phone.
+for (const [width, height] of [[1265, 1270], [390, 844]]) {
+  const context = await h.browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+  const page = await context.newPage();
+  watchErrors(page, errors, `view ${width}: `);
+  await page.goto(`${server.base}/view/report.html`);
+  await page.locator('html[data-rv-runtime="started"]').waitFor();
+  await page.locator('.rv-table[data-rv-actions="ready"]').nth(5).waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  await frames(page, 4);
+  const titles = ['The merge sort in the code', 'Sixty timed runs', 'Downloads by region and month'];
+  const roomy = ['Two rows', 'Two columns', 'Fourteen cities'];
+  const blockOf = (title: string) => page.locator('div.rv-table', { has: page.locator('.rv-table__title', { hasText: title }) });
+  const dialog = page.locator('dialog.rv-table-dialog');
+  const rect = (l: Locator) => l.evaluate(e => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width }; });
+  // Scroll the table's top to 60 % of the window, as a reader who reaches it does, and mark the paragraph above it.
+  const reach = async (title: string) => {
+    // A check that failed with the view open leaves it open: close it, so each check starts on the page.
+    for (let k = 0; k < 3 && await dialog.count(); k++) {
+      await page.keyboard.press('Escape');
+      await frames(page, 2);
+    }
+    await blockOf(title).evaluate(b => {
+      document.querySelector('[data-check-above]')?.removeAttribute('data-check-above');
+      b.previousElementSibling!.setAttribute('data-check-above', '');
+      scrollTo(0, b.getBoundingClientRect().top + scrollY - innerHeight * 0.6);
+    });
+    await frames(page, 2);
+  };
+  // What a reader of the page sees of it: where the page stands and the paragraph above the table.
+  const pageAt = (_title: string) => page.evaluate(() => {
+    const above = document.querySelector('[data-check-above]')!.getBoundingClientRect();
+    return { x: scrollX, y: Math.round(scrollY), above: [above.top, above.left, above.width].map(v => Math.round(v * 2) / 2) };
+  });
+
+  await check(`${width}: Expand covers the window wherever the table stands, a source note under it too, and Escape leaves the page as it stood`, async () => {
+    for (const title of titles) {
+      await reach(title);
+      const before = await pageAt(title);
+      await blockOf(title).locator('.rv-table__action--expand').click();
+      await frames(page, 2);
+      const box = await rect(dialog);
+      assert.deepEqual([box.top, box.left, box.bottom, box.right].map(Math.round), [0, 0, height, width], `${title}: the view covers the window, not ${JSON.stringify(box)}`);
+      const close = await rect(blockOf(title).locator('.rv-table__action--expand'));
+      const headings = await rect(blockOf(title).locator(':scope > table > thead'));
+      assert.ok(close.top >= 0 && close.bottom <= headings.top + 1 && close.right <= width, `${title}: Close stands in view at the table's head, above its headings: ${JSON.stringify(close)}`);
+      assert.deepEqual(await pageAt(title).then(p => p.above), before.above, `${title}: the page behind does not move when the view opens`);
+      await page.keyboard.press('Escape');
+      await frames(page, 3);
+      assert.equal(await dialog.count(), 0);
+      assert.deepEqual(await pageAt(title), before, `${title}: the page stands where it stood`);
+      assert.equal(await blockOf(title).locator('.rv-table__action--expand').evaluate(b => document.activeElement === b), true, 'focus returns to Expand');
+      assert.equal(await blockOf(title).locator(':scope > p.rv-table__title + :is(.rv-table__bar, .rv-table__filter)').count(), 1, 'the title and the tools are back in their place');
+    }
+  });
+
+  await check(`${width}: the head and the headings stand while the rows of a long table pass under them`, async () => {
+    const block = blockOf(titles[1]);
+    await reach(titles[1]);
+    await block.locator('.rv-table__action--expand').click();
+    await frames(page, 2);
+    assert.equal(await block.locator(':scope > table > tbody > tr').count(), 60, 'every row, in one table');
+    await dialog.evaluate(d => { d.scrollTop = d.scrollHeight; });
+    await frames(page, 2);
+    const head = await rect(block.locator('.rv-table__head'));
+    const headings = await rect(block.locator(':scope > table > thead'));
+    const last = await rect(block.locator(':scope > table > tbody > tr').last());
+    assert.ok(Math.abs(head.top) <= 1, `the head stands at the top: ${head.top}`);
+    assert.ok(Math.abs(headings.top - head.bottom) <= 1, `the headings stand under the head: ${headings.top} under ${head.bottom}`);
+    assert.ok(last.bottom <= height + 1 && last.top > headings.bottom, `the last row comes into view under them: ${JSON.stringify(last)}`);
+    assert.equal(await dialog.getAttribute('data-rv-scrolled'), '', 'the rows have moved');
+    // Focus stays in the view, and the view is named by the title.
+    // From Close through the four sort buttons: the page behind is out of reach. WebKit, as Safari,
+    // moves the focus to buttons with Option+Tab.
+    for (let k = 0; k < 4; k++) {
+      await page.keyboard.press(h.engine === 'webkit' ? 'Alt+Tab' : 'Tab');
+      assert.equal(await page.evaluate(() => !!document.activeElement?.closest('dialog.rv-table-dialog')), true, `Tab ${k + 1} stays in the view`);
+    }
+    const name = await dialog.evaluate(d => { const t = document.getElementById(d.getAttribute('aria-labelledby') ?? ''); return t && d.contains(t) ? t.textContent : null; });
+    assert.equal(name, titles[1]);
+    await block.locator('.rv-table__action--expand').click();
+    assert.equal(await dialog.count(), 0);
+  });
+
+  await check(`${width}: a wide table uses the window's room, and where it still scrolls its head stays in view`, async () => {
+    const block = blockOf(titles[2]);
+    await reach(titles[2]);
+    const onPage = await block.evaluate(b => b.scrollWidth > b.clientWidth + 1);
+    assert.equal(onPage, true, 'it scrolls sideways on the page');
+    await block.locator('.rv-table__action--expand').click();
+    await frames(page, 2);
+    const scrolls = await dialog.evaluate(d => d.scrollWidth > d.clientWidth + 1);
+    if (width >= 1000) {
+      assert.equal(scrolls, false, 'every column shows in the view');
+      const dec = await rect(block.locator(':scope > table > thead th').last());
+      assert.ok(dec.right <= width, `the last column is in view: ${dec.right}`);
+    } else {
+      assert.equal(scrolls, true, 'on a phone it still scrolls');
+      assert.equal(await dialog.getAttribute('data-rv-more'), 'right');
+      await dialog.evaluate(d => { d.scrollLeft = d.scrollWidth; });
+      await frames(page, 2);
+      const close = await rect(block.locator('.rv-table__action--expand'));
+      assert.ok(close.left >= 0 && close.right <= width, `Close stays in view: ${JSON.stringify(close)}`);
+      assert.equal(await dialog.getAttribute('data-rv-more'), 'left');
+    }
+    await page.keyboard.press('Escape');
+    assert.equal(await dialog.count(), 0);
+  });
+
+  if (width >= 1000) {
+    await check(`${width}: a short table is as wide as its columns need, no narrower than on the page, its head on its edges`, async () => {
+      const block = blockOf(titles[0]);
+      await reach(titles[0]);
+      const before = await rect(block.locator(':scope > table'));
+      await block.locator('.rv-table__action--expand').click();
+      await frames(page, 2);
+      const table = await rect(block.locator(':scope > table'));
+      const title = await rect(block.locator('.rv-table__title'));
+      const tools = await rect(block.locator('.rv-table__actions'));
+      assert.ok(table.width >= before.width - 1, `no narrower than on the page: ${table.width} < ${before.width}`);
+      assert.ok(table.width < width - 40, `not spread across the window: ${table.width}`);
+      assert.ok(Math.abs(table.left + table.right - width) <= 2, `in the middle of the window: ${table.left}..${table.right}`);
+      assert.ok(Math.abs(title.left - table.left) <= 1 && Math.abs(tools.right - table.right) <= 1, `the title and the tools on the table's edges: ${title.left}, ${tools.right}`);
+      const lines = await block.locator(':scope > table tbody td').evaluateAll(cells => cells.map(c => Math.round(c.getBoundingClientRect().height)));
+      assert.ok(new Set(lines).size === 1, `every row on one line, as the room now allows: ${lines.join(', ')}`);
+      await page.keyboard.press('Escape');
+    });
+  } else {
+    await check(`${width}: a table of text wraps to the phone's width rather than scrolling sideways`, async () => {
+      const block = blockOf(titles[0]);
+      await reach(titles[0]);
+      await block.locator('.rv-table__action--expand').click();
+      await frames(page, 2);
+      assert.equal(await dialog.evaluate(d => d.scrollWidth <= d.clientWidth + 1), true, 'no sideways scroll');
+      const table = await rect(block.locator(':scope > table'));
+      assert.ok(table.left >= 0 && table.right <= width, `the whole table is in the window: ${table.left}..${table.right}`);
+      await page.keyboard.press('Escape');
+    });
+  }
+
+  await check(`${width}: the browser's Back closes the view and the page stands where it stood`, async () => {
+    const block = blockOf(titles[0]);
+    await reach(titles[0]);
+    const before = await pageAt(titles[0]);
+    await block.locator('.rv-table__action--expand').click();
+    await frames(page, 2);
+    await page.evaluate(() => history.back());
+    await dialog.waitFor({ state: 'detached' });
+    await frames(page, 3);
+    assert.deepEqual(await pageAt(titles[0]), before);
+    assert.equal(await block.locator('.rv-table__action--expand').evaluate(b => document.activeElement === b), true, 'focus returns to Expand');
+    // Close takes the view's history entry back with it: the next Back leaves no closed view behind.
+    await block.locator('.rv-table__action--expand').click();
+    await block.locator('.rv-table__action--expand').click();
+    await frames(page, 3);
+    assert.equal(await page.evaluate(() => (history.state as { rvTableView?: boolean } | null)?.rvTableView ?? false), false);
+    assert.deepEqual(await pageAt(titles[0]), before);
+  });
+
+  // How a block's first shown row looks, on the page or in the view: its height, its type and the room
+  // above its text (a table's text may wrap on the page and not in the view, so the room is what compares).
+  const looks = (block: Locator) => block.evaluate(b => {
+    const td = b.querySelector(':scope > table > tbody > tr:not([hidden]) > td') as HTMLElement;
+    const style = getComputedStyle(td);
+    return { row: td.parentElement!.getBoundingClientRect().height, font: parseFloat(style.fontSize), pad: parseFloat(style.paddingTop) };
+  });
+  const scrollsDown = () => dialog.evaluate(d => d.scrollHeight > d.clientHeight + 1);
+
+  // A table that leaves the window room, opened: where it stands and how its first row looks, beside how it looked on the page.
+  const opened = async (title: string) => {
+    const block = blockOf(title);
+    await reach(title);
+    const onPage = await looks(block);
+    await block.locator('.rv-table__action--expand').click();
+    await frames(page, 2);
+    const seen = {
+      onPage, view: await looks(block), scrolls: await scrollsDown(),
+      above: (await rect(block.locator('.rv-table__title'))).top, below: height - (await rect(block.locator(':scope > table'))).bottom,
+    };
+    await page.keyboard.press('Escape');
+    await frames(page, 2);
+    return seen;
+  };
+  const roomyTitles = width >= 1000 ? [titles[0], ...roomy] : roomy.slice(0, 2);
+
+  await check(`${width}: a table that leaves the window room stands in its optical middle`, async () => {
+    for (const title of roomyTitles) {
+      const { above, below, scrolls } = await opened(title);
+      assert.equal(scrolls, false, `${title}: the view does not scroll`);
+      assert.ok(above > height * 0.08, `${title}: it stands off the window's top: ${above} px`);
+      assert.ok(above / (above + below) > 0.3 && above / (above + below) < 0.5, `${title}: in the optical middle, a little above the geometric one: ${above} px above, ${below} px below`);
+    }
+  });
+
+  await check(`${width}: a table that leaves the window room has roomier rows than on the page, no more than the limit`, async () => {
+    for (const title of roomyTitles) {
+      const { onPage, view } = await opened(title);
+      assert.ok(view.pad >= onPage.pad * 1.4, `${title}: its rows are roomier than on the page: ${view.pad} px above the text against ${onPage.pad}`);
+      assert.ok(view.pad <= onPage.pad * 2.2 * 1.126 && view.font <= onPage.font * 1.126, `${title}: no more than the limit: ${view.pad} px above ${view.font} px text against ${onPage.pad} above ${onPage.font}`);
+    }
+  });
+
+  await check(`${width}: a table that fills the window keeps the page's rows and type, and stands at the top`, async () => {
+    const block = blockOf(titles[1]);
+    await reach(titles[1]);
+    const onPage = await looks(block);
+    await block.locator('.rv-table__action--expand').click();
+    await frames(page, 2);
+    const view = await looks(block);
+    assert.ok(Math.abs(view.pad - onPage.pad) <= 0.1 && view.font === onPage.font, `the page's rows: ${view.pad} px above ${view.font} px text against ${onPage.pad} above ${onPage.font}`);
+    assert.ok(Math.abs((await rect(block.locator('.rv-table__head'))).top) <= 1, 'the head stands at the top');
+    await page.keyboard.press('Escape');
+    await frames(page, 2);
+  });
+
+  // The status line the typing brings may take a second line under the box where the line has no room for it
+  // (FEA-RP-70); the headings then stand that much lower, as on the page, and nowhere else.
+  await check(`${width}: a filter takes rows away without moving the title, the headings or the rows' room`, async () => {
+    for (const [title, words] of [[roomy[2], 'br'], [titles[1], '12']] as const) {
+      const block = blockOf(title);
+      await reach(title);
+      await block.locator('.rv-table__action--expand').click();
+      await frames(page, 2);
+      const box = block.locator('.rv-table__filter input');
+      const where = async () => ({
+        title: (await rect(block.locator('.rv-table__title'))).top, row: (await looks(block)).row,
+        headings: (await rect(block.locator(':scope > table > thead'))).top - (await block.locator('.rv-table__filter').evaluate(l => l.getBoundingClientRect().height)),
+      });
+      const before = await where();
+      const rows = await block.locator(':scope > table > tbody > tr:not([hidden])').count();
+      await box.fill(words);
+      await frames(page, 3);
+      const shown = await block.locator(':scope > table > tbody > tr:not([hidden])').count();
+      assert.ok(shown >= 1 && shown < rows, `${title}: the filter keeps ${shown} of ${rows} rows`);
+      if (title === roomy[2]) assert.equal(shown, 2, `${title}: two cities hold "${words}"`);
+      const filtered = await where();
+      await box.fill('');
+      await frames(page, 3);
+      const emptied = await where();
+      for (const [label, at] of [['filtered', filtered], ['emptied', emptied]] as const) {
+        for (const key of Object.keys(before) as (keyof typeof before)[]) {
+          assert.ok(Math.abs(at[key] - before[key]) <= 0.5, `${title}, ${label}: ${key} stays where it stood: ${at[key]} against ${before[key]}`);
+        }
+      }
+      await page.keyboard.press('Escape');
+      await frames(page, 2);
+      assert.equal(await dialog.count(), 0);
+    }
+  });
+
+  if (width >= 1000) {
+    await check(`${width}: as the window grows shorter, the view changes in small steps into the scrolling view at the top`, async () => {
+      const block = blockOf(titles[0]);
+      await reach(titles[0]);
+      const onPage = await looks(block);
+      await block.locator('.rv-table__action--expand').click();
+      await frames(page, 2);
+      const steps: { h: number; top: number; row: number; font: number; pad: number; }[] = [];
+      for (let h = height; h >= 400; h -= 30) {
+        await page.setViewportSize({ width, height: h });
+        await frames(page, 2);
+        steps.push({ h, top: (await rect(block.locator('.rv-table__title'))).top, ...(await looks(block)) });
+      }
+      const at = (k: number) => JSON.stringify(steps[k]);
+      for (let k = 1; k < steps.length; k++) {
+        const [a, b] = [steps[k - 1]!, steps[k]!];
+        assert.ok(b.top <= a.top + 0.5 && a.top - b.top <= 0.45 * 30 + 2, `the table rises in a small step: ${at(k - 1)} to ${at(k)}`);
+        assert.ok(b.row <= a.row + 0.5 && a.row - b.row <= 4 && a.font - b.font <= 0.6, `the rows close up in a small step: ${at(k - 1)} to ${at(k)}`);
+      }
+      const last = steps.at(-1)!;
+      assert.equal(await scrollsDown(), true, `at ${last.h} px the rows scroll`);
+      assert.ok(Math.abs((await rect(block.locator('.rv-table__head'))).top) <= 1 && Math.abs(last.pad - onPage.pad) <= 0.1 && last.font === onPage.font, `and the view is the page's rows under the head at the top: ${at(steps.length - 1)} against ${JSON.stringify(onPage)}`);
+      await page.setViewportSize({ width, height });
+      await page.keyboard.press('Escape');
+      await frames(page, 2);
+    });
+  }
+  await context.close();
+}
+
+await check('1265: the view fades in, and a reader who asked for less motion gets it at once', async () => {
+  for (const motion of ['no-preference', 'reduce'] as const) {
+    const context = await h.browser.newContext({ viewport: { width: 1265, height: 1270 }, reducedMotion: motion });
+    const page = await context.newPage();
+    await page.goto(`${server.base}/view/report.html`);
+    await page.locator('.rv-table[data-rv-actions="ready"]').nth(2).waitFor();
+    await page.locator('.rv-table__action--expand').first().click();
+    const animation = await page.locator('dialog.rv-table-dialog').evaluate(d => getComputedStyle(d).animationName);
+    assert.equal(animation, motion === 'reduce' ? 'none' : 'rv-view-in', motion);
+    await context.close();
+  }
 });
 
 await server.close();

@@ -730,6 +730,14 @@ pub(crate) fn render_block(
             block.line,
             None,
         ),
+        "sketch" => crate::sketch::render(
+            &block.value,
+            &block.raw,
+            lang,
+            diagnostics,
+            block.line,
+            "sketch",
+        ),
         _ => String::new(),
     }
 }
@@ -745,7 +753,7 @@ fn nested_markdown(
     failed_prefix: &str,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> String {
-    let (fences, _) = crate::fences::scan(source, crate::RICH_TAGS);
+    let (fences, _, _) = crate::fences::scan(source, crate::RICH_TAGS);
     let mut text = String::with_capacity(source.len());
     let mut notices = vec![];
     let mut cursor = 0;
@@ -1600,7 +1608,7 @@ fn total_row(
                     json!(sum)
                 };
                 // Then in the column's own format, including a declared scale's places.
-                c.cell(&sum).0
+                c.shown(&sum).0
             } else if i == 0 {
                 "Total".into()
             } else {
@@ -1762,8 +1770,10 @@ fn table_html(
     } else {
         table.get("max_rows").and_then(Value::as_u64).unwrap_or(20) as usize
     };
+    // Only a `max_rows` the author wrote warns: the default of 20 is no request to fold.
     if banded
         && !print
+        && table["_maxRowsAuthored"].as_bool() == Some(true)
         && table
             .get("max_rows")
             .and_then(Value::as_u64)
@@ -1803,10 +1813,7 @@ fn table_html(
                 .enumerate()
                 .map(|(k, c)| {
                     let formatter = rules.column(r, k).unwrap_or(c);
-                    let (mut text, value) = formatter.cell(&row[&c.key]);
-                    if formatter.sign && value.is_some_and(|v| v > 0.0) && !text.starts_with('+') {
-                        text.insert(0, '+');
-                    }
+                    let (text, value) = formatter.shown(&row[&c.key]);
                     dense::Shown {
                         text,
                         value,
@@ -1817,9 +1824,22 @@ fn table_html(
         })
         .collect();
     let shades = dense::shades(table, &columns, &cells, &meta);
-    let (marked, mark_rules) =
+    let (marked, mut mark_rules) =
         dense::marks(table, &columns, &rows, &cells, &meta, diagnostics, line);
-    let (band_columns, band_rows, band_rules) = dense::bands(table, &columns, &rows, section_key);
+    let (band_columns, band_rows, mut band_rules) =
+        dense::bands(table, &columns, &rows, section_key);
+    dense::settle(
+        &mut mark_rules,
+        &mut band_rules,
+        &marked,
+        &band_rows,
+        &band_columns,
+    );
+    // The tint of the band behind each column, where its rule lays one.
+    let tint_columns: Vec<Option<usize>> = band_columns
+        .iter()
+        .map(|&band| dense::band_tint(&band_rules, band))
+        .collect();
     let entities = dense::entity_slots(&columns);
     let aggregate = table["_pivot"].as_str();
     let head = |hidden: bool| {
@@ -1852,9 +1872,7 @@ fn table_html(
                         class.push_str(" rv-table__outer");
                     }
                 }
-                if band_columns[k] {
-                    class.push_str(" rv-table__hl");
-                }
+                class.push_str(&dense::band_class(tint_columns[k]));
                 if let Some(slot) = entities[k] {
                     class.push_str(" rv-table__entity");
                     extra.push_str(&format!(" style=\"--rv-entity:var(--rv-entity-{})\"", slot % 8));
@@ -1890,7 +1908,7 @@ fn table_html(
         } else {
             ""
         };
-        let groups = dense::group_rows(&columns, &band_columns).concat();
+        let groups = dense::group_rows(&columns, &tint_columns).concat();
         format!("<thead{class}>{groups}<tr>{cells}</tr></thead>")
     };
     let body = |range: std::ops::Range<usize>, print: bool| -> String {
@@ -1924,20 +1942,31 @@ fn table_html(
             if starts {
                 attrs.push_str(" data-rv-start");
             }
-            let row_class = match (meta[r].subtotal, band_rows[r]) {
-                (true, true) => " class=\"rv-table__subtotal rv-table__hl-row\" data-rv-fixed",
-                (true, false) => " class=\"rv-table__subtotal\" data-rv-fixed",
-                (false, true) => " class=\"rv-table__hl-row\"",
-                (false, false) => "",
-            };
-            attrs.push_str(row_class);
+            let mut row_classes = String::new();
+            if meta[r].subtotal {
+                row_classes.push_str(" rv-table__subtotal");
+            }
+            if let Some(slot) = dense::band_tint(&band_rules, band_rows[r]) {
+                row_classes.push_str(" rv-table__hl-row");
+                row_classes.push_str(&dense::tint_class("hs", slot));
+            }
+            row_classes.push_str(&dense::band_text(&band_rules, band_rows[r]));
+            if !row_classes.is_empty() {
+                attrs.push_str(&format!(" class=\"{}\"", row_classes.trim_start()));
+            }
+            if meta[r].subtotal {
+                attrs.push_str(" data-rv-fixed");
+            }
             let mut cells_html = String::new();
             for (k, c) in columns.iter().enumerate() {
                 if c.spark.is_some() {
                     let mut spark = dense::spark_cell(row, c);
-                    if band_columns[k] {
-                        spark =
-                            spark.replacen("rv-table__spark", "rv-table__spark rv-table__hl", 1);
+                    if tint_columns[k].is_some() {
+                        spark = spark.replacen(
+                            "rv-table__spark",
+                            &format!("rv-table__spark{}", dense::band_class(tint_columns[k])),
+                            1,
+                        );
                     }
                     cells_html.push_str(&spark);
                     continue;
@@ -1945,8 +1974,12 @@ fn table_html(
                 let cell = &cells[r][k];
                 let sort = cell.value.map(|n| n.to_string());
                 let mut extra = dense_cell(c, k, &columns, &marked[r][k], &mark_rules, cell);
-                if band_columns[k] {
-                    extra.class.push_str(" rv-table__hl");
+                extra.class.push_str(&dense::band_class(tint_columns[k]));
+                for class in dense::band_text(&band_rules, band_columns[k]).split_whitespace() {
+                    if !extra.class.split_whitespace().any(|has| has == class) {
+                        extra.class.push(' ');
+                        extra.class.push_str(class);
+                    }
                 }
                 if let Some(depth) = stubs.iter().position(|&s| s == k) {
                     extra.stub = Some(same_as_above(depth));
@@ -1980,11 +2013,27 @@ fn table_html(
     let visible = body(0..rows.len().min(limit), print);
     let totals = match table.get("_pivotTotal") {
         Some(grand) => {
+            // The stubs are laid out as the body's are, so a phone that folds the outer stubs into
+            // the inner one folds this row's too, and its values stay under their headings.
+            let outer: Vec<String> = stubs[..stubs.len().saturating_sub(1)]
+                .iter()
+                .map(|&s| text(&grand[&columns[s].key]))
+                .collect();
             let cells_html = columns
                 .iter()
-                .map(|c| {
-                    let (shown, _) = c.cell(&grand[&c.key]);
-                    table_cell(&shown, c, print, None, None, &CellExtra::default())
+                .enumerate()
+                .map(|(k, c)| {
+                    let (shown, _) = c.shown(&grand[&c.key]);
+                    let mut extra = CellExtra::default();
+                    if let Some(depth) = stubs.iter().position(|&s| s == k) {
+                        extra.stub = Some(false);
+                        if depth + 1 < stubs.len() {
+                            extra.class.push_str(" rv-table__outer");
+                        } else if stubs.len() > 1 {
+                            extra.label = Some(outer.join(" · "));
+                        }
+                    }
+                    table_cell(&shown, c, print, None, None, &extra)
                 })
                 .collect::<String>();
             Some(format!("<tr>{cells_html}</tr>"))
@@ -2046,7 +2095,30 @@ fn table_html(
     if stubs.len() > 1 {
         wrap_class.push_str(" rv-table--stubs");
     }
+    // A note mark hangs in its cell's end padding, and the next cell's start padding gives it
+    // room; the table's last column has no next cell, so a column of bars there keeps room for
+    // the most icons one of its notes holds wherever its padding alone is too narrow.
+    let notes_at_end = match columns.last() {
+        Some(c) if c.heat.is_some() && c.heat_style == HeatStyle::Bar => {
+            let k = columns.len() - 1;
+            (0..cells.len())
+                .map(|r| {
+                    usize::from(cells[r][k].arrows.is_some())
+                        + marked[r][k]
+                            .iter()
+                            .filter(|&&m| mark_rules[m].icon.is_some())
+                            .count()
+                })
+                .max()
+                .unwrap_or(0)
+        }
+        _ => 0,
+    };
     let mut wrap_attrs = String::new();
+    if notes_at_end > 0 {
+        wrap_class.push_str(" rv-table--note-end");
+        wrap_attrs.push_str(&format!(" style=\"--rv-notes:{notes_at_end}\""));
+    }
     if flattened {
         wrap_attrs.push_str(" data-rv-flat data-rv-author-flat");
     }
@@ -2138,7 +2210,8 @@ struct CellExtra {
     label: Option<String>,
     tip: Option<String>,
     class: String,
-    /// What goes before the value: an arrow or a mark's icon.
+    /// What goes before the value, or after it as a note mark in a bar cell: an arrow or a
+    /// mark's icon.
     before: String,
     /// The marks' labels, said after the value.
     said: String,
@@ -2167,6 +2240,7 @@ fn dense_cell(
         extra.before.push_str(&dense::arrow(cell.value, up_is_good));
     }
     let mut said = Vec::new();
+    let mut tinted = false;
     for &m in marks {
         let rule = &rules[m];
         if !extra.class.contains("rv-table__mark") {
@@ -2180,6 +2254,11 @@ fn dense_cell(
             if on && !extra.class.contains(class) {
                 extra.class.push_str(class);
             }
+        }
+        // A cell several rules mark takes the tint of the first that draws one.
+        if rule.background && !tinted {
+            tinted = true;
+            extra.class.push_str(&dense::tint_class("ms", rule.slot));
         }
         if let Some(name) = &rule.icon {
             extra
@@ -2299,6 +2378,16 @@ impl Column {
             None => (text(value), None),
         }
     }
+
+    /// The cell as a reader sees it: `cell`, with the `+` that `sign: always` puts before a
+    /// positive number. A total row's cells are shown as the rows' are.
+    fn shown(&self, value: &Value) -> (String, Option<f64>) {
+        let (mut text, number) = self.cell(value);
+        if self.sign && number.is_some_and(|v| v > 0.0) && !text.starts_with('+') {
+            text.insert(0, '+');
+        }
+        (text, number)
+    }
 }
 
 fn column_class(c: &Column) -> &'static str {
@@ -2403,7 +2492,20 @@ fn table_cell(
     if let Some(tip) = &extra.tip {
         attrs.push_str(&format!(" data-rv-tip=\"{}\"", escape(tip)));
     }
-    let inner = format!("{}{}{}", extra.before, escape(value), extra.said);
+    // No icon sits on a data bar: in a bar cell the arrow and a mark's icon stand after the figure
+    // as a note mark, which takes no room in the line and hangs in the cell's end padding, off the
+    // bar the content box holds, so the figure keeps its place and the column its width.
+    let inner =
+        if column.heat_style == HeatStyle::Bar && shade.is_some() && !extra.before.is_empty() {
+            format!(
+                "{}<span class=\"rv-table__note\">{}</span>{}",
+                escape(value),
+                extra.before,
+                extra.said
+            )
+        } else {
+            format!("{}{}{}", extra.before, escape(value), extra.said)
+        };
     if let Some(repeat) = extra.stub {
         let repeat = if repeat { " rv-table__repeat" } else { "" };
         return format!(

@@ -198,6 +198,50 @@ pub(super) fn field_anchors(html: &str) -> String {
     out
 }
 
+/// Text as a reader sees it: the character references of rendered HTML (`&amp;`, `&#39;`,
+/// `&#x2019;`) replaced by the characters they stand for. The search shows an entry's words as
+/// plain text, so an entity left in would show as typed. A reference this does not know stays as
+/// written.
+fn decode_entities(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find('&') {
+        out.push_str(&rest[..start]);
+        rest = &rest[start..];
+        let decoded = rest.find(';').filter(|end| *end <= 10).and_then(|end| {
+            let name = &rest[1..end];
+            let character = match name {
+                "amp" => Some('&'),
+                "lt" => Some('<'),
+                "gt" => Some('>'),
+                "quot" => Some('"'),
+                "apos" => Some('\''),
+                "nbsp" => Some('\u{a0}'),
+                _ => name.strip_prefix('#').and_then(|number| {
+                    let code = match number.strip_prefix(['x', 'X']) {
+                        Some(hex) => u32::from_str_radix(hex, 16).ok(),
+                        None => number.parse().ok(),
+                    };
+                    code.and_then(char::from_u32)
+                }),
+            };
+            character.map(|character| (character, end + 1))
+        });
+        match decoded {
+            Some((character, length)) => {
+                out.push(character);
+                rest = &rest[length..];
+            }
+            None => {
+                out.push('&');
+                rest = &rest[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 pub(super) fn search_index(docs: &Path) -> Result<()> {
     fn visit(root: &Path, dir: &Path, entries: &mut Vec<serde_json::Value>) -> Result<()> {
         for entry in fs::read_dir(dir)? {
@@ -224,22 +268,25 @@ pub(super) fn search_index(docs: &Path) -> Result<()> {
                 "/docs/{}",
                 relative.strip_suffix(".html").unwrap_or(&relative)
             );
-            let title = html
-                .split("<title>")
-                .nth(1)
-                .and_then(|s| s.split("</title>").next())
-                .unwrap_or("Documentation");
+            let title = decode_entities(
+                html.split("<title>")
+                    .nth(1)
+                    .and_then(|s| s.split("</title>").next())
+                    .unwrap_or("Documentation"),
+            );
             entries.push(serde_json::json!({"title": title, "url": url, "text": title}));
             for marker in ["<h2 id=\"", "<h3 id=\"", "<code id=\""] {
                 for part in html.split(marker).skip(1) {
                     let Some((id, after)) = part.split_once('"') else {
                         continue;
                     };
-                    let label = after
-                        .split('>')
-                        .nth(1)
-                        .and_then(|s| s.split('<').next())
-                        .unwrap_or("");
+                    let label = decode_entities(
+                        after
+                            .split('>')
+                            .nth(1)
+                            .and_then(|s| s.split('<').next())
+                            .unwrap_or(""),
+                    );
                     if !label.is_empty() {
                         entries.push(serde_json::json!({"title": format!("{title}: {label}"), "url": format!("{url}#{id}"), "text": label}));
                     }
@@ -257,6 +304,60 @@ pub(super) fn search_index(docs: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn entities_are_decoded_once_and_unknown_ones_stay() {
+        assert_eq!(
+            decode_entities("Python &amp; notebooks"),
+            "Python & notebooks"
+        );
+        assert_eq!(
+            decode_entities("a &lt;b&gt; &quot;c&quot; it&#39;s &#x2019;"),
+            "a <b> \"c\" it's \u{2019}"
+        );
+        // `&amp;lt;` is the text `&lt;`, not `<`.
+        assert_eq!(decode_entities("&amp;lt;"), "&lt;");
+        for text in [
+            "R&D",
+            "a & b",
+            "&unknown;",
+            "&#xZZ;",
+            "&#1114112;",
+            "&",
+            "x&",
+        ] {
+            assert_eq!(decode_entities(text), text);
+        }
+    }
+
+    #[test]
+    fn the_search_index_names_a_page_and_its_sections_as_a_reader_reads_them() {
+        let docs = std::env::temp_dir().join(format!("rv-search-index-{}", std::process::id()));
+        fs::create_dir_all(&docs).unwrap();
+        fs::write(
+            docs.join("charts-python.html"),
+            "<html><head><title>Python &amp; notebooks</title></head><body class=\"docs-page\"><h2 id=\"install\">Install</h2><h2 id=\"export\">Export HTML &amp; PDF</h2></body></html>",
+        )
+        .unwrap();
+        search_index(&docs).unwrap();
+        let entries: Vec<serde_json::Value> =
+            serde_json::from_slice(&fs::read(docs.join("search.json")).unwrap()).unwrap();
+        fs::remove_dir_all(&docs).unwrap();
+        let titles: Vec<&str> = entries
+            .iter()
+            .map(|entry| entry["title"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            titles,
+            [
+                "Python & notebooks",
+                "Python & notebooks: Install",
+                "Python & notebooks: Export HTML & PDF"
+            ]
+        );
+        assert_eq!(entries[2]["text"], "Export HTML & PDF");
+        assert_eq!(entries[2]["url"], "/docs/charts-python#export");
+    }
 
     #[test]
     fn the_long_page_heads_each_topic_once_in_the_contracts_order() {

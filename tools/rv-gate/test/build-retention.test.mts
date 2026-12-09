@@ -1,22 +1,22 @@
 // Host reason (ARC-03): real independent readers exercise retained-build lifetime and immutable identity.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { keepReleaseBuild, leaseReleaseBuild } from "../lib/target.mts";
+import { keepReleaseBuild, leaseReleaseBuild, pinProdBuild } from "../lib/target.mts";
 
 const commits = "abcdef".split("").map(letter => letter.repeat(40));
-function fixture(t: test.TestContext) {
+function fixture(t: test.TestContext, keep = 1) {
 	const root = mkdtempSync(join(tmpdir(), "rv-kept-lease-"));
 	t.after(() => rmSync(root, { recursive: true, force: true }));
-	const options = { dir: join(root, "kept"), target: join(root, "target"), cwd: join(root, "checkout"), keep: 1 };
+	const options = { dir: join(root, "kept"), target: join(root, "target"), cwd: join(root, "checkout"), keep };
 	mkdirSync(join(options.target, "release"), { recursive: true });
 	mkdirSync(join(options.cwd, "dist/web"), { recursive: true });
 	let order = 0;
-	const keep = (commit: string) => {
+	const keepBuild = (commit: string) => {
 		writeFileSync(join(options.target, "release/richview"), commit);
 		writeFileSync(join(options.target, "release/richview-build-manifest.json"), JSON.stringify({ inputs: { commit } }));
 		writeFileSync(join(options.cwd, "dist/web/index.html"), `<p>${commit}</p>`);
@@ -25,7 +25,7 @@ function fixture(t: test.TestContext) {
 		utimesSync(folder, at, at);
 		return folder;
 	};
-	return { ...options, keep };
+	return { ...options, keep: keepBuild };
 }
 
 async function reader(t: test.TestContext, dir: string, commit: string) {
@@ -143,4 +143,89 @@ test("a live mutation guard refuses both lease and prune without effects, then a
 	f.keep(commits[1]);
 	assert.equal(existsSync(folder), false);
 	assert.ok(existsSync(join(f.dir, commits[1].slice(0, 10), "richview")));
+});
+
+// The build prod runs was rotated out once, when two newer single-binary keeps pushed it past the limit.
+const pin = (dir: string, text: string) => { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, ".rv-pinned"), text); };
+const prefix = (commit: string) => commit.slice(0, 10);
+
+test("a pinned build survives newer keeps past the limit, and unpinned builds still rotate", t => {
+	const f = fixture(t), kept = f.keep(commits[0]);
+	pin(f.dir, `${prefix(commits[0])} the released build\n`);
+	const [b, c, d] = [1, 2, 3].map(index => f.keep(commits[index]));
+	assert.ok(existsSync(join(kept, "richview")), "the pinned build outlived three newer keeps at a limit of one");
+	assert.equal(existsSync(b) || existsSync(c), false, "unpinned builds still rotate down to the limit");
+	assert.ok(existsSync(d));
+	rmSync(join(f.dir, ".rv-pinned"));
+	const e = f.keep(commits[4]);
+	assert.equal(existsSync(kept), false, "without its pin the old build rotates out like any other");
+	assert.ok(existsSync(e));
+});
+
+test("a pinned build does not take one of the places the limit gives to unpinned builds", t => {
+	const f = fixture(t, 2), older = f.keep(commits[1]);
+	pin(f.dir, `${prefix(commits[0])}\n`);
+	const pinned = f.keep(commits[0]), newest = f.keep(commits[2]);
+	assert.ok(existsSync(pinned) && existsSync(older) && existsSync(newest), "two unpinned builds and the pinned one are kept");
+});
+
+test("the build origin/prod names survives without a pin file", t => {
+	const f = fixture(t), git = (...args: string[]) => execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.test", ...args], { cwd: f.cwd, encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" } }).trim();
+	git("init", "-q"); git("commit", "-q", "--allow-empty", "-m", "prod");
+	const released = git("rev-parse", "HEAD");
+	const kept = f.keep(released);
+	git("update-ref", "refs/remotes/origin/prod", released);
+	const [b, c] = [1, 2].map(index => f.keep(commits[index]));
+	assert.equal(existsSync(join(f.dir, ".rv-pinned")), false, "no pin file was written");
+	assert.ok(existsSync(join(kept, "richview")), "the build prod runs outlived two newer keeps at a limit of one");
+	assert.equal(existsSync(b), false);
+	assert.ok(existsSync(c));
+});
+
+test("a malformed pin line pins nothing, and a good line beside it still does", t => {
+	const f = fixture(t), kept = f.keep(commits[0]), bad = prefix(commits[1]);
+	pin(f.dir, [prefix(commits[0]) + "\tthe released build, then a note", bad.slice(0, 9), bad.toUpperCase(), commits[1], `# ${bad}`, `x${bad}`, `${bad}${bad.slice(0, 2)}`, "", "  "].join("\r\n"));
+	const unpinned = f.keep(commits[1]);
+	f.keep(commits[2]);
+	assert.equal(existsSync(unpinned), false, "no malformed line protected the build it names");
+	assert.ok(existsSync(join(kept, "richview")), "the valid line still protected its build");
+});
+
+test("a pin file that cannot be read stops the rotation before it changes anything", t => {
+	const f = fixture(t), kept = f.keep(commits[0]);
+	mkdirSync(join(f.dir, ".rv-pinned"));
+	assert.throws(() => f.keep(commits[1]), /Cannot read the kept-build pin file.*nothing was changed/);
+	assert.ok(existsSync(join(kept, "richview")), "the existing build is untouched");
+	assert.equal(existsSync(join(f.dir, prefix(commits[1]))), false, "the new build was not started");
+});
+
+test("pinProdBuild replaces its own earlier line, keeps every other line, and the rotation honours what it wrote", t => {
+	const f = fixture(t), first = f.keep(commits[0]);
+	pin(f.dir, `# kept by hand\n${prefix(commits[5])} a build I compare against\n`);
+	assert.deepEqual(pinProdBuild({ dir: f.dir, commit: commits[0], note: "v3.2.2\tcandidate/39\nrelease" }), { line: `${prefix(commits[0])} prod v3.2.2 candidate/39 release`, kept: true }, "a note stays on one line");
+	const file = join(f.dir, ".rv-pinned");
+	assert.equal(readFileSync(file, "utf8"), `# kept by hand\n${prefix(commits[5])} a build I compare against\n${prefix(commits[0])} prod v3.2.2 candidate/39 release\n`);
+	pinProdBuild({ dir: f.dir, commit: commits[0], note: "v3.2.2 candidate/39 release" });
+	assert.equal(readFileSync(file, "utf8").split("\n").filter(line => line.includes(" prod ")).length, 1, "the same call twice leaves one line");
+	f.keep(commits[1]); f.keep(commits[2]);
+	assert.ok(existsSync(join(first, "richview")), "the build the pin file names outlived two newer keeps");
+	assert.deepEqual(pinProdBuild({ dir: f.dir, commit: commits[2], note: "v3.3.0" }), { line: `${prefix(commits[2])} prod v3.3.0`, kept: true });
+	assert.equal(readFileSync(file, "utf8"), `# kept by hand\n${prefix(commits[5])} a build I compare against\n${prefix(commits[2])} prod v3.3.0\n`, "the earlier prod line is replaced, the others stay");
+	f.keep(commits[3]);
+	assert.equal(existsSync(first), false, "the build prod no longer runs rotates out again");
+	assert.equal(pinProdBuild({ dir: f.dir, commit: "9".repeat(40) }).kept, false, "a pin for a commit with no kept build says so");
+	assert.throws(() => pinProdBuild({ dir: f.dir, commit: prefix(commits[0]) }), /full commit/);
+});
+
+test("pinProdBuild creates the pin file and the folder, and refuses while another process holds the retention guard", async t => {
+	const f = fixture(t), kept = f.keep(commits[0]);
+	rmSync(f.dir, { recursive: true });
+	assert.equal(pinProdBuild({ dir: f.dir, commit: commits[0] }).line, `${prefix(commits[0])} prod`);
+	assert.equal(readFileSync(join(f.dir, ".rv-pinned"), "utf8"), `${prefix(commits[0])} prod\n`);
+	assert.equal(existsSync(kept), false);
+	f.keep(commits[0]);
+	const owner = await reader(t, f.dir, commits[0]);
+	assert.deepEqual(await owner.send("guard"), { guarded: true });
+	assert.throws(() => pinProdBuild({ dir: f.dir, commit: commits[1] }), /retention is busy/);
+	assert.equal(readFileSync(join(f.dir, ".rv-pinned"), "utf8"), `${prefix(commits[0])} prod\n`, "a refused pin changes nothing");
 });

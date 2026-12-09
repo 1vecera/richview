@@ -677,18 +677,30 @@ fn a_callout_title_is_set_in_the_display_face_and_an_image_never_outgrows_its_co
 #[test]
 fn the_colophon_never_drags_a_figure_to_the_next_page() {
     // FEA-RP-43: a one-line colophon kept with the last block must not push a chart or table, and
-    // half a page of blank, onto a new page. The keep rule applies only after a text block.
+    // half a page of blank, onto a new page. The keep rule applies only after a text block. The big
+    // footer is not kept with the last block: it stays whole on one page instead.
     for style in builtin_style_names() {
+        let mut kept = 0;
         for (selector, body) in rules(style) {
-            if targets(&selector, ".rv-report__footer")
+            if targets(&selector, ".rv-footer--small")
                 && declares(&body, "break-before").is_some_and(|v| v == "avoid")
             {
                 assert!(
                     selector.contains(":has(") && selector.contains("p,"),
                     "{style}: `{selector}` keeps the colophon with any last block, a figure included"
                 );
+                kept += 1;
             }
+            assert!(
+                !(targets(&selector, ".rv-footer--big")
+                    && declares(&body, "break-before").is_some()),
+                "{style}: `{selector}` keeps the big footer with the last block, and Chrome splits it"
+            );
         }
+        assert_eq!(
+            kept, 1,
+            "{style}: the small footer stays with a last text block"
+        );
     }
 }
 

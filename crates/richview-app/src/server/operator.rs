@@ -3,6 +3,7 @@ use super::{
     AppState,
     hosted::{self, OperatorAction},
 };
+use crate::output::errln;
 use axum::{
     Json, Router,
     body::Bytes,
@@ -216,14 +217,14 @@ pub(super) async fn serve(port: u16, token: Arc<str>, state: AppState) -> Result
             })
             .await
             else {
-                eprintln!("richview: operator capacity scan failed");
+                errln!("richview: operator capacity scan failed");
                 continue;
             };
             if accounts && !previous.0 {
-                eprintln!("richview: ALERT hosted account limit is at least 50% full");
+                errln!("richview: ALERT hosted account limit is at least 50% full");
             }
             if storage && !previous.1 {
-                eprintln!("richview: ALERT hosted store quota is at least 50% full");
+                errln!("richview: ALERT hosted store quota is at least 50% full");
             }
             previous = (accounts, storage);
         }

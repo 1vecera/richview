@@ -1,0 +1,35 @@
+---
+title: The S&P 500, month by month
+description: Ten years of monthly price returns of the S&P 500, shaded on one scale.
+styles: [scientific]
+---
+
+## Every month of ten years
+
+```table
+title: S&P 500, monthly price return
+description: Percent change of the month-end close. The last column is the change over the whole year.
+data:
+  csv: data/sp500-monthly.csv
+wide: true
+columns:
+  - {key: year, label: Year, stub: true, format: year}
+  - {key: jan, label: Jan, decimals: 1, sign: always}
+  - {key: feb, label: Feb, decimals: 1, sign: always}
+  - {key: mar, label: Mar, decimals: 1, sign: always}
+  - {key: apr, label: Apr, decimals: 1, sign: always}
+  - {key: may, label: May, decimals: 1, sign: always}
+  - {key: jun, label: Jun, decimals: 1, sign: always}
+  - {key: jul, label: Jul, decimals: 1, sign: always}
+  - {key: aug, label: Aug, decimals: 1, sign: always}
+  - {key: sep, label: Sep, decimals: 1, sign: always}
+  - {key: oct, label: Oct, decimals: 1, sign: always}
+  - {key: nov, label: Nov, decimals: 1, sign: always}
+  - {key: dec, label: Dec, decimals: 1, sign: always}
+  - {key: year_total, label: Year, decimals: 1, sign: always}
+heat: diverging
+heat_scale: table
+legend: full
+```
+
+*Source: FRED, Federal Reserve Bank of St. Louis, series SP500 (S&P Dow Jones Indices), retrieved 8 December 2026. A month's return is its last close over the last close before it; prices only, dividends left out. 2026 runs to 30 November.*

@@ -125,6 +125,11 @@ pub fn snippets() -> Value {
             "Scrollytelling",
             "```scrolly\ntitle: ${1:How it changed}\nimage:\n  src: ${2:media/photo.png}\n  alt: ${3:What the picture shows}\nsteps:\n  - text: ${4:The first thing to notice.}\n  - text: ${5:Then the second.}\n```\n",
         ),
+        (
+            "sketch",
+            "Sketch",
+            "```sketch\ntitle: ${1:The input is the embedding plus the position}\nrows:\n  - { id: emb, label: ${2:embedding}, cells: [\"0.9\", \"0.1\", \"0.6\"] }\n  - { id: pos, label: ${3:position}, op: \"+\", cells: [\"0.8\", \"-0.4\", \"0.1\"] }\n  - { id: sum, label: ${4:input}, op: \"=\", cells: [\"1.7\", \"-0.3\", \"0.7\"] }\n```\n",
+        ),
     ] {
         items.push(json!({"id":id,"label":label,"body":body}));
     }

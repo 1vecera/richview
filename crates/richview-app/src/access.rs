@@ -19,6 +19,7 @@ mod cli_sign_in;
 mod enrollment;
 #[path = "access/identities.rs"]
 mod identities;
+use crate::output::errln;
 use enrollment::{Enrollment, LocalInvitation};
 #[path = "access/teams.rs"]
 mod teams;
@@ -4438,7 +4439,7 @@ impl Access {
                 };
                 Ok(())
             }) {
-                eprintln!(
+                errln!(
                     "richview: could not restore access for report {slug}: {error:?}; inspect access state before retrying"
                 );
             }

@@ -1,4 +1,5 @@
-// Host reason (ARC-03): start the landing's wasm-bindgen module on the reader's first intent.
+// Host reason (ARC-03): start the landing's wasm-bindgen module on the reader's first intent, and mount the public
+// chart package on the Charts card as the reader nears it (DRAFT-57).
 // Hovering is not intent: a cursor resting over the page gets pointer events as it loads (Firefox).
 import demoStills from './demo-stills.json' with { type: 'json' };
 
@@ -110,6 +111,35 @@ const demoSettled = 'richview:landing-demo-settled';
     script.onerror = failed;
     document.head.appendChild(script);
   }
+  // The Charts card's live chart (DRAFT-57): as the reader nears the card, mount the public chart
+  // package, the one the RichView Charts page loads, on the spec and rows the build wrote into the
+  // card, with no action buttons, and show it over the drawing once it has drawn. Without WebGL 2,
+  // or if the package fails, the drawing stays.
+  function startChart() {
+    const holder = document.querySelector<HTMLElement>('[data-chart-live]');
+    const json = holder?.querySelector('script[type="application/json"]')?.textContent;
+    const card = holder?.closest<HTMLElement>('.element__spec');
+    if (!holder || !json || !card || !('IntersectionObserver' in window)) return;
+    const near = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      near.disconnect();
+      if (!document.createElement('canvas').getContext('webgl2')) return;
+      const url = '/docs/charts-package/index.js';
+      import(url).then(async ({ mount }) => {
+        const { spec, rows } = JSON.parse(json);
+        const chart = await mount(holder, spec, rows, { actions: false });
+        await chart.settled();
+        if (chart.diagnostics().some((finding: { level: string }) => finding.level === 'error')) {
+          chart.dispose();
+          return;
+        }
+        holder.removeAttribute('aria-hidden');
+        card.setAttribute('data-live', '');
+      }).catch(() => {});
+    }, { rootMargin: '600px 0px' });
+    near.observe(card);
+  }
+  startChart();
   for (const name of events) window.addEventListener(name, start, {capture: true, passive: true});
   if (staticPage && 'IntersectionObserver' in window) {
     observer = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) start(); });

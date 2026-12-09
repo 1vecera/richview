@@ -126,7 +126,7 @@ company:
 
 The logo is a still PNG, JPEG or WebP in the report folder. A logo more than 2.5 times wider than it is tall already carries your name, so it shows alone. The header sits above the report at the top of the page and stays there while a reader scrolls, in both directions. It is not printed: on paper the logo stays above the title. A report opened on RichView's hosted service or in these docs shows the host's bar in its place, so there is always one header.
 
-At its end, every report carries a small grey "Made with RichView" link on the right. To leave it out, for example in a house style for client work, add `colophon: hide` to the style file.
+At its end, every report carries a small footer on the text's measure, under a hairline: "Made with RichView" in a muted ink on the right and, when you give one, your own name with a link on the left. To leave the mark out, for example in a house style for client work, add `colophon: hide` to the style file. A company can also ask for a big footer with its address, contact lines and its own sections of links; the [footers guide](https://richview.ai/docs/footers) shows both.
 
 ## Put it on a background
 

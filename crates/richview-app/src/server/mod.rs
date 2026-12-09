@@ -2,6 +2,7 @@
 //! (TYP-70, FEA-SF-18..20), plus the local preview of `richview serve`.
 // A rejected request is the response itself; boxing it would only add noise.
 #![allow(clippy::result_large_err)]
+use crate::output::{errln, outln};
 use crate::{
     access::{Access, Principal},
     resolver,
@@ -918,7 +919,7 @@ pub(crate) async fn shutdown_signal() {
 
 pub async fn serve(state: AppState, bind: &str, port: u16) -> Result<(), String> {
     let listener = bind_listener(bind, port, "--port").await?;
-    println!(
+    outln!(
         "RichView at http://{} (data: {})",
         listener.local_addr().map_err(|e| e.to_string())?,
         state.storage.dir().display()
@@ -985,13 +986,13 @@ pub async fn serve_split(
         format!("http://{host}:{}", report_addr.port())
     });
     state.report_origin = Some(origin.clone());
-    println!(
+    outln!(
         "RichView at http://{app_addr} (data: {})",
         state.storage.dir().display()
     );
-    println!("Reports at {origin} (listening on {report_addr})");
+    outln!("Reports at {origin} (listening on {report_addr})");
     if let Some(token) = state.access.start_setup()? {
-        eprintln!(
+        errln!(
             "Create the first Cowork administrator: {}/start#{token}",
             state
                 .public_origin

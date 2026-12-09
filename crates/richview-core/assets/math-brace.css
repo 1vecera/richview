@@ -1,0 +1,16 @@
+/* The mark that ties a note to its term (`\overbrace`, `\underbrace`): a hairline as wide as the term whose two ends
+   turn softly towards it, in the formula's soft ink, so it reads lighter than the figures it groups. `math.rs` sets an
+   empty strip as wide as the term, at least 1em, and .22em tall: .08em from the term, then the mark, whose ends turn
+   .14em. The page draws it with gradients, not the font's stretched glyph, which Chromium assembles only part of the
+   way across a long term, and not a mask, which a PDF writes as soft masks that some viewers fringe with a grey line:
+   a straight run between the ends and a quarter ring at each end, whose edges blend over .7px so the turn stays smooth
+   at any zoom. On paper the ends are short straight ticks, solid like the run: a PDF viewer draws a ring's blended
+   edges as a blot. They take the text's colour, so a coloured term's mark is in its colour, on screen and on paper. The
+   strip is positioned so that it paints on a layer of its own: WebKit paints nothing else inside the overlay of no
+   width that holds it. A page gets this sheet only when it has a mark (`render.rs`). */
+.rv-report__body mpadded.rv-math-obrace, .rv-report__body mpadded.rv-math-ubrace { position: relative; color: var(--rv-math-soft, var(--rv-ink-soft)); --rv-math-hair: .05em; --rv-math-turn: .14em; --rv-math-ring: transparent calc(var(--rv-math-turn) - var(--rv-math-hair) - .35px), currentColor calc(var(--rv-math-turn) - var(--rv-math-hair) + .35px), currentColor calc(var(--rv-math-turn) - .35px), transparent calc(var(--rv-math-turn) + .35px); background-repeat: no-repeat; background-size: calc(100% - 2 * var(--rv-math-turn)) var(--rv-math-hair), var(--rv-math-turn) var(--rv-math-turn), var(--rv-math-turn) var(--rv-math-turn); }
+.rv-report__body mpadded.rv-math-obrace { background-image: linear-gradient(currentColor, currentColor), radial-gradient(circle at 100% 100%, var(--rv-math-ring)), radial-gradient(circle at 0 100%, var(--rv-math-ring)); background-position: center top, left top, right top; }
+.rv-report__body mpadded.rv-math-ubrace { background-image: linear-gradient(currentColor, currentColor), radial-gradient(circle at 100% 0, var(--rv-math-ring)), radial-gradient(circle at 0 0, var(--rv-math-ring)); background-position: center bottom, left bottom, right bottom; }
+@media print {
+  .rv-report__body mpadded.rv-math-obrace, .rv-report__body mpadded.rv-math-ubrace { background-image: linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor), linear-gradient(currentColor, currentColor); background-size: 100% var(--rv-math-hair), var(--rv-math-hair) var(--rv-math-turn), var(--rv-math-hair) var(--rv-math-turn); }
+}

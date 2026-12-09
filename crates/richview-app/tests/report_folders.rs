@@ -53,6 +53,42 @@ fn report_folder_resolves_the_company_logo_into_the_exported_header() {
 }
 
 #[test]
+fn the_hosted_view_ends_with_the_reports_one_footer_and_hides_only_the_header_logo() {
+    // The host bar stands above the report and adds no footer, so a report shown by the host ends
+    // with its own: the big footer with the company's logo, once. The header's logo gives way to
+    // the host bar's credit on screen; the footer's does not, because it is not a second credit.
+    use base64::Engine;
+    let f = Folder::new();
+    let source = "---\ntitle: Company report\nstyles: [company.rstyle.yaml]\n---\n\nBody.\n";
+    let path = f.0.join("report.rmd");
+    fs::write(&path, source).unwrap();
+    fs::write(
+        f.0.join("company.rstyle.yaml"),
+        "company: {name: Example Co, logo: logo.bin}\nfooter:\n  name: Example Co\n  address: [1 Example Road]\n  sections:\n    - heading: Legal\n      links:\n        - {text: Terms, link: 'https://example.com/terms'}\n",
+    )
+    .unwrap();
+    fs::write(
+        f.0.join("logo.bin"),
+        base64::engine::general_purpose::STANDARD
+            .decode("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEUlEQVR4nGMQERH5D8IMMAYAJtwE7SIJj3sAAAAASUVORK5CYII=")
+            .unwrap(),
+    )
+    .unwrap();
+    let (document, options) =
+        resolver::resolve_document_options_policy(source, &path, &[], false, false).unwrap();
+    let report = richview_core::document::render_document(document, &options).unwrap();
+    let hosted = richview_app::server::public_report_example(&report);
+    assert_eq!(hosted.matches("<footer ").count(), 1, "one footer");
+    let band = hosted
+        .find("<footer class=\"rv-footer rv-footer--big\">")
+        .unwrap();
+    assert!(hosted.find("rv-host-bar").unwrap() < hosted.find("<main").unwrap());
+    assert!(hosted[band..].contains("<span class=\"rv-footer__logo"));
+    assert!(hosted.contains("@media screen {\n  .rv-report__logo { display: none; }"));
+    assert!(!hosted.contains(".rv-footer__logo { display: none; }"));
+}
+
+#[test]
 fn a_code_block_shows_a_text_file_of_its_folder_and_nothing_outside_it() {
     // `src` reads a file of the report folder; a path out of it and a file over 400 lines are
     // errors, and the outside file's text never reaches the page.

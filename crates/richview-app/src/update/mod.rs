@@ -3,6 +3,7 @@ mod install;
 mod manifest;
 mod package;
 
+use crate::output::{errln, outln};
 use clap::{Args, ValueEnum};
 use fs2::FileExt;
 use install::Install;
@@ -148,7 +149,7 @@ pub(crate) async fn run(options: Options) -> Result<()> {
             }
         }
         write_json(&path, &cache)?;
-        println!(
+        outln!(
             "Automatic updates {}",
             if matches!(auto, Auto::On) {
                 "enabled"
@@ -158,14 +159,14 @@ pub(crate) async fn run(options: Options) -> Result<()> {
         );
     } else if options.rollback {
         Install::open(root)?.rollback()?;
-        println!("Restored the previous RichView installation");
+        outln!("Restored the previous RichView installation");
     } else {
         let source = Source::new(std::env::var("RICHVIEW_UPDATE_TEST_MANIFEST").ok())?;
         let release = source.latest().await?;
         if apply(root, &source, &release, options.allow_downgrade).await? {
-            println!("Updated RichView to {}", release.version);
+            outln!("Updated RichView to {}", release.version);
         } else {
-            println!("RichView {} is up to date", release.version);
+            outln!("RichView {} is up to date", release.version);
         }
     }
     Ok(())
@@ -217,11 +218,11 @@ async fn check() -> Result<()> {
                     std::process::exit(command.status()?.code().unwrap_or(1));
                 }
             }
-            Ok(_) => eprintln!(
+            Ok(_) => errln!(
                 "RichView {} available. Run `richview update` to install.",
                 release.version
             ),
-            Err(_) => eprintln!(
+            Err(_) => errln!(
                 "RichView {} available. {}",
                 release.version,
                 install::EXTERNAL

@@ -566,6 +566,8 @@ fn findings(html: &str, case: &Case) -> Vec<String> {
     // The renderer numbers footnotes itself (`rv-fn-1`, `rv-fnref-1-2`).
     let notes_title = regex::Regex::new(r"^rv-notes-title(-[a-z0-9]+)?$").unwrap();
     let footnote = regex::Regex::new(r"^rv-fn(ref)?-([a-z0-9]+-)?\d+(-\d+)?$").unwrap();
+    // A sketch's title and list of lines, numbered by the fence's line (`rv-sketch-7-t`).
+    let sketch = regex::Regex::new(r"^rv-sketch-\d+-(t|lines)$").unwrap();
     for id in &ids {
         if engine.is_match(id) {
             continue;
@@ -581,6 +583,7 @@ fn findings(html: &str, case: &Case) -> Vec<String> {
             || id == "richview-font-notices"
             || notes_title.is_match(id)
             || footnote.is_match(id)
+            || sketch.is_match(id)
             || case
                 .tab_ids
                 .iter()

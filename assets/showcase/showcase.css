@@ -129,7 +129,7 @@ body[data-richview-page="showcase"] {
 	}
 }
 /* The report takes the rest of the window: the note on the fixed evidence follows it, one scroll
-   further, so only the report's own progress line is at the bottom of the screen. */
+   further, so nothing but the report's own page ends the screen. */
 #showcase-panes {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);

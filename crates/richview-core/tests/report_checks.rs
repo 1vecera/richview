@@ -194,6 +194,144 @@ fn near_miss_rich_tags_warn_but_stay_code_and_unrelated_languages_stay_silent() 
     assert!(report.html.contains("name: Value") && report.html.contains("graph TD;"));
 }
 
+fn misfenced(source: &str) -> Vec<Diagnostic> {
+    guidance(source, "block.misfenced")
+}
+
+#[test]
+fn a_rich_tag_in_the_info_string_warns_for_every_tag_and_the_fence_stays_code() {
+    for tag in richview_core::RICH_TAGS {
+        for info in [
+            format!("yaml {tag}"),
+            format!("yml {tag}"),
+            format!("{tag} yaml"),
+            format!("YAML {}", tag.to_uppercase()),
+            format!("{{.{tag}}}"),
+            format!("{tag} {{open=true}}"),
+        ] {
+            let source = format!("Intro.\n\n```{info}\ntitle: A body\n```\n");
+            let found = misfenced(&source);
+            assert_eq!(found.len(), 1, "{info}: {found:?}");
+            let finding = &found[0];
+            assert_eq!(
+                (finding.level.as_str(), finding.line),
+                ("warning", Some(3)),
+                "{info}"
+            );
+            let lower = info.to_lowercase();
+            assert!(
+                finding
+                    .message
+                    .contains(&format!("`{lower}` is not the `{tag}` tag"))
+                    && finding.message.contains(&format!("did you mean `{tag}`?")),
+                "{info}: {}",
+                finding.message
+            );
+            let fix = finding.fix.as_deref().unwrap();
+            assert!(fix.contains(&format!("```{tag} alone")), "{info}: {fix}");
+            let report = render(&source, &options()).unwrap();
+            assert!(report.html.contains("A body"), "{info}: stays code");
+        }
+    }
+}
+
+#[test]
+fn a_yaml_fence_holding_only_a_rich_tag_key_warns_for_every_tag() {
+    for tag in richview_core::RICH_TAGS {
+        for lang in ["yaml", "yml"] {
+            let source = format!("```{lang}\n{tag}:\n  title: A body\n  body: Text.\n```\n");
+            let found = misfenced(&source);
+            assert_eq!(found.len(), 1, "{lang} {tag}: {found:?}");
+            let finding = &found[0];
+            assert_eq!(
+                (finding.level.as_str(), finding.line, finding.path.as_str()),
+                ("warning", Some(1), format!("{lang}.{tag}").as_str())
+            );
+            assert!(
+                finding.message.contains(&format!(
+                    "A `{lang}` fence that holds only `{tag}:` prints as code"
+                )) && finding
+                    .message
+                    .contains(&format!("did you mean the `{tag}` fence?")),
+                "{}",
+                finding.message
+            );
+            let fix = finding.fix.as_deref().unwrap();
+            assert!(
+                fix.contains(&format!("```{tag}"))
+                    && fix.contains(&format!("without the `{tag}:` line")),
+                "{fix}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_misfenced_block_renders_as_the_block_once_written_as_the_fix_says() {
+    let before = "```yaml expand\ntitle: Method\nbody: Drawn at random.\n```\n\n```yaml\nexpand:\n  title: Sample\n  body: 1,200 orders.\n```\n";
+    assert_eq!(misfenced(before).len(), 2);
+    assert!(
+        !render(before, &options())
+            .unwrap()
+            .html
+            .contains("<details")
+    );
+    let after = "```expand\ntitle: Method\nbody: Drawn at random.\n```\n\n```expand\ntitle: Sample\nbody: 1,200 orders.\n```\n";
+    assert!(misfenced(after).is_empty());
+    assert_eq!(
+        render(after, &options())
+            .unwrap()
+            .html
+            .matches("<details")
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn ordinary_code_and_yaml_examples_that_only_mention_a_rich_word_stay_silent() {
+    for source in [
+        // Another top-level key beside the rich word.
+        "```yaml\nexpand:\n  title: A\nnote: kept\n```\n",
+        // A rich word nested below another key.
+        "```yaml\nsettings:\n  table:\n    title: A\n```\n",
+        // A plain value, a list or nothing under the one key is a YAML example, not a block.
+        "```yaml\nchart: bar\n```\n",
+        "```yaml\nimage:\n  - a.png\n```\n",
+        "```yaml\nvideo:\n```\n",
+        // The rich word only in a value or a comment.
+        "```yaml\nkind: table\n```\n",
+        "```yaml\n# table:\nname: A\n```\n",
+        // Not YAML at all, or YAML the loader refuses.
+        "```yaml\ntable: [\n```\n",
+        // Another language, or a longer word that holds a tag's letters.
+        "```python\ntable = {}\n```\n",
+        "```json\n{\"table\": {\"title\": \"A\"}}\n```\n",
+        "```yaml chart-data context=examples/hello-world\ntitle: A\n```\n",
+        "```python title=\"table\"\nx = 1\n```\n",
+        "```sql\nselect 1\n```\n",
+        // A retired tag is no rich tag.
+        "```yaml big\nvalue: 1\n```\n",
+        // The rich fence itself, and a yaml fence in a block quote's code are no misfence.
+        "```expand\ntitle: A\nbody: B\n```\n",
+        "~~~metric\nvalue: 1\n~~~\n",
+        // An example inside a longer fence is text, not a fence of the report.
+        "````md\n```yaml expand\ntitle: A\n```\n````\n",
+        // The docs frame (`result table`, `result chart wide`, …) that a docs page is written with.
+        "```result table\ntitle: A\n```\n",
+        "```result chart wide\ntype: bar\n```\n",
+        "```result expand\ntitle: A\nbody: B\n```\n",
+    ] {
+        assert!(misfenced(source).is_empty(), "{source}");
+    }
+}
+
+#[test]
+fn a_result_word_that_is_not_the_first_of_the_info_string_is_still_a_misfence() {
+    assert_eq!(misfenced("```yaml result table\ntitle: A\n```\n").len(), 1);
+    assert_eq!(misfenced("```result-table\ntitle: A\n```\n").len(), 0);
+}
+
 #[test]
 fn checks_note_header_images_without_a_caption_or_credit() {
     let source =

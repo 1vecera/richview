@@ -2112,6 +2112,41 @@ body[data-homepage] .voices__label {
 .spec-chart .name--americas { fill: #9c4f84; }
 .spec-chart .name--asia { fill: #1f7f6e; }
 .spec-chart .name--africa { fill: #2457b4; }
+/* The live chart (DRAFT-57): RichView Charts draws the same rows as the reader nears the card, with no action
+   buttons, in the drawing's cell, and shows once it has drawn. The drawing and the chart share one grid cell, so the
+   cell is as tall as the taller and the source line stays under both; on a wide column the two are the same height,
+   so nothing moves: the drawing takes the package's figure inset above and below it. The drawing stays for a reader
+   without scripts or WebGL 2. */
+.element--charts .element__spec {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+}
+.element--charts .element__spec > .spec-chart,
+.element--charts .element__spec > .spec-chart__live {
+	grid-area: 1 / 1;
+}
+.element--charts .element__spec > .spec-chart {
+	padding-block: 15px;
+}
+.spec-chart__live {
+	min-width: 0;
+	align-self: end;
+	visibility: hidden;
+}
+@media (max-width: 640px) {
+	.spec-chart__live {
+		max-width: 23rem;
+	}
+}
+.element__spec[data-live] > .spec-chart {
+	visibility: hidden;
+}
+.element__spec[data-live] > .spec-chart__live {
+	visibility: visible;
+}
+.spec-chart__live .rv-chart__head {
+	margin: 0;
+}
 .spec-chart__source {
 	margin: 0.6rem 0 0;
 	font-size: 0.78rem;
@@ -2155,8 +2190,12 @@ body[data-homepage] .voices__label {
 	color: #a2610d;
 }
 
-/* Tables: the exact values, with tabular figures. */
+/* Tables: the exact values, with tabular figures, emphasised as today's renderer does it with the least ink
+   (DRAFT-54): a data bar behind each gain, one line high and running from zero; the largest in bold; a light band in
+   the accent that fills its cells and reads as one block; a key under the table that names both. */
 .spec-table {
+	--spec-bar: color-mix(in oklch, var(--blue) 17%, var(--paper));
+	--spec-band: color-mix(in oklch, var(--blue) 8%, var(--paper));
 	width: 100%;
 	border-collapse: collapse;
 	font-size: 0.9rem;
@@ -2183,6 +2222,46 @@ body[data-homepage] .voices__label {
 	font-weight: 600;
 	color: var(--soft);
 	border-bottom: 1px solid var(--ink);
+}
+.spec-table td b {
+	font-weight: 650;
+	color: var(--ink-strong);
+}
+.spec-table__bar {
+	background-image: linear-gradient(var(--spec-bar), var(--spec-bar));
+	background-repeat: no-repeat;
+	background-position: left center;
+	background-size: var(--bar) 1.3em;
+}
+.spec-table__band > * {
+	background-color: var(--spec-band);
+}
+.spec-table__band:has(+ .spec-table__band) > * {
+	border-bottom-color: var(--spec-band);
+}
+.spec-table__key {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.35rem 1.1rem;
+	margin: 0.6rem 0 0;
+	font-size: 0.78rem;
+	color: var(--faint);
+}
+.spec-table__key > span {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+}
+.spec-table__chip {
+	font-weight: 650;
+	font-style: normal;
+	color: var(--ink-strong);
+}
+.spec-table__chip--band {
+	width: 0.85rem;
+	height: 0.85rem;
+	border-radius: 4px;
+	background: color-mix(in oklch, var(--blue) 16%, var(--paper));
 }
 
 /* Images: a credited photo, its credit under it. */

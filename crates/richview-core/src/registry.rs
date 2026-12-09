@@ -126,6 +126,143 @@ const METRIC_FIELDS: &[Field] = &[
     ),
 ];
 
+/// How a sketch row draws its cells.
+pub(crate) const SKETCH_KINDS: &[&str] = &["box", "token", "shade", "plain"];
+/// The signs a sketch row may stand behind; `-` is drawn as a minus sign.
+pub(crate) const SKETCH_OPS: &[&str] = &["+", "-", "−", "×", "÷", "=", "→"];
+/// The tones of a sketch cell or brace.
+pub(crate) const SKETCH_TONES: &[&str] = &["muted", "accent"];
+
+/// The fields of `sketch`.
+const SKETCH_FIELDS: &[Field] = &[
+    field!(
+        "title",
+        Ty::Text,
+        true,
+        NO,
+        "The caption above the sketch, also its accessible name."
+    ),
+    field!(
+        "wide",
+        Ty::Bool,
+        false,
+        Some("false"),
+        "Whether the sketch may take the report's full width instead of the text measure."
+    ),
+    field!(
+        "rows",
+        Ty::List(&Ty::Map),
+        true,
+        NO,
+        "The rows, top to bottom, at most 8; the cells of every row share the same columns."
+    ),
+    field!(
+        "rows[n].id",
+        Ty::Text,
+        false,
+        NO,
+        "The row's name, by which braces and lines address it: lowercase letters, digits and hyphens."
+    ),
+    field!(
+        "rows[n].label",
+        Ty::Text,
+        false,
+        NO,
+        "The row's name as the reader sees it, left of its cells; `$…$` is set as math."
+    ),
+    field!(
+        "rows[n].kind",
+        Ty::OneOf(SKETCH_KINDS),
+        false,
+        Some("box"),
+        "How the cells are drawn: `box` outlined values, `token` filled words, `shade` numbers tinted by their size, `plain` text alone."
+    ),
+    field!(
+        "rows[n].op",
+        Ty::OneOf(SKETCH_OPS),
+        false,
+        NO,
+        "A sign between this row and the one above it; `=` also rules the row off as a result."
+    ),
+    field!(
+        "rows[n].cells",
+        Ty::List(&Ty::Any),
+        true,
+        NO,
+        "The cells, left to right, at most 12: text or a number as written, `~` for an empty place, or `{text, tone}`."
+    ),
+    field!(
+        "rows[n].cells[n].text",
+        Ty::Text,
+        false,
+        NO,
+        "The cell's text; `$…$` is set as math."
+    ),
+    field!(
+        "rows[n].cells[n].tone",
+        Ty::OneOf(SKETCH_TONES),
+        false,
+        NO,
+        "`muted` for a place outside the matter at hand, dashed and faint; `accent` to ring the cell the sketch is about."
+    ),
+    field!(
+        "groups",
+        Ty::List(&Ty::Map),
+        false,
+        NO,
+        "Labelled braces, each over a run of neighbouring cells of one row."
+    ),
+    field!(
+        "groups[n].id",
+        Ty::Text,
+        false,
+        NO,
+        "The brace's name: lowercase letters, digits and hyphens."
+    ),
+    field!(
+        "groups[n].label",
+        Ty::Text,
+        true,
+        NO,
+        "The words over the brace; `$…$` is set as math."
+    ),
+    field!(
+        "groups[n].over",
+        Ty::Text,
+        true,
+        NO,
+        "The cells the brace spans: `item.1-4`, one cell `item.3`, or a whole row `item`."
+    ),
+    field!(
+        "groups[n].tone",
+        Ty::OneOf(SKETCH_TONES),
+        false,
+        NO,
+        "`muted` draws the brace dashed and faint; `accent` draws it in the accent."
+    ),
+    field!(
+        "links",
+        Ty::List(&Ty::Any),
+        false,
+        NO,
+        "Lines from a cell to a cell of the row above or below: `value.2 -> out.5`, or `{link, weight}`."
+    ),
+    field!(
+        "links[n].link",
+        Ty::Text,
+        true,
+        NO,
+        "The two cells the line joins: `value.2 -> out.5`."
+    ),
+    field!(
+        "links[n].weight",
+        Ty::Number,
+        false,
+        NO,
+        "How much the line carries, from 0 to 1, drawn as its thickness."
+    ),
+];
+
 pub const TAGS: &[Tag] = &[
     richview_chart_spec::registry::CHART,
     Tag {
@@ -691,7 +828,7 @@ pub const TAGS: &[Tag] = &[
                 Ty::OneOf(TABLE_ICONS),
                 false,
                 NO,
-                "An icon before each marked value."
+                "An icon before each marked value, or after it, as a note mark, in a column of data bars."
             ),
             field!(
                 "mark[n].emphasis",
@@ -700,50 +837,60 @@ pub const TAGS: &[Tag] = &[
                     &Ty::List(&Ty::OneOf(MARK_EMPHASIS))
                 ),
                 false,
-                Some("[bold, background]"),
-                "How a marked value looks: bold, italic, the style's mark tint behind it (background), any of them together, or none for an icon alone."
+                Some("bold"),
+                "How a marked value looks: bold, italic, the style's mark tint behind it (background), any of them together, or none for an icon alone. Two labels left at the default, which bold cannot tell apart, each take a tint of their own instead, up to four, and so does a mark in a bold band."
             ),
             field!(
                 "highlight",
                 Ty::List(&Ty::Map),
                 false,
                 NO,
-                "Bands behind whole columns or whole rows, in the style's accent, each with its label in the legend."
+                "Whole columns or whole rows set apart, in bold by default or on a light band in the style's accent, each with its label in the legend; two labels left at the default take a band each, up to four."
             ),
             field!(
                 "highlight[n].columns",
                 Ty::List(&Ty::Column),
                 false,
                 NO,
-                "The columns the band runs behind, from their heading to the last row."
+                "The columns it sets apart; a band runs behind them from their heading to the last row."
             ),
             field!(
                 "highlight[n].group",
                 Ty::Text,
                 false,
                 NO,
-                "A column group whose columns the band runs behind."
+                "A column group whose columns it sets apart."
             ),
             field!(
                 "highlight[n].where",
                 Ty::Map,
                 false,
                 NO,
-                "The rows the band runs behind: each column named to one value or a list of values."
+                "The rows it sets apart: each column named to one value or a list of values."
             ),
             field!(
                 "highlight[n].section",
                 Ty::Text,
                 false,
                 NO,
-                "A section whose rows the band runs behind."
+                "A section whose rows it sets apart."
             ),
             field!(
                 "highlight[n].label",
                 Ty::Text,
                 false,
                 NO,
-                "What the band means, in the legend."
+                "What it means, in the legend."
+            ),
+            field!(
+                "highlight[n].emphasis",
+                Ty::Either(
+                    &Ty::OneOf(MARK_EMPHASIS),
+                    &Ty::List(&Ty::OneOf(MARK_EMPHASIS))
+                ),
+                false,
+                Some("bold"),
+                "How the columns or rows look: bold, italic, a light band in the style's accent behind them (background) or a list; a band fills its cells and is one block however many rows it holds."
             ),
             field!(
                 "density",
@@ -1258,6 +1405,11 @@ pub const TAGS: &[Tag] = &[
         ],
     },
     Tag {
+        name: "sketch",
+        summary: "A schematic of rows of labelled cells, with braces over runs of cells and lines between rows; plain HTML that reads without scripts.",
+        fields: SKETCH_FIELDS,
+    },
+    Tag {
         name: "audio",
         summary: "An audio player.",
         fields: &[
@@ -1451,6 +1603,13 @@ pub static DECK_SETUP: &[Field] = &[
         NO,
         "The styles of the deck, as the report's `styles`; the style sets the stage every slide stands on."
     ),
+    field!(
+        "footer",
+        Ty::Either(&Ty::Text, &Ty::Map),
+        false,
+        NO,
+        "Who published the deck, at the right of every slide's foot: the report's `footer` mapping, of which a deck reads `name` and `link`; over a style file's. RichView when absent."
+    ),
 ];
 
 /// The keys of a slide: its furniture, the cuts of its grid, one piece alone or the slots of
@@ -1475,14 +1634,14 @@ pub static DECK_SLIDE: &[Field] = &[
         Ty::Markdown,
         false,
         NO,
-        "The slide's source note, at the left of its foot."
+        "The slide's source note, in its foot after the deck's title."
     ),
     field!(
         "footer",
         Ty::Markdown,
         false,
         NO,
-        "A line at the right of the foot."
+        "A line at the right of the slide's foot, in place of the deck's publisher."
     ),
     field!(
         "cols",
@@ -1825,11 +1984,11 @@ pub static FRONTMATTER: &[Field] = &[
         "Lists the report's sections beside the body, following the scroll, or under the header on a narrow screen; a report with fewer than three sections, or with tabs, has none."
     ),
     field!(
-        "progress",
-        Ty::Bool,
+        "footer",
+        Ty::Either(&Ty::Text, &Ty::Map),
         false,
-        Some("true"),
-        "Shows how far the reader has scrolled as a thin bar in the report's colours along the bottom of the window."
+        NO,
+        "The footer the report ends with, over every style's: one word, small or big, or a mapping with name, link, size, address, contact, sections and legal. Without it the footer is the style's, or the small \"Made with RichView\" line."
     ),
 ];
 
@@ -1996,6 +2155,13 @@ pub(crate) static RETIRED: &[Retired] = &[
         "frontmatter.renamed",
         Migration::Remove,
         "Remove `theme`; a style is one colour scheme, so choose `sleek` (dark) or `air` (light) in `styles`."
+    ),
+    retired!(
+        "frontmatter",
+        "progress",
+        "frontmatter.renamed",
+        Migration::Remove,
+        "Remove `progress`; a report no longer shows how far the reader has scrolled, and ends with a footer instead (`footer`)."
     ),
     retired!(
         "frontmatter",
@@ -2834,6 +3000,12 @@ const CODES_BEFORE_CHARTS: &[Code] = &[
         true
     ),
     code!(
+        "block.misfenced",
+        Warning,
+        "A rich block is written in a fence that is not its own, so it prints as code.",
+        true
+    ),
+    code!(
         "callout.title",
         Warning,
         "A callout has no title, so colour alone carries the finding.",
@@ -2842,7 +3014,7 @@ const CODES_BEFORE_CHARTS: &[Code] = &[
     code!(
         "block.source",
         Warning,
-        "A chart or table has no source note directly after it.",
+        "A chart or table has no source note: directly after it in a report, the `source` of its slide in a deck.",
         false
     ),
     code!(
@@ -3094,7 +3266,7 @@ const CODES_BEFORE_CHARTS: &[Code] = &[
     code!(
         "slides.density",
         Warning,
-        "A slide holds more than a slot shows well: too many words, table rows or title characters.",
+        "A slide holds more than a slot or its foot shows well: too many words, table rows, title characters or source characters.",
         true
     ),
 ];
@@ -3135,6 +3307,48 @@ const CODES_AFTER_CHARTS: &[Code] = &[
         "scrolly.state",
         Warning,
         "A scrollytelling step sets a chart control or option the chart does not have.",
+        true
+    ),
+    code!(
+        "sketch.address",
+        Error,
+        "A brace or line of a sketch names a row or cell that does not exist.",
+        true
+    ),
+    code!(
+        "sketch.id-duplicate",
+        Error,
+        "Two rows or two braces of a sketch share an id.",
+        true
+    ),
+    code!(
+        "sketch.size",
+        Error,
+        "A sketch has more than 8 rows, or a row has no cells or more than 12.",
+        true
+    ),
+    code!(
+        "sketch.phone-fit",
+        Info,
+        "A sketch is wider than a phone's column even with its cells at their narrowest, so it scrolls sideways there.",
+        true
+    ),
+    code!(
+        "sketch.link-rows",
+        Error,
+        "A sketch line joins two cells of one row, rows that are not neighbours, or an empty place.",
+        true
+    ),
+    code!(
+        "sketch.group-range",
+        Error,
+        "A sketch brace spans no run of neighbouring cells, or overlaps another brace over the same row.",
+        true
+    ),
+    code!(
+        "sketch.shade-value",
+        Warning,
+        "A cell of a `shade` row is not a number, so it is drawn without a tint.",
         true
     ),
     code!(

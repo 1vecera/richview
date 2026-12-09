@@ -1,0 +1,142 @@
+/* The sketch block (DRAFT-51): rows of labelled cells, braces over runs of cells and lines between
+   rows, emitted only by reports that hold one. Every colour, face and radius is the style's token;
+   the widths are the renderer's estimates (--rv-sk-*) resolved against the sketch's own width, so
+   a column is between 2.25rem (or its widest cell) and 4.75rem and every column is as wide as the
+   others, which keeps each line's ends where the renderer put them in its cells. A static sketch has no hover,
+   focus or motion: nothing in it is a control. */
+/* A block's gap, as a chart's; a source note under the sketch sits snug (report.css). */
+.rv-sketch { margin: var(--rv-block-gap) 0; }
+.rv-report__body .rv-sketch + .rv-source { margin-top: calc(var(--rv-line) * .5); }
+.rv-report__body > .rv-sketch.rv-sketch--wide { max-width: 100%; }
+.rv-sketch {
+  position: relative;
+  --rv-sk-ink: var(--rv-accent);
+  font-size: var(--rv-size-small);
+  line-height: 1.25;
+}
+.rv-sketch .rv-sketch__title {
+  margin: 0 0 .75rem; text-wrap: balance;
+  font: 600 calc(var(--rv-size-base, 1.125rem) * .9)/1.25 var(--rv-font-display, inherit);
+  color: var(--rv-ink);
+}
+.rv-sketch__frame { container-type: inline-size; overflow-x: auto; overflow-y: hidden; padding-block: .25rem; margin-block: -.25rem; }
+/* --rv-sk-lw, --rv-sk-opw and --rv-sk-c are the label's, the sign's and the widest cell's widths in
+   em, and --rv-sk-cp the widest cell's at a phone's smaller size, written by the renderer; the sizes below are worked out here, in the frame (a container),
+   so that 100cqi is the room the sketch has. */
+.rv-sketch .rv-sketch__table {
+  --rv-sk-min: max(2.25rem, var(--rv-sk-c));
+  --rv-sk-l: var(--rv-sk-lw);
+  --rv-sk-cell: clamp(var(--rv-sk-min), calc((100cqi - var(--rv-sk-l) - var(--rv-sk-opw)) / var(--rv-sk-n)), max(var(--rv-sk-min), 4rem));
+  table-layout: fixed; border-collapse: separate; border-spacing: 0; margin: 0; background: none;
+  width: calc(var(--rv-sk-l) + var(--rv-sk-opw) + var(--rv-sk-n) * var(--rv-sk-cell));
+  font: inherit; line-height: inherit;
+}
+.rv-sketch.rv-sketch--wide .rv-sketch__table { --rv-sk-cell: clamp(var(--rv-sk-min), calc((100cqi - var(--rv-sk-l) - var(--rv-sk-opw)) / var(--rv-sk-n)), max(var(--rv-sk-min), 5rem)); }
+.rv-sketch__lcol { width: calc(var(--rv-sk-l) + var(--rv-sk-opw)); }
+.rv-sketch__col { width: var(--rv-sk-cell); }
+.rv-sketch .rv-sketch__table :is(thead, tbody, tr) { background: none; border: 0; }
+.rv-sketch .rv-sketch__table :is(th, td) {
+  padding: .1875rem 0; border: 0; background: none; vertical-align: middle; text-align: center;
+  font: inherit; color: inherit; text-transform: none; letter-spacing: normal; white-space: nowrap;
+}
+/* Row labels: right-set against the cells, a sign between them, pinned while a phone scrolls. */
+.rv-sketch .rv-sketch__table .rv-sketch__label {
+  position: relative; text-align: right; white-space: normal; text-wrap: balance; overflow-wrap: break-word;
+  padding-inline: 0 calc(var(--rv-sk-opw) + .6em);
+  font-family: var(--rv-font-ui, var(--rv-font-text)); color: var(--rv-ink-soft);
+}
+/* Only a phone can be narrower than a sketch at its narrowest; there the labels stay in view over
+   the cells that scroll under them, on the page's own surface. */
+@media screen and (max-width: 640px) {
+  .rv-sketch .rv-sketch__table .rv-sketch__label { position: sticky; left: 0; z-index: 1; background: var(--rv-page-background, var(--rv-bg)); }
+}
+.rv-sketch__op {
+  position: absolute; top: 50%; right: .3em; width: var(--rv-sk-opw); transform: translateY(-50%);
+  text-align: center; font: 500 1.2em/1 var(--rv-font-mono); color: var(--rv-ink-soft);
+}
+/* A cell: a box centred in its column, with the gap to its neighbour on both sides. */
+.rv-sketch__cell {
+  box-sizing: border-box; display: flex; align-items: center; justify-content: center;
+  min-height: 2rem; margin-inline: .125rem; padding: .125rem .3em;
+  border: 1px solid var(--rv-rule); border-radius: min(calc(var(--rv-radius-s, 0px) / 2), .375rem);
+  background: var(--rv-bg); color: var(--rv-ink);
+  font-family: var(--rv-font-ui, var(--rv-font-text)); line-height: 1.2;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.rv-sketch__cell--number { font-family: var(--rv-font-mono); font-variant-numeric: lining-nums tabular-nums; }
+.rv-sketch__row--token .rv-sketch__cell { background: var(--rv-bg-elev); border-color: transparent; font-weight: 600; font-family: var(--rv-font-ui, var(--rv-font-text)); }
+.rv-sketch__row--plain .rv-sketch__cell { min-height: 1.5rem; background: none; border-color: transparent; color: var(--rv-ink-soft); }
+.rv-sketch__row--plain .rv-sketch__cell { font-size: .9em; }
+.rv-sketch__row--shade .rv-sketch__cell {
+  border-color: transparent;
+  /* Toward transparent, as a table's heat mixes, so the shade keeps its hue over the page. */
+  background: color-mix(in oklch, var(--rv-heat-up, var(--rv-accent)) var(--rv-heat, 0%), transparent);
+}
+.rv-sketch__row--shade .rv-sketch__cell--neg { background: color-mix(in oklch, var(--rv-heat-down, var(--rv-accent)) var(--rv-heat, 0%), transparent); }
+.rv-sketch .rv-sketch__cell--muted {
+  border-style: dashed; border-color: color-mix(in oklch, var(--rv-ink-faint) 55%, transparent);
+  background: none; color: var(--rv-ink-faint); font-weight: 400;
+}
+.rv-sketch .rv-sketch__cell--accent { border-color: var(--rv-accent); box-shadow: inset 0 0 0 1px var(--rv-accent); }
+.rv-sketch :is(.rv-sketch__cell, .rv-sketch__label, .rv-sketch__brace-label) math { font-size: .94em; }
+/* A brace: its words over a bracket that spans its cells and opens toward them. */
+.rv-sketch .rv-sketch__table .rv-sketch__group {
+  vertical-align: bottom; padding: .5rem .125rem 0; white-space: normal;
+  font-family: var(--rv-font-ui, var(--rv-font-text)); font-weight: 500; color: var(--rv-ink-soft);
+}
+.rv-sketch__brace-label { display: block; padding-inline: .25em; text-wrap: balance; font-size: .94em; line-height: 1.25; }
+.rv-sketch__brace {
+  display: block; height: .5rem; margin-top: .3rem;
+  border: 1.5px solid currentColor; border-bottom: 0; border-radius: min(var(--rv-radius-s, 0px), 3px) min(var(--rv-radius-s, 0px), 3px) 0 0;
+}
+.rv-sketch .rv-sketch__table .rv-sketch__group--muted { color: var(--rv-ink-faint); font-weight: 400; }
+.rv-sketch__group--muted .rv-sketch__brace { border-style: dashed; border-width: 1px; border-bottom: 0; }
+.rv-sketch .rv-sketch__table .rv-sketch__group--accent { color: var(--rv-accent); }
+/* `=` rules the result off from what sums to it: one rule over the columns the two rows hold,
+   drawn by the row's first cell (--rv-sk-k columns). */
+.rv-sketch .rv-sketch__table .rv-sketch__row--sum > * { padding-top: .5rem; }
+/* The sign stays on the middle of the cells, below the rule's extra room. */
+.rv-sketch__row--sum .rv-sketch__op { top: calc(50% + .15625rem); }
+.rv-sketch .rv-sketch__table .rv-sketch__ruled { position: relative; }
+.rv-sketch .rv-sketch__table .rv-sketch__ruled::before {
+  content: ""; position: absolute; left: .125rem; top: .125rem; height: 0;
+  width: calc(var(--rv-sk-cell) * var(--rv-sk-k, 1) - .25rem); border-top: 1.5px solid var(--rv-ink);
+}
+/* Lines between neighbouring rows: the band is as wide as the cells, one unit a column, and grows
+   with its longest sideways run (--rv-sk-run columns, written by the renderer) by a tenth of that
+   run's width, so a line that travels far still bends gently: from 2.25rem for lines straight
+   down to 4.5rem. */
+.rv-sketch .rv-sketch__table .rv-sketch__links { --rv-sk-band: min(calc(2.25rem + var(--rv-sk-cell) * var(--rv-sk-run, 0) * .1), 4.5rem); }
+.rv-sketch .rv-sketch__table .rv-sketch__lines { padding: 0; height: var(--rv-sk-band); }
+/* The band reaches over its row's padding and a pixel into each cell, so every line starts and
+   ends inside the edges of its two cells. */
+.rv-sketch__lines svg { display: block; width: 100%; height: calc(var(--rv-sk-band) + .375rem + 2px); margin-block: calc(-.1875rem - 1px); overflow: visible; }
+/* A line's tone is its weight's share of the ink (--rv-sk-t), mixed toward transparent as a shade
+   cell's is, so it keeps the ink's hue on any page and a line crossing another lets it show
+   through. A flat end sits square on the cell's edge. */
+.rv-sketch__lines path {
+  fill: none; stroke: color-mix(in oklch, var(--rv-sk-ink) var(--rv-sk-t, 80%), transparent);
+  stroke-linecap: butt; vector-effect: non-scaling-stroke;
+}
+/* Words for a screen reader only: the spoken sign and the list of lines. They are placed inside
+   the figure and carry no bullets, since paper draws a list's markers past its clip. */
+.rv-sketch__sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; list-style: none; }
+.rv-sketch__sr li { list-style: none; }
+/* Narrower than 30rem, as on a phone, cells and labels are set a little smaller, so a row of
+   seven fits a phone's column before anything has to scroll (sketch.rs counts the same). */
+@container (max-width: 30rem) {
+  .rv-sketch .rv-sketch__table { --rv-sk-min: max(2.25rem, var(--rv-sk-cp)); --rv-sk-l: calc((var(--rv-sk-lw) - .3em) * .92); }
+  .rv-sketch__cell { font-size: .8em; padding-inline: .12em; margin-inline: .08rem; }
+  .rv-sketch__row--plain .rv-sketch__cell { font-size: .72em; }
+  .rv-sketch .rv-sketch__table .rv-sketch__label { font-size: .92em; padding-inline: 0 calc(var(--rv-sk-opw) + .5em); }
+}
+@media print {
+  /* Paper sets small type a little wider than a screen does (Chromium rounds each glyph's
+     advance), so the labels get a tenth more room; the page has it to spare. */
+  .rv-sketch .rv-sketch__table { --rv-sk-l: calc(var(--rv-sk-lw) * 1.1); }
+  .rv-sketch { break-inside: avoid; }
+  /* A dashed border in a see-through ink prints as a transparency layer; on paper the same tone is
+     mixed with the page, so the sketch stays plain vector drawing. */
+  .rv-sketch .rv-sketch__cell--muted { border-color: color-mix(in oklch, var(--rv-ink-faint) 55%, var(--rv-bg)); }
+  .rv-sketch__frame { overflow: visible; }
+}

@@ -105,7 +105,7 @@
 			"authority": "the go",
 			"gated": ["prepare", "deploy"],
 			"prepare": [{ "step": "11-windows", "args": ["bonus"], "done": "WINDOWS_bonus", "after": ["12-record-walk", "16-macos"] }],
-			"checks": [{ "step": "18-stage", "args": [], "after": ["17-linux"] }, { "step": "19-kit", "args": [] }],
+			"checks": [{ "step": "18-stage", "args": [], "after": ["17-linux"] }, { "step": "19-kit", "args": [] }, { "builtin": "public-rules" }],
 			"deploy": [
 				{ "step": "20-seed", "args": [] },
 				{ "step": "21-push", "args": [], "outward": "one commit is pushed to public main" },

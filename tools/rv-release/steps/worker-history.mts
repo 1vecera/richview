@@ -56,8 +56,8 @@ function checkStrictBaseline(release: string,rows: Deployment[]){
     !journal.includes('NEW_WORKER\t'+baselineWorker)||!journal.includes('ok-41-deploy\tyes')||!journal.includes('ok-42-verify\tyes')||
     existsSync(join(dir,'worker-awaiting-history'))||existsSync(join(dir,'worker-restored.json')))throw Error('The previous candidate\'s deployment evidence differs from the reviewed baseline.');
 }
-// The previous deploy failed its live route check and Daniel kept it. Its journal never recorded the Worker as verified, so the three things a keep needs
-// are checked here: his answer (and the deploy's own failure record) from lib/baseline.mts, the deployment seen live in this listing with the writer's
+// The previous deploy failed its live route check, or its 42-verify failed only on the playing home pictures, and Daniel kept it. Its journal never recorded the Worker as verified, so
+// the three things a keep needs are checked here: his answer (and the failure's own record) from lib/baseline.mts, the deployment seen live in this listing with the writer's
 // message and the Worker the descriptor names, and the deployment it replaced. What was seen is recorded once in this release's journal.
 function checkKeptBaseline(release: string,rows: Deployment[]){
  const facts=checkKeptOffline({desc,releaseDir:release,repo:repoDir}), kept=desc.worker.keptAfterFailedCheck!;
@@ -67,7 +67,7 @@ function checkKeptBaseline(release: string,rows: Deployment[]){
  if(row.annotations?.['workers/message']!==facts.message)throw Error('Kept baseline: the live deployment '+baselineDeployment+' does not carry the message the previous writer recorded, so it is not that deploy.');
  return recordKept(join(release,'go-record-'+fullSha.slice(0,8)),{
   kind:'kept-after-failed-live-check',candidate:desc.candidate,
-  previous:{candidate:desc.oldCandidate,commit:baselineSha,version:baselineWorker,failure:'Live route check failed or omitted coverage',finished:facts.deployFinished},
+  previous:{candidate:desc.oldCandidate,commit:baselineSha,version:baselineWorker,failure:facts.failure.text,finished:facts.failure.at},
   answer:{ask:kept.ask,option:facts.answer.option,label:facts.answer.label,at:facts.answer.at,via:facts.answer.via,note:facts.answer.note},
   observed:{deployment:row.id,created:row.created_on,version:baselineWorker,message:facts.message,predecessor:{deployment:before.id,version:baselineFirstWorker}},
  });

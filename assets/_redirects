@@ -13,3 +13,6 @@
 /terms.html /terms 301
 /licenses.html /licenses 301
 /showcase /showcase/openai-vs-anthropic/ 301
+# The Update page is now the Update section of Install and update.
+/docs/updating /docs/install#update 301
+/docs/updating.md /docs/install.md 301

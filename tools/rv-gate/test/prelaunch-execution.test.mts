@@ -218,6 +218,31 @@ test("a serial producer retries before its consumer starts, and a red producer b
 });
 
 
+test("a retried consumer finds the release its producer built, and its second log names its own failure", async t => {
+	// Last night's publish-tests: the parity test failed, and its retry reported only "no release.json" because the retry's archive moved the News release the command before it had built.
+	for (const permanentlyFail of [false, true]) {
+		const dir=mkdtempSync(join(tmpdir(),"gate-consumer-retry-"));t.after(()=>rmSync(dir,{recursive:true,force:true}));
+		const count=join(dir,"count");
+		const produce="const f=require('node:fs'),d=process.argv[1];f.mkdirSync(d,{recursive:true});f.writeFileSync(d+'/release.json','{}')";
+		const consume=`const f=require('node:fs'),p=${JSON.stringify(count)},n=f.existsSync(p)?Number(f.readFileSync(p)):0;f.writeFileSync(p,String(n+1));`
+			+"if(!f.existsSync(process.env.PARITY_RELEASE_DIR+'/release.json')){console.log('parity cannot run: PARITY_RELEASE_DIR has no release.json');process.exit(2)}"
+			+`if(${permanentlyFail}||n===0){console.log('25 of 480 replays differ');process.exit(1)}`;
+		const step={id:"publish-tests",title:"pipeline",tier:"full" as const,cards:[],run:[
+			{cmd:process.execPath,args:["-e",produce,"{run}/parity/out"]},
+			{cmd:process.execPath,args:["-e",consume],env:{PARITY_RELEASE_DIR:"{run}/parity/out"}},
+		]};
+		const phasePolicy={phase:"prelaunch",since:"2026-11-09",by:"Daniel",rotation:[],prelaunchFull:{browsers:["chromium"],partialRetry:true}};
+		const [result]=await runner([step],dir)({cwd:dir,runDir:dir,mode:"full",phasePolicy},"full");
+		assert.equal(result.status,permanentlyFail?"fail":"pass",JSON.stringify(result.reason));
+		assert.equal(fs.existsSync(join(dir,"parity/out/release.json")),true,"the release stays where the retry reads it");
+		assert.equal(fs.readFileSync(count,"utf8"),"2");
+		// The log opens with the command line, which holds the script's own text.
+		const retryLog=readFileSync(join(dir,"logs/publish-tests-1-attempt-2.log"),"utf8").split("\n").filter(line=>!line.startsWith("$ ")).join("\n");
+		assert.equal(retryLog.includes("cannot run"),false,retryLog);
+		if(permanentlyFail)assert.match(retryLog,/25 of 480 replays differ/);
+	}
+});
+
 test("a failed independent serial command does not hide a later failure", async t => {
 	const dir=mkdtempSync(join(tmpdir(),"gate-serial-independent-"));t.after(()=>rmSync(dir,{recursive:true,force:true}));
 	const mark=join(dir,"second");

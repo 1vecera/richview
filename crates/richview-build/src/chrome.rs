@@ -14,7 +14,9 @@ pub const LINKS: [(&str, &str); 3] = [
     ("/docs/", "Docs"),
 ];
 /// The header links, in order (Daniel, 9 Nov): the docs and the gallery, then the repository as an icon.
-pub const HEADER_LINKS: [(&str, &str); 2] = [("/docs/install", "Docs"), ("/docs/", "Gallery")];
+/// Docs opens the docs home, which says what RichView is and sends the reader on; Gallery opens the
+/// reports on that page.
+pub const HEADER_LINKS: [(&str, &str); 2] = [("/docs/", "Docs"), ("/docs/#reports", "Gallery")];
 /// The repository the header's icon link opens.
 const REPOSITORY: &str = "https://github.com/1vecera/richview";
 /// The hosted app's sign-in, the header's last and quietest link (Daniel, 15 Nov).
@@ -288,8 +290,22 @@ const SPECIMEN_PHONE: Specimen = Specimen {
 /// chart with a label at each line's end and the famine's dip marked. The site draws it from the CSV
 /// the example report reads, so it shows the report's own data; its accessible name says what the
 /// lines show, from the same rows. It is drawn twice, for a wide column and for a phone's, and the
-/// page shows the one that fits.
+/// page shows the one that fits, until the live chart from the same rows takes its place.
 fn elements_chart() -> String {
+    let series = example_series();
+    elements_chart_drawings(&series) + &elements_chart_live(&series)
+}
+
+/// The two drawings of the chart specimen, for a wide column and for a phone's.
+fn elements_chart_drawings(series: &[(&str, Vec<(f64, f64)>)]) -> String {
+    [SPECIMEN_WIDE, SPECIMEN_PHONE]
+        .iter()
+        .map(|drawing| elements_chart_drawing(series, drawing))
+        .collect()
+}
+
+/// The example's rows as one series of (year, years of life) points per region, in the CSV's order.
+fn example_series() -> Vec<(&'static str, Vec<(f64, f64)>)> {
     let mut series: Vec<(&str, Vec<(f64, f64)>)> = Vec::new();
     for row in ANCHOR_DATA.lines().skip(1) {
         let mut fields = row.split(',').map(str::trim);
@@ -305,10 +321,57 @@ fn elements_chart() -> String {
             None => series.push((region, vec![(year, life)])),
         }
     }
-    [SPECIMEN_WIDE, SPECIMEN_PHONE]
+    series
+}
+
+/// The width to height ratio of the live chart: the wide drawing's, so the chart takes the
+/// drawing's place without moving the card.
+const LIVE_RATIO: &str = "16:7";
+
+/// The Charts card's live chart: the example's line chart as RichView Charts draws it, with the
+/// product's own readout when a reader points at it or touches it, and no action buttons. The page
+/// carries the chart's spec and rows as JSON; the landing bootstrap mounts the public chart package
+/// on them as the reader nears the card and shows the chart over the drawings once it has drawn,
+/// so a reader without scripts or WebGL 2 keeps the drawing. The spec is the example report's
+/// chart without its title, which the card's heading takes, on the page's paper.
+fn elements_chart_live(series: &[(&str, Vec<(f64, f64)>)]) -> String {
+    let rows: Vec<serde_json::Value> = series
         .iter()
-        .map(|drawing| elements_chart_drawing(&series, drawing))
-        .collect()
+        .flat_map(|(region, points)| {
+            points.iter().map(move |(year, life)| {
+                serde_json::json!({ "year": year, "region": region, "life": life })
+            })
+        })
+        .collect();
+    // The sharp dip the example report annotates, at the lowest point of the data.
+    let dip = series
+        .iter()
+        .flat_map(|(_, points)| points.iter())
+        .copied()
+        .min_by(|a, b| a.1.total_cmp(&b.1));
+    let annotations: Vec<serde_json::Value> = dip
+        .map(|(year, life)| {
+            serde_json::json!({ "kind": "point", "at": { "x": year, "y": life }, "text": "Famine in China, 1959–61" })
+        })
+        .into_iter()
+        .collect();
+    let chart = serde_json::json!({
+        "spec": {
+            "v": 1,
+            "type": "line",
+            "encoding": { "x": "year", "y": "life", "color": "region" },
+            "axes": { "x": { "format": "year" }, "y": { "label": "Years", "min": 40 } },
+            "style": { "ratio": LIVE_RATIO },
+            "annotations": annotations,
+            "theme": { "preset": "air", "colors": { "background": "#faf9f6" } }
+        },
+        "rows": rows
+    });
+    // JSON in a script element: `<` never appears unescaped, so the text cannot close the element.
+    let json = chart.to_string().replace('<', "\\u003c");
+    format!(
+        "<div class=\"spec-chart__live\" data-chart-live aria-hidden=\"true\"><script type=\"application/json\">{json}</script></div>"
+    )
 }
 
 /// One drawing of the chart specimen from the example's `series` of (year, value) points.
@@ -869,7 +932,7 @@ mod tests {
 
     #[test]
     fn the_elements_chart_draws_every_region_of_the_example_data() {
-        let both = elements_chart();
+        let both = elements_chart_drawings(&example_series());
         let drawings: Vec<&str> = both.split_inclusive("</svg>").collect();
         assert_eq!(
             drawings.len(),
@@ -891,7 +954,7 @@ mod tests {
     /// scaled down with a 640 px one; every line, name and year stays inside each drawing.
     #[test]
     fn the_elements_chart_has_a_drawing_for_a_phones_column() {
-        let both = elements_chart();
+        let both = elements_chart_drawings(&example_series());
         let number = |text: &str, key: &str| -> Vec<f64> {
             text.split(&format!(" {key}=\""))
                 .skip(1)
@@ -919,11 +982,52 @@ mod tests {
         assert_eq!(widths, [640.0, 300.0]);
     }
 
+    /// The Charts card's live chart reads the rows the drawings read, carries no title of its own
+    /// and marks the famine's dip where the example report does; its JSON cannot close its script.
+    #[test]
+    fn the_live_chart_carries_the_example_rows_and_no_title() {
+        let both = elements_chart();
+        let live = both
+            .split("data-chart-live")
+            .nth(1)
+            .expect("the live chart's holder");
+        let json = live
+            .split("<script type=\"application/json\">")
+            .nth(1)
+            .and_then(|rest| rest.split("</script>").next())
+            .expect("the chart's JSON");
+        let chart: serde_json::Value = serde_json::from_str(json).unwrap();
+        let rows = chart["rows"].as_array().unwrap();
+        assert_eq!(
+            rows.len(),
+            ANCHOR_DATA
+                .lines()
+                .skip(1)
+                .filter(|l| !l.trim().is_empty())
+                .count()
+        );
+        assert!(
+            rows.iter()
+                .any(|r| r["region"] == "Europe" && r["year"] == 2019.0 && r["life"] == 78.8)
+        );
+        let spec = &chart["spec"];
+        assert_eq!(spec["type"], "line");
+        assert!(
+            spec.get("title").is_none(),
+            "the card's heading names the chart"
+        );
+        assert_eq!(
+            spec["annotations"][0]["at"],
+            serde_json::json!({ "x": 1960.0, "y": 40.7 })
+        );
+        assert!(!json.contains('<'), "{json}");
+    }
+
     #[test]
     fn the_brand_section_shows_the_style_file_that_made_its_report() {
         let page = apply_styles("<code data-hl=\"yaml\"><!-- rv-brand-style --></code>");
         assert!(!page.contains("rv-brand-style"), "{page}");
-        assert!(page.contains("Your Company Name Inc."), "{page}");
+        assert!(page.contains("Tidewell Health"), "{page}");
         assert!(page.contains("palette: ["), "{page}");
     }
 

@@ -58,6 +58,10 @@
 //  A14 `/_reading.js` ends with the story masthead's roll (ROLL_JS in routes.rs): on a story page the slim masthead slides away
 //     while the reader scrolls down and returns on the way up (the chart-first News design). PR #70 has no rolling masthead.
 //     Only that appended script, from ROLL_START to the end, is cut from the Rust body; everything before it must be equal.
+//  A15 The `?embed=1` style hides the page's own header and footer inside a content frame. The renderer now ends every
+//     report with `.rv-footer`, so the Rust Worker adds that selector to the hide rule (`embed_style` in routes.rs) and a
+//     frame never shows a second footer under the host's; PR #70 names only `.rv-report__footer`. Only that added
+//     selector is cut from the Rust body.
 //  The A9 tags are not just dropped: the tag values of every story page are asserted against the release's own item in
 //  "link-preview tags carry the story's own values" below.
 //  Every normalization is in `normalize` below; there are no others. HEAD, writes, fonts and the desk are covered by
@@ -396,6 +400,10 @@ function normalize(path: string, who: Actor, a: ReadResult, b: ReadResult): [Nor
 		const listed = y.replace(`&#39;sha256-${FRAME_HEIGHT_HASH}&#39; `, "");
 		if (listed !== y) accept("A13", path, who, "frame policy lists the height script");
 		y = listed;
+		// A15: the embed hide rule also names the report footer the renderer now writes.
+		const footed = y.replace(".rv-report__footer,.rv-footer{display:none}", ".rv-report__footer{display:none}");
+		if (footed !== y) accept("A15", path, who, "embed hide rule for the report footer");
+		y = footed;
 		return [{ ...a, body: Buffer.from(x) }, { ...b, body: Buffer.from(y) }];
 	}
 	return [a, b];
@@ -563,7 +571,7 @@ test("accepted difference A2: the builder's runtime names are served by Rust onl
 test("every accepted difference that was listed still occurs", { skip }, async () => {
 	// A1, A4 and A5 are scope notes; A8 is asserted in the migration test; failure pages are compared byte for byte.
 	const codes = new Set([...accepted.keys()].map((k) => k.split(" ")[0]));
-	for (const code of ["A2", "A6", "A7", "A9", "A10", "A11", "A12", "A13", "A14"]) assert.ok(codes.has(code), `${code} is listed but no longer occurs`);
+	for (const code of ["A2", "A6", "A7", "A9", "A10", "A11", "A12", "A13", "A14", "A15"]) assert.ok(codes.has(code), `${code} is listed but no longer occurs`);
 });
 
 test("link-preview tags carry the story's own values", { skip }, async () => {

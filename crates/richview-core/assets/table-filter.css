@@ -13,6 +13,8 @@
 }
 .rv-table__field { display: flex; align-items: center; gap: 0 .6em; flex: 0 1 auto; min-width: 0; max-width: 100%; }
 .rv-table__filter label { flex: none; white-space: nowrap; }
+/* In an expanded table's head (table-actions.css) the box takes a line of its own under the title. */
+.rv-report__body .rv-table__head > .rv-table__filter { flex: 1 1 100%; margin: 0; }
 /* Beside the box the table's tools (table-actions.css) are an item of the same line. A flex line breaks on
    its items' basis, not on what they shrink to, so the field gives up the room of the tools' two icons
    before anything wraps; otherwise the tools drop to a line of their own in a narrow table and push the rows

@@ -24,7 +24,18 @@ jq -e '.status=="pass"' "$HERE/gate-browser.json" >/dev/null
 
 if promoted_release; then
   # The go reviewed these staged captures. A changed live capture enters the normal site failure/rollback path.
-  for image in "$HERE/staged-captures/"*.png; do cmp "$image" "$HERE/site-smoke/${image##*/}"; done
+  # The home page's first screen is a clip of Vee at some frame and a blink, so its two pictures (both widths) differ between any two loads (release 39's rollback): they are
+  # left out of this comparison and compared as stills below. Every other picture is compared as before.
+  for image in "$HERE/staged-captures/"*.png; do [[ ${image##*/} = *-home.png ]] || cmp "$image" "$HERE/site-smoke/${image##*/}"; done
+  # The stills: the same pages with reduced motion (site-captures.mts), which load no clip and start no blink, so they are equal when the pages are, the home page included.
+  env -u RV_CHECK_HEADERS -u RV_CHECK_BREAK RV_CHECK_REPO="$SITEWT" node "$S/site-captures.mjs" https://richview.ai "$HERE/live-stills"
+  diff <(node "$S/site-captures.mjs" --names | LC_ALL=C sort) <(cd "$HERE/staged-stills" && ls | LC_ALL=C sort)
+  diff <(cd "$HERE/staged-stills" && ls | LC_ALL=C sort) <(cd "$HERE/live-stills" && ls | LC_ALL=C sort)
+  for image in "$HERE/staged-stills/"*.png; do cmp "$image" "$HERE/live-stills/${image##*/}"; done
+  # The stills cannot see the clip, which the page loads only with motion: load the home page as a reader with motion does and read the clip twice at both widths. A clip that
+  # does not play fails here, with the width and the reason, and enters the same failure/rollback path as a changed picture.
+  env -u RV_CHECK_HEADERS -u RV_CHECK_BREAK RV_CHECK_REPO="$SITEWT" node "$S/site-clip.mjs" https://richview.ai > "$HERE/live-clip.txt"
+  cat "$HERE/live-clip.txt"
 else
   read -r -p 'After reviewing live desktop/mobile captures, type the deployed Worker version: ' w; test "$w" = "$(get NEW_WORKER)"
 fi

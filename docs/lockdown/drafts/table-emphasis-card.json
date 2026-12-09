@@ -1,0 +1,74 @@
+{
+ "id": "drafts-table-emphasis",
+ "title": "Draft card: table emphasis with less ink, bands as one block, no icon on a bar",
+ "status": "draft",
+ "summary": "DRAFT-54 amends FEA-RP-69 (how a mark and a band look) and TYP-24 (the `mark` and `highlight` rows) after Daniel's ruling of 8 December 2026 on the table fixes: a mark and a band are bold by default and reach for a background only where weight cannot tell them apart, a band of several rows is one block with no line through it, and an icon in a data-bar column stands after the figure instead of on the bar. DRAFT-54 belongs in part 04b beside FEA-RP-69; it is not in a part file yet.",
+ "items": [
+  {
+   "id": "DRAFT-54",
+   "part": "04b-features-report",
+   "kind": "design",
+   "importance": "important",
+   "refId": "F-TABLE-HEAT",
+   "component": "C-RICHVIEW-CORE",
+   "group": "Rich blocks: tables and metrics",
+   "title": "Emphasis in a table takes the least ink: bold first, a background only where bold cannot carry it",
+   "question": "How does a marked value and a highlighted row or column look by default, when does it take a background, and where does an icon stand in a column of data bars?",
+   "why": "FEA-RP-69 gives a mark bold on a tint by default and a highlight a light band, and the table fixes of 8 December 2026 ran the band through the data bars and gave each label its own tint. Looking at them, Daniel ruled on 8 December 2026: \"This is good, but I would expect that it would be more beautiful if we didn't have these weird gaps. … I would also not allow these like exclamation marks over bars. Those are weird. Mostly you want to minimize ink here, so working with bold, before then you want to have a background highlight. … apart from that, this seems good.\" Three things followed from the pictures: each row of a band ended 2 px short of its rule, so a band of four rows read as four strips with a white line between each pair; the warning icon for points deducted sat on the bar in the Pts column; and every mark drew a tint where bold alone would carry it.",
+   "proposed": "**Emphasis takes the least ink that carries it: weight first, a background only where weight cannot carry it. A band reads as one block, and no icon sits on a data bar.**\n\nFEA-RP-69's paragraph \"Marks.\" becomes:\n\n> Marks. `mark` emphasises chosen cells: the `best` (`max` or `min`) value, or the `top` few, of each set of cells its `scale` names, in the scopes heat uses, or the cells a `where` matches, limited by `columns`. Emphasis takes the least ink that carries it. `emphasis` sets how a marked value looks: `bold`, `italic`, `background` (the style's good-news colour mixed further, under the same 7:1 cap, with a ring over heat) or a list, default `bold`; `[]` leaves only the icon, and `icon` adds an icon from RichView's own set. Ties at the shown precision are all marked. Each `label` becomes one legend chip, set as its cells are (Ab in bold or italic, a swatch of its tint, or its icon), and the cell's spoken suffix. A rule that marks nothing warns `table.mark-nothing`. `arrows` on a column puts an up or down icon by each signed number, good or bad by the style's colours (`inverse` where down is good). `highlight` emphasises whole columns (through a group heading they fill alone), a column group, matched rows or a section with the same `emphasis`, default `bold`; `background` lays a light band in the style's accent behind them, and a marked cell inside keeps its mark. Where weight cannot carry it, a rule whose author left `emphasis` out takes the background as well: when two or more labels of marks, or two or more labels of bands, would otherwise look alike, each takes a background in a colour of its own, the first in the mark's or the accent's tint and the rest in the style's series colours, up to four; and a mark on a cell of a bold band takes its tint. A band fills its cells to their edges, and between two rows of one band the row rule takes the band's colour, so a band of several rows reads as one block; the rules at its edges, and the row rules that cross a column band, stay. In a column drawn as data bars no icon sits on a bar: a mark's icon and an arrow stand after the figure as a note mark, in the cell's end padding, so the figures keep their alignment and the column its width.\n\nTYP-24's two rows become:\n\n| Field | Type | Rule |\n| --- | --- | --- |\n| `highlight` | list of `{columns?, group?, where?, section?, label?, emphasis?}` | Optional; emphasis for whole columns, a column group, matched rows or a section; `emphasis` as a mark's, default `bold`, and `background` lays a light band in the style's accent (FEA-RP-69) |\n| `mark` | list of `{best?, scale?, top?, where?, columns?, label?, icon?, emphasis?}` | Optional; `best` is `max` or `min`; `scale` takes `heat_scale`'s scopes, default `row`; `top` marks the best few, default 1; `emphasis` is `bold`, `italic`, `background` or a list, default `bold` (FEA-RP-69) |\n\n- **What an author writes for the stronger form.** `emphasis: background` (or `[bold, background]`) on a mark or a band. A table whose rules need no colour to be told apart draws none.\n- **The key.** A bold or italic rule's chip is `Ab` in its weight or slant; a rule with a background is a swatch of its tint, with `Ab` on it when it is also bold; a mark with an icon shows its icon.\n- **Unchanged.** The data bar stays behind the number, one line high; no column grows; each label keeps its own tint where a background is used; ties, scopes, spoken suffixes and the 7:1 cap stand.",
+   "options": [
+    {
+     "label": "Weight first, a background only where weight cannot carry it",
+     "detail": "A lone mark or band is bold; two labels that would look alike, or a mark in a bold band, take a tint each automatically. The league table keeps its two coloured zones because two zones in bold cannot be told apart; the scorecard's two highest inflation rates lose their tint and keep the bold and the icon."
+    },
+    {
+     "label": "Bold by default, never an automatic background",
+     "detail": "Simpler to state; an author writes `background` when needed. Two labelled rules left at their defaults then look alike in the table and in the key, so a reader cannot tell Champions League from relegation until the author notices."
+    },
+    {
+     "label": "Keep `[bold, background]` and a band as the defaults",
+     "detail": "Only the gaps and the icon change. Every mark keeps a tint, which is the ink Daniel asked to remove."
+    },
+    {
+     "label": "Put the icon beside the row's name instead of after the figure",
+     "detail": "The note sits where government table guidance puts footnote marks, in the row label. It parts the mark from the figure it qualifies, and a row marked in two columns would carry two icons on its name with nothing to say which is which."
+    }
+   ],
+   "recommendation": "Weight first, a background only where weight cannot carry it, and the icon after the figure: it is Daniel's ruling as he said it, every state is designed (no two labels can look alike by default), and the note mark after a figure is how The Economist sets table notes.",
+   "confidence": "stated",
+   "sources": [
+    {
+     "label": "Daniel's ruling on the table fixes' before-and-after pictures: \"This is good, but I would expect that it would be more beautiful if we didn't have these weird gaps. … I would also not allow these like exclamation marks over bars. Those are weird. Mostly you want to minimize ink here, so working with bold, before then you want to have a background highlight. … apart from that, this seems good.\"",
+     "ref": "voice note to the lead, 8 Dec 2026",
+     "date": "2026-12-08"
+    },
+    {
+     "label": "How a mark and a band look; the bar behind the number",
+     "ref": "FEA-RP-69",
+     "date": "2026-12-04"
+    },
+    {
+     "label": "The `mark` and `highlight` fields",
+     "ref": "TYP-24",
+     "date": "2026-12-04"
+    },
+    {
+     "label": "The Economist's style guide sets table notes as symbols after the figure (71,765†), and keeps colour highlights for key details",
+     "ref": "The Economist visual styleguide, version 1.2, 4 May 2017, Tables",
+     "date": "2017-05-04"
+    },
+    {
+     "label": "UK Government Analysis Function: bold for emphasis but not overused, shading avoided wherever possible, footnote marks kept from breaking the figures' alignment",
+     "ref": "analysisfunction.civilservice.gov.uk, Data visualisation: tables, 19 May 2022",
+     "date": "2022-05-19"
+    },
+    {
+     "label": "Datawrapper styles a highlighted row by its weight, colour or background, each chosen per row; pastel backgrounds only for whole rows or columns",
+     "ref": "datawrapper.de/docs/how-to-create-a-table; What to consider when creating tables, 21 May 2019",
+     "date": "2019-05-21"
+    }
+   ],
+   "conflicts": "FEA-RP-69's default `[bold, background]` for a mark and its light band for every `highlight` change as above; TYP-24's `highlight` row gains `emphasis`. The rest of FEA-RP-69 (heat, the bar behind the number, scopes, the key's heat phrase, the 7:1 cap) stands."
+  }
+ ]
+}

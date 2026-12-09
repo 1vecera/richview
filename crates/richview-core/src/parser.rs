@@ -137,7 +137,7 @@ pub fn parse(source: &str) -> Result<Document, Vec<Diagnostic>> {
         .copied()
         .chain(crate::registry::RETIRED_TAGS.iter().map(|(old, _)| *old))
         .collect();
-    let (found, near_misses) = crate::fences::scan(content, &scan_tags);
+    let (found, near_misses, misfences) = crate::fences::scan(content, &scan_tags);
     let line_of =
         |offset: usize| body_line + content[..offset].bytes().filter(|b| *b == b'\n').count();
     for miss in near_misses {
@@ -153,6 +153,35 @@ pub fn parse(source: &str) -> Result<Document, Vec<Diagnostic>> {
             )
             .fix(format!("Write ```{}", miss.tag))
             .at(line_of(miss.offset), &miss.info),
+        );
+    }
+    for miss in misfences {
+        let tag = &miss.tag;
+        let (message, path, fix) = if miss.wrapped {
+            (
+                format!(
+                    "A `{}` fence that holds only `{tag}:` prints as code, not as the `{tag}` block; did you mean the `{tag}` fence?",
+                    miss.info
+                ),
+                format!("{}.{tag}", miss.info),
+                format!(
+                    "Open the fence with ```{tag}, and write the fields now under `{tag}:` at the top level of the fence, without the `{tag}:` line."
+                ),
+            )
+        } else {
+            (
+                format!(
+                    "`{}` is not the `{tag}` tag, so the fence prints as code; did you mean `{tag}`?",
+                    miss.info
+                ),
+                miss.info.clone(),
+                format!("Open the fence with ```{tag} alone, with the block's fields as its YAML."),
+            )
+        };
+        doc.diagnostics.push(
+            Diagnostic::new("warning", "block.misfenced", message, path)
+                .fix(fix)
+                .at(line_of(miss.offset), &miss.info),
         );
     }
     let prefix = doc
@@ -1040,6 +1069,9 @@ pub(crate) fn validate_block(tag: &str, value: &Value, line: usize) -> Vec<Diagn
     }
     if tag == "image" {
         diagnostics.extend(image_diagnostics(value, "image", Some(line)));
+    }
+    if tag == "sketch" {
+        diagnostics.extend(crate::sketch::validate(map, "sketch", line));
     }
     diagnostics
 }

@@ -4,9 +4,10 @@
    slots of its layout, and a foot, set on a grid of 24 columns by 24 rows.
 
    Two layouts. The stack is the base: one column at the style's own sizes, each slide at least a
-   screen high, for a phone and any window too small for a stage. The stage is a 16:9 box as large
-   as a landscape window allows; inside it one unit, --rv-su, is a hundredth of the stage's width,
-   and every size and gap is written in it, so the same composition shows at 1280, 1440 and 1920.
+   screen high, for a phone (a window under 700px wide or 400px high). The stage is everything
+   else, a desktop window of any shape: a 16:9 box as large as the window allows, centred, one
+   slide to a screen; inside it one unit, --rv-su, is a hundredth of the stage's width, and every
+   size and gap is written in it, so the same composition shows at 760, 1280, 1440 and 1920.
    Text is 1.5su (2.7% of the stage's height) and nothing is set under 1.2su (2.1%).
    (The syntax strings are written with a CSS escape so the stylesheet holds no angle bracket.) */
 @property --rv-su { syntax: "\3c length>"; inherits: true; initial-value: 0px; }
@@ -73,41 +74,62 @@ html[data-rv-slides] body > :first-child { scroll-snap-align: start; }
   position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
 }
 
-.rv-slide__foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .25em 1.5em; color: var(--rv-ink-faint); font-size: var(--rv-size-small); }
+/* The foot, as a published deck's: the deck's title at the left, the slide's source after it, and
+   at the right who published the deck and the count. Every text of it is the soft ink, which keeps
+   4.5:1 on the page of every style. In a card the source comes first, under the slide's content,
+   and the title and the publisher share the line under it. */
+.rv-slide__foot { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25em 1.6em; color: var(--rv-ink-soft); font-size: var(--rv-size-small); }
 .rv-slide__foot > p { margin: 0; }
-.rv-slide__note { margin-inline-start: auto; text-align: end; }
-.rv-slide__colophon { margin-top: var(--rv-line); }
-.rv-slide__colophon .rv-report__footer { margin: 0; }
+.rv-slide__foot > .rv-slide__source { order: -1; flex: 1 0 100%; }
+.rv-slide__foot > .rv-slide__publisher { margin-inline-start: auto; text-align: end; }
+/* The count ends the foot on a stage. A phone's cards have the runtime's, which stays in view. */
+.rv-slide__foot > .rv-slide__count { display: none; }
+.rv-slide__foot a { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in oklch, currentColor 55%, transparent); text-underline-offset: .22em; }
+.rv-slide__foot a:hover { color: var(--rv-ink); text-decoration-color: currentColor; }
 
-/* The counter, which the runtime adds: where the reader is, out of how many. */
+/* What the runtime adds: one layer over the window that holds the counter, where the reader is out
+   of how many, and the two buttons. The layer is a container, so the stage's own measure
+   (--rv-stage, the stage's width) is found from the window as it is without a scrollbar. */
+.rv-slides__ui { position: fixed; inset: 0; z-index: 20; pointer-events: none; container-type: size; }
 .rv-slides__count {
-  position: fixed; inset: auto 1.25rem .9rem auto; z-index: 20; margin: 0; pointer-events: none;
+  position: absolute; inset: auto 1.25rem .9rem auto; margin: 0; pointer-events: none;
   font: 500 .8125rem/1 var(--rv-font-ui, var(--rv-font-text)); font-variant-numeric: lining-nums tabular-nums;
   color: var(--rv-ink-soft);
 }
+/* A phone's cards are moved by the finger; the buttons are for a stage. */
+.rv-slides__nav { display: none; }
 
-/* The stage. Paper is always one: a page is a screen. */
-@media print, (min-width: 900px) and (min-aspect-ratio: 1/1) {
+/* The stage. Paper is always one: a page is a screen. A window is a stage unless it is a phone's:
+   under 700px wide, where a 16:9 stage would set its text under 8px, or under 400px high (a phone
+   on its side). A tall, narrow desktop window, half a screen beside a terminal, is a stage too,
+   and the slide stands in the middle of it. Below about 1000px the stage's sizes would fall under
+   what can be read, so they stop at a floor (9px for a chart's lettering, 10px for the foot, 11px for text) and
+   the composition keeps its shape down to about 760px; a chart that needs more room than its slot
+   has there keeps its own height, as on any stage, and its slide is too full for the window. */
+@media print, (min-width: 700px) and (min-height: 400px) {
   html[data-rv-slides] { scroll-snap-type: y mandatory; }
+  /* A deck is not a page: a step is a cut, and the arrival animation does the rest. The wheel and
+     a swipe still move through the slides; the scrollbar need not show how long the page is. */
+  html[data-rv-slides] { scroll-behavior: auto; scrollbar-width: none; }
   .rv-report--slides .rv-report__body > .rv-slide { border-top: 0; }
   .rv-slide { scroll-snap-stop: always; }
   .rv-slide__stage {
-    width: min(100vw, calc(100vh * 16 / 9)); width: min(100vw, calc(100dvh * 16 / 9));
+    width: min(100%, calc(100vh * 16 / 9)); width: min(100%, calc(100dvh * 16 / 9));
     container-type: inline-size;
   }
   /* 24 columns by 24 rows. The head holds rows 1 to 4, the foot rows 23 and 24, and the content
-     the rest; without a head or a foot the content takes their rows. */
+     the rest; without a head the content takes its rows. Every slide has a foot. */
   .rv-slide__body {
     --rv-su: 1cqw;
-    --rv-size-small: max(calc(var(--rv-su) * 1.2), 12px);
-    --rv-size-base: max(calc(var(--rv-su) * 1.5), 15px);
+    --rv-size-small: max(calc(var(--rv-su) * 1.2), 10px);
+    --rv-size-base: max(calc(var(--rv-su) * 1.5), 11px);
     --rv-size-h3: calc(var(--rv-su) * 1.9);
     --rv-size-h2: calc(var(--rv-su) * 2.8);
     --rv-size-h1: calc(var(--rv-su) * 3.6);
     --rv-size-display: calc(var(--rv-su) * 6);
     --rv-line: calc(var(--rv-size-base) * 1.45);
     --rv-block-gap: calc(var(--rv-su) * 2.2);
-    --rv-chart-text: max(calc(var(--rv-su) * 1.2), 12px);
+    --rv-chart-text: max(calc(var(--rv-su) * 1.2), 9px);
     --rv-number-size: calc(var(--rv-su) * 7);
     display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); grid-template-rows: repeat(24, minmax(0, 1fr));
     aspect-ratio: 16 / 9; max-width: none; margin: 0; gap: 0;
@@ -126,14 +148,49 @@ html[data-rv-slides] body > :first-child { scroll-snap-align: start; }
     gap: calc(var(--rv-su) * 3);
   }
   .rv-slide--nohead .rv-slide__content { grid-row-start: 1; }
-  .rv-slide--nofoot .rv-slide__content { grid-row-end: 25; }
   .rv-slot { grid-column: var(--rv-gc, auto); grid-row: var(--rv-gr, auto); }
-  .rv-slide__foot { grid-column: 1 / -1; grid-row: 23 / 25; align-self: end; font-size: var(--rv-size-small); }
-  .rv-slide__colophon { position: absolute; inset: auto auto calc(var(--rv-su) * 1) 50%; translate: -50% 0; margin: 0; }
-  .rv-slide--nofoot .rv-slide__colophon { inset-block-end: calc(var(--rv-su) * 1); }
+  /* The foot is the stage's running foot, as a published deck sets it: a hairline in the style's
+     rule colour across rows 23 and 24, and under it one line of four columns. At the left the
+     deck's title, one line no wider than 24% that ends in an ellipsis past it (a running title, as
+     a book shortens its own; a screen reader reads it whole); then the slide's source, which takes
+     the width the others leave; at the right who published the deck, no wider than 20% and
+     wrapping past it, then the count, as wide as the deck's last count so the publisher keeps its
+     place to the last slide. Every text is at the stage's note size, the size of a chart's
+     lettering, so a source keeps the room of two lines beside the others; the source is a note in
+     the soft ink, the rest the foot's own, and the publisher's link is a mark, underlined only
+     under the pointer or the keyboard's focus.
+     The line stands centred in the two rows, its texts on one baseline, wherever the source wraps,
+     so the title, the publisher and the count keep their places from slide to slide. A source
+     that wraps hangs under its first line, as a footnote does, into the stage's bottom margin,
+     which keeps --rv-foot-keep under it. Only a source too long for that lifts the line, never
+     closer to the hairline than --rv-foot-near; the chart's rows never give way.
+     `slides.density` warns a source longer than the foot shows well. */
+  .rv-slide__foot {
+    --rv-foot-keep: calc(var(--rv-su) * 1.4);
+    --rv-foot-near: calc(var(--rv-su) * .35);
+    --rv-foot-below: calc(var(--rv-su) * 2.6 - var(--rv-foot-keep));
+    grid-column: 1 / -1; grid-row: 23 / 25; display: grid; gap: 0; align-items: baseline;
+    grid-template-columns: fit-content(24%) minmax(0, 1fr) fit-content(20%) max-content;
+    grid-template-rows: minmax(var(--rv-foot-near), calc((100% - var(--rv-foot-below) - 1.25em) / 2)) auto;
+    margin-bottom: calc(var(--rv-foot-below) * -1);
+    border-top: max(1px, calc(var(--rv-su) * .09)) solid var(--rv-rule);
+    font-size: var(--rv-size-small); line-height: 1.25;
+    color: color-mix(in oklch, var(--rv-ink-soft) 65%, var(--rv-ink));
+  }
+  .rv-slide__foot > * { grid-row: 2; min-width: 0; }
+  .rv-slide__foot > .rv-slide__deck { grid-column: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .rv-slide__foot > .rv-slide__source { grid-column: 2; order: 0; margin-inline-end: 3.2em; color: var(--rv-ink-soft); text-wrap: pretty; }
+  .rv-slide__foot > .rv-slide__deck + .rv-slide__source { margin-inline-start: 3.2em; }
+  .rv-slide__foot > .rv-slide__publisher { grid-column: 3; margin-inline-start: 0; text-wrap: balance; }
+  .rv-slide__publisher a { text-decoration-color: transparent; }
+  .rv-slide__publisher a:is(:hover, :focus-visible) { text-decoration-color: currentColor; }
+  .rv-slide__foot > .rv-slide__count {
+    grid-column: 4; display: block; min-inline-size: calc(var(--rv-count-digits, 2) * 1ch + 2ch); margin-inline-start: 1.6em;
+    font-variant-numeric: lining-nums tabular-nums; text-align: end; white-space: nowrap;
+  }
 
   /* A cover and a section have a head and nothing else: the head is the slide. */
-  .rv-slide--cover .rv-slide__head, .rv-slide--section .rv-slide__head { grid-row: 1 / -1; justify-content: center; max-width: none; }
+  .rv-slide--cover .rv-slide__head, .rv-slide--section .rv-slide__head { grid-row: 1 / 23; justify-content: center; max-width: none; }
   .rv-slide--cover .rv-slide__title { max-width: 9em; font-size: calc(var(--rv-su) * 8.6); line-height: .95; }
   .rv-slide--cover .rv-slide__subtitle { max-width: 26em; margin-top: calc(var(--rv-su) * 2); font-size: calc(var(--rv-su) * 2.1); line-height: 1.35; }
   .rv-slide--section .rv-slide__title { max-width: 10em; font-size: calc(var(--rv-su) * 7.6); line-height: .95; }
@@ -149,6 +206,13 @@ html[data-rv-slides] body > :first-child { scroll-snap-align: start; }
   .rv-slot--text > * + * { margin-top: .7em; }
   .rv-slot--text li + li { margin-top: .35em; }
   .rv-slot--metric { justify-content: center; }
+  /* A figure is no taller than its slot shares: below the stage's usual height, a chart's own floor
+     leaves the band under it less than a figure and its label stand in, and the number gives way
+     (--rv-number-room is what stands with it: the label, and a poster's box). */
+  .rv-slide__number { container-type: size; --rv-number-room: calc(var(--rv-su) * 3); }
+  .rv-slide__number .rv-metric__value {
+    font-size: min(var(--rv-number-size), calc(100cqw / (var(--rv-chars, 6) * var(--rv-char-w, .62))), calc((100cqh - var(--rv-number-room)) / 1.04));
+  }
   .rv-slide__number .rv-metric__label, .rv-slide__number .rv-metric__delta { font-size: calc(var(--rv-su) * 1.7); }
 
   /* A lone number is the slide. */
@@ -159,24 +223,54 @@ html[data-rv-slides] body > :first-child { scroll-snap-align: start; }
   .rv-slide--numbers .rv-slide__body { --rv-number-size: calc(var(--rv-su) * 9); }
   .rv-slide--figures .rv-slide__body { --rv-number-size: calc(var(--rv-su) * 6.4); }
 
-  /* A table is read from the back of the room too. A short one is set large, up to 2.4su; a
-     long one no smaller than the text. The size is the room its slot has shared by the rows
-     (the renderer counts them, with the head), and no larger than the slot's width over its
-     columns' widest cells, in characters with their padding. */
-  .rv-slot--table { container-type: size; justify-content: flex-start; }
+  /* A table is read from the back of the room too. A short one is set large, up to 2.6su; a
+     long one no smaller than the text (or, on a small stage, than 1.4su). The size is the room its slot has shared by the rows
+     (the renderer counts them, with the head; a row is --rv-row-em tall: its line and its
+     padding and rule), less what stands above the table (--rv-above, a paper's caption), and no
+     larger than the slot's width over its columns' widest cells, in characters with their
+     padding. */
+  .rv-slot--table { container-type: size; justify-content: flex-start; --rv-row-em: 2.4; --rv-above: 0px; }
   .rv-slot--table table {
-    font-size: max(var(--rv-size-base), min(calc(var(--rv-su) * 2.6), calc(100cqh / (var(--rv-rows, 6) * 1.9)), calc(100cqi / (var(--rv-row-chars, 40) * .6))));
+    font-size: max(min(var(--rv-size-base), calc(var(--rv-su) * 1.4)), min(calc(var(--rv-su) * 2.6), calc((100cqh - var(--rv-above)) / (var(--rv-rows, 6) * var(--rv-row-em))), calc(100cqi / (var(--rv-row-chars, 40) * .6))));
     line-height: 1.4;
   }
   .rv-slot--table :is(th, td) { padding-block: .45em; padding-inline: .6em; }
   .rv-slot--notice { overflow: hidden; }
 
-  /* The counter stands in the stage's corner, not the window's, at the stage's smallest size. */
-  .rv-slides__count {
-    --rv-stage: min(100vw, 100vh * 16 / 9); --rv-stage: min(100vw, 100dvh * 16 / 9);
-    inset: auto calc((100vw - var(--rv-stage)) / 2 + var(--rv-stage) * .05) calc((100vh - var(--rv-stage) * .5625) / 2 + var(--rv-stage) * .018) auto;
-    font-size: max(calc(var(--rv-stage) * .012), 12px);
+  /* The layer holds the two buttons here; the count is in the foot. Everything is measured from
+     the stage: its width in the layer is --rv-stage, and the window's room around it is the
+     layer's less that. */
+  .rv-slides__ui {
+    --rv-stage: min(100cqw, 100cqh * 16 / 9);
+    --rv-left: calc((100cqw - var(--rv-stage)) / 2);
   }
+  .rv-slides__count { display: none; }
+  /* A click on the stage moves it (the runtime): its left half goes back, its right half goes
+     on. The two buttons stand in the stage's side margins, half way down the window, a quiet
+     circle with a chevron, and show once when the deck opens as a hint (the runtime holds
+     .rv-slides__ui--hint for about two seconds), then fade and stay away: no hover brings them
+     back. They stay real, labelled buttons for the keyboard and screen readers, and one with the
+     keyboard's focus is shown while it has it. With reduced motion the hint comes and goes
+     without a fade: the style cascade takes every transition away there. */
+  .rv-slides__nav {
+    --rv-nav: clamp(32px, calc(var(--rv-stage) * .034), 52px);
+    position: absolute; top: 50%; display: grid; place-items: center; box-sizing: border-box;
+    width: var(--rv-nav); height: var(--rv-nav); margin: 0; padding: 0; translate: 0 -50%;
+    border: 1px solid color-mix(in oklch, currentColor 38%, transparent); border-radius: 50%;
+    background: color-mix(in oklch, var(--rv-bg) 70%, transparent); color: var(--rv-ink-soft);
+    font: inherit; cursor: default; pointer-events: none; opacity: 0; transition: opacity .45s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .rv-slides__ui--hint .rv-slides__nav { opacity: 1; transition: none; }
+  .rv-slides__nav--previous { left: calc(var(--rv-left) + max(2px, (var(--rv-stage) * .05 - var(--rv-nav)) / 2)); }
+  .rv-slides__nav--next { right: calc(var(--rv-left) + max(2px, (var(--rv-stage) * .05 - var(--rv-nav)) / 2)); }
+  .rv-slides__nav::before {
+    content: ""; width: 30%; height: 30%; border: solid currentColor; border-width: 0 max(2px, calc(var(--rv-nav) * .06)) max(2px, calc(var(--rv-nav) * .06)) 0;
+    rotate: 135deg; translate: 12% 0;
+  }
+  .rv-slides__nav--next::before { rotate: -45deg; translate: -12% 0; }
+  .rv-slides__nav:focus-visible { opacity: 1 !important; color: var(--rv-ink); outline: 2px solid var(--rv-link); outline-offset: 2px; }
+  .rv-slides__nav:disabled { color: var(--rv-ink-faint); }
 }
 
 @media print {
@@ -188,7 +282,7 @@ html[data-rv-slides] body > :first-child { scroll-snap-align: start; }
   .rv-slide { min-height: 0; break-after: page; }
   .rv-slide:last-child { break-after: auto; }
   .rv-slide__body { height: calc(56.25cqw - 1px); aspect-ratio: auto; }
-  .rv-slides__count { display: none; }
+  .rv-slides__ui, .rv-slide__foot > .rv-slide__count { display: none; }
 }
 
 /* ===== Stages ==============================================================================
@@ -198,8 +292,8 @@ html[data-rv-slides] body > :first-child { scroll-snap-align: start; }
 
    A field sets a whole slide, edge to edge, on one colour, and its type takes the field's ink.
    The stage reads the style's colours from above the slide, so a field never reads its own
-   redefinition. Up and down lose their colours there; a change's sign and words carry it. */
-.rv-report--slides { --rv-base-ink: var(--rv-ink); --rv-base-bg: var(--rv-bg); --rv-base-accent: var(--rv-accent); }
+   redefinition (the layer of buttons reads them too, from outside the report). Up and down lose their colours there; a change's sign and words carry it. */
+:is(.rv-report--slides, .rv-slides__ui) { --rv-base-ink: var(--rv-ink); --rv-base-bg: var(--rv-bg); --rv-base-accent: var(--rv-accent); }
 html[data-rv-stage="keynote"] :is(.rv-slide--hero, .rv-slide--section),
 html[data-rv-stage="poster"] .rv-slide--hero { --rv-field: var(--rv-base-accent); --rv-on-field: oklch(1 0 0); }
 html[data-rv-stage="poster"] .rv-slide--section { --rv-field: var(--rv-base-ink); --rv-on-field: var(--rv-base-bg); }
@@ -214,10 +308,10 @@ html:is([data-rv-stage="keynote"], [data-rv-stage="poster"]) :is(.rv-slide--hero
   --rv-up: var(--rv-on-field); --rv-down: var(--rv-on-field); --rv-hold: var(--rv-on-field); --rv-link: var(--rv-on-field);
   -webkit-print-color-adjust: exact; print-color-adjust: exact;
 }
-/* Over a field the counter and the progress bar take its ink. */
-html[data-rv-stage="keynote"]:has(:is(.rv-slide--hero, .rv-slide--section)[data-rv-current]) :is(.rv-slides__count, .rv-progress),
-html[data-rv-stage="poster"]:has(.rv-slide--hero[data-rv-current]) :is(.rv-slides__count, .rv-progress) { color: oklch(1 0 0); --rv-link: oklch(1 0 0); }
-html[data-rv-stage="poster"]:has(.rv-slide--section[data-rv-current]) :is(.rv-slides__count, .rv-progress) { color: var(--rv-base-bg); --rv-link: var(--rv-base-bg); }
+/* Over a field the buttons and a phone's counter take its ink. */
+html[data-rv-stage="keynote"]:has(:is(.rv-slide--hero, .rv-slide--section)[data-rv-current]) :is(.rv-slides__count, .rv-slides__nav),
+html[data-rv-stage="poster"]:has(.rv-slide--hero[data-rv-current]) :is(.rv-slides__count, .rv-slides__nav) { color: oklch(1 0 0); --rv-link: oklch(1 0 0); --rv-ink: oklch(1 0 0); --rv-ink-soft: oklch(1 0 0); --rv-ink-faint: oklch(1 0 0 / .8); --rv-bg: transparent; }
+html[data-rv-stage="poster"]:has(.rv-slide--section[data-rv-current]) :is(.rv-slides__count, .rv-slides__nav) { color: var(--rv-base-bg); --rv-link: var(--rv-base-bg); --rv-ink: var(--rv-base-bg); --rv-ink-soft: var(--rv-base-bg); --rv-ink-faint: var(--rv-base-bg); --rv-bg: transparent; }
 
 /* A chart stands on the stage, not on a panel of its own; Poster keeps its ink outline. */
 html:is([data-rv-stage="keynote"], [data-rv-stage="gallery"], [data-rv-stage="sketchbook"], [data-rv-stage="paper"]) .rv-slide .rv-chart:not(.rv-chart--expanded) { background: none; padding: 0; border-radius: 0; }
@@ -311,12 +405,14 @@ html[data-rv-stage="poster"] .rv-slide--section .rv-slide__title { font-size: ca
 /* A working slide's title carries the accent's tag, a block set before its first letter. */
 html[data-rv-stage="poster"] .rv-slide:not(.rv-slide--section, .rv-slide--cover) .rv-slide__title::before { content: ""; display: inline-block; vertical-align: .1em; width: .9em; height: .64em; margin-right: .28em; background: var(--rv-accent); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 html[data-rv-stage="poster"] .rv-slot--table thead th { background: var(--rv-ink); color: var(--rv-bg); font-family: var(--rv-font-display); font-weight: 800; letter-spacing: .02em; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+html[data-rv-stage="poster"] .rv-slot--table { --rv-row-em: 2.75; }
 html[data-rv-stage="poster"] .rv-slot--table td { border-bottom: 2px solid var(--rv-ink); }
 html[data-rv-stage="poster"] .rv-slot--table td.num { font-family: var(--rv-font-mono); }
 html[data-rv-stage="poster"] .rv-slide--text li::marker { content: "\25A0\00A0\00A0"; font-size: .7em; }
 html[data-rv-stage="poster"] .rv-slide__number .rv-metric__delta { padding: .08em .45em .1em .38em; border: 2px solid currentColor; border-radius: 0; background: none; }
 html[data-rv-stage="poster"] .rv-slide .rv-chart:not(.rv-chart--expanded) { padding: calc(var(--rv-su) * .9) calc(var(--rv-su) * 1.1); border-width: max(2px, calc(var(--rv-su) * .22)); }
 html[data-rv-stage="poster"] .rv-slide .rv-chart__title { font-weight: 800; line-height: .9; text-transform: uppercase; }
+html[data-rv-stage="poster"] .rv-slide:not(.rv-slide--hero) .rv-slot--metric { --rv-number-room: calc(var(--rv-su) * 4.9 + 4px); }
 html[data-rv-stage="poster"] .rv-slide:not(.rv-slide--hero) .rv-slot--metric .rv-metric { padding: calc(var(--rv-su) * .9) calc(var(--rv-su) * 1.2); border: 2px solid var(--rv-ink); background: var(--rv-accent); }
 html[data-rv-stage="poster"] .rv-slide .rv-slot--table .rv-table__total tr > td { border-top-width: max(4px, calc(var(--rv-su) * .3)); }
 html[data-rv-stage="poster"] .rv-slide--text .rv-slot--text > .rv-callout {
@@ -371,6 +467,7 @@ html[data-rv-stage="paper"] .rv-slide--section .rv-slide__title { max-width: 12e
 html[data-rv-stage="paper"] .rv-slot--chart { position: relative; }
 html[data-rv-stage="paper"] .rv-slot--chart::before { counter-reset: rv-n var(--rv-n); content: "Figure " counter(rv-n) "."; position: absolute; inset: 0 auto auto 0; font-weight: 600; line-height: 1.2; }
 html[data-rv-stage="paper"] .rv-slide .rv-slot--chart > .rv-chart:not(.rv-chart--expanded) { padding-top: 1.9em; }
+html[data-rv-stage="paper"] .rv-slot--table { --rv-above: calc(var(--rv-su) * 2.9); }
 html[data-rv-stage="paper"] .rv-slot--table::before { counter-reset: rv-n var(--rv-n); content: "Table " counter(rv-n) "."; display: block; margin-bottom: .4em; font-weight: 600; }
 html[data-rv-stage="paper"] .rv-slot--table table { border-top: 2px solid var(--rv-ink); border-bottom: 2px solid var(--rv-ink); }
 html[data-rv-stage="paper"] .rv-slot--table thead th { border-bottom: 1px solid var(--rv-ink); }
@@ -379,7 +476,7 @@ html[data-rv-stage="paper"] .rv-slot--table .rv-table__total tr > td { border-to
 html[data-rv-stage="paper"] .rv-slide--text .rv-slot--text > .rv-callout { padding: .5em 0; border-left: 0; border-block: 1px solid var(--rv-ink); font-style: italic; font-weight: 400; letter-spacing: 0; }
 
 /* ---- The stages at stage size: every size in stage units. ---- */
-@media print, (min-width: 900px) and (min-aspect-ratio: 1/1) {
+@media print, (min-width: 700px) and (min-height: 400px) {
   html[data-rv-stage="keynote"] .rv-slide__title { font-size: calc(var(--rv-su) * 2.6); line-height: 1.05; }
   html[data-rv-stage="keynote"] .rv-slide--cover .rv-slide__head { justify-content: flex-end; padding-bottom: calc(var(--rv-su) * 3.4); }
   html[data-rv-stage="keynote"] .rv-slide--cover .rv-slide__title { max-width: 8.5em; font-size: calc(var(--rv-su) * 9.6); line-height: .92; letter-spacing: -.04em; }
@@ -404,7 +501,7 @@ html[data-rv-stage="paper"] .rv-slide--text .rv-slot--text > .rv-callout { paddi
   html[data-rv-stage="gallery"] .rv-slide--hero .rv-metric { display: grid; grid-template-rows: auto auto 1fr auto; flex: 1 1 auto; width: 100%; }
   html[data-rv-stage="gallery"] .rv-slide--hero .rv-metric__label { grid-row: 1; max-width: 16em; font-size: calc(var(--rv-su) * 2.6); line-height: 1.2; letter-spacing: -.01em; }
   html[data-rv-stage="gallery"] .rv-slide--hero .rv-metric__delta { grid-row: 2; margin-top: .2em; font-size: calc(var(--rv-su) * 2.6); }
-  html[data-rv-stage="gallery"] .rv-slide--hero .rv-metric__value { grid-row: 4; align-self: end; margin-bottom: calc(var(--rv-su) * -1); line-height: .78; }
+  html[data-rv-stage="gallery"] .rv-slide--hero .rv-metric__value { grid-row: 4; align-self: end; margin-bottom: calc(var(--rv-su) * .3); line-height: .78; }
   html[data-rv-stage="gallery"] .rv-slide--numbers .rv-slide__body, html[data-rv-stage="gallery"] .rv-slide--figures .rv-slide__body { --rv-number-size: calc(var(--rv-su) * 7); }
   html[data-rv-stage="gallery"] .rv-slide--section .rv-slide__head { justify-content: flex-end; }
   html[data-rv-stage="gallery"] .rv-slide--section .rv-slide__title { max-width: 7em; margin-bottom: calc(var(--rv-su) * -.6); font-size: calc(var(--rv-su) * 11); line-height: .9; }

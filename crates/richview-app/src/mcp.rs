@@ -334,7 +334,27 @@ async fn report_tool(name: &str, args: &Value, input: ops::Input) -> ops::Outcom
     })
 }
 
+/// Why the server loop ends before its input does.
+enum Stop {
+    /// The client closed the pipe it reads our replies from: it went away, as at end of input.
+    ClientGone,
+    Failed(String),
+}
+impl From<String> for Stop {
+    fn from(message: String) -> Self {
+        Self::Failed(message)
+    }
+}
+
+/// Serves MCP on standard input and output until the client ends its input or goes away.
 pub async fn serve_stdio() -> Result<(), String> {
+    match serve_loop().await {
+        Ok(()) | Err(Stop::ClientGone) => Ok(()),
+        Err(Stop::Failed(message)) => Err(message),
+    }
+}
+
+async fn serve_loop() -> Result<(), Stop> {
     let mut stdin = tokio::io::BufReader::new(tokio::io::stdin());
     let mut stdout = tokio::io::stdout();
     loop {
@@ -350,7 +370,7 @@ pub async fn serve_stdio() -> Result<(), String> {
                 .map(|p| p + 1)
                 .unwrap_or(buffer.len());
             if bytes.len() + count > crate::MAX_INPUT_BYTES {
-                return Err("MCP request exceeds 32 MiB".into());
+                return Err(Stop::Failed("MCP request exceeds 32 MiB".into()));
             }
             let finished = buffer[count - 1] == b'\n';
             bytes.extend_from_slice(&buffer[..count]);
@@ -417,10 +437,7 @@ pub async fn serve_stdio() -> Result<(), String> {
 }
 /// Runs a tool call and, when the request carries `_meta.progressToken`, writes upload progress
 /// as `notifications/progress` before the reply.
-async fn call_with_progress(
-    params: &Value,
-    stdout: &mut tokio::io::Stdout,
-) -> Result<Value, String> {
+async fn call_with_progress(params: &Value, stdout: &mut tokio::io::Stdout) -> Result<Value, Stop> {
     let name = params
         .get("name")
         .and_then(Value::as_str)
@@ -456,9 +473,16 @@ async fn call_with_progress(
     }
     Ok(result)
 }
-async fn write_response(stdout: &mut tokio::io::Stdout, response: &Value) -> Result<(), String> {
+async fn write_response(stdout: &mut tokio::io::Stdout, response: &Value) -> Result<(), Stop> {
     let mut bytes = serde_json::to_vec(response).map_err(|e| e.to_string())?;
     bytes.push(b'\n');
-    stdout.write_all(&bytes).await.map_err(|e| e.to_string())?;
-    stdout.flush().await.map_err(|e| e.to_string())
+    stdout.write_all(&bytes).await.map_err(stop)?;
+    stdout.flush().await.map_err(stop)
+}
+/// A write error as the reason to stop: a closed pipe is the client leaving, anything else fails.
+fn stop(error: std::io::Error) -> Stop {
+    match error.kind() {
+        std::io::ErrorKind::BrokenPipe => Stop::ClientGone,
+        _ => Stop::Failed(error.to_string()),
+    }
 }

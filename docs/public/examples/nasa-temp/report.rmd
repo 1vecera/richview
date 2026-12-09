@@ -1,0 +1,33 @@
+---
+title: 2024 was the warmest year in NASA's record, and 2025 the second
+description: Global surface temperature against the 1951 to 1980 average, 1880 to 2025.
+version: 0.0.1
+slug: nasa-temperature
+styles: [sleek]
+---
+
+Every year from 2023 to 2025 sits above 1.1 °C. Before 2016, no year reached 1.0 °C.
+
+```metric
+value: 1.28
+label: Warmest year, 2024 (°C above the 1951 to 1980 average)
+```
+
+```chart
+type: line
+title: Each of the last three years is hotter than any year before 2016
+data: { csv: data/annual.csv }
+encoding: { x: year, y: anomaly }
+axes:
+  y: { label: "°C above the 1951 to 1980 average" }
+annotations:
+  - { kind: point, at: { x: 2024, y: 1.28 }, text: "2024: 1.28" }
+```
+
+*Source: NASA GISS Surface Temperature Analysis (GISTEMP v4), Land-Ocean annual mean, J-D column, retrieved 8 December 2026. 2026 is left out because the year is not complete.*
+
+```callout
+kind: neutral
+title: How to read the baseline
+body: A value of 1.28 means 1.28 °C warmer than the average of 1951 to 1980, not than 1880.
+```

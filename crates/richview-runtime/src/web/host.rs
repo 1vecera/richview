@@ -5834,7 +5834,9 @@ fn build_table(view: &Rc<RefCell<View>>) -> HtmlElement {
     };
     append(&tbody, &t.rows[..shown]);
     let _ = table.append_child(&tbody);
-    let _ = wrap.append_child(&status);
+    // The count and "Show all" are one line that belongs to the table, right over its headings.
+    let line = el("div", "rv-chart__table-line");
+    let _ = line.append_child(&status);
     if state.as_ref().is_some_and(|(kept, _)| kept.len() < all) {
         let every = action_button(&format!("Show all {all} observations"), "rv-chart__all");
         let w = Rc::downgrade(view);
@@ -5845,8 +5847,9 @@ fn build_table(view: &Rc<RefCell<View>>) -> HtmlElement {
                 refresh_table(&view);
             }
         });
-        let _ = wrap.append_child(&every);
+        let _ = line.append_child(&every);
     }
+    let _ = wrap.append_child(&line);
     let _ = wrap.append_child(&table);
     if t.rows.len() > shown {
         let more = action_button("Show 1,000 more observations", "rv-chart__more");

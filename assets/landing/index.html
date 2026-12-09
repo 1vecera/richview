@@ -299,8 +299,8 @@
 			<!-- Your brand: an example company's style file and the report it makes, then the anchor report in each
 			     prebuilt style, as the build renders it, standing still. The company report is the page's example
 			     report, without its photo, rendered by the CLI with assets/landing/brand/company.rstyle.yaml over Air
-			     and captured as an image by scripts/capture-brand-report.ts; the company, its name and its logo
-			     are placeholders. -->
+			     and captured as an image by scripts/capture-brand-report.ts; the company, Tidewell Health, its name,
+			     its logo and its colours are invented (DRAFT-57). -->
 			<section class="voices" id="styles" aria-labelledby="h-voices">
 				<div class="voices__head">
 					<h2 id="h-voices">Your brand</h2>
@@ -312,12 +312,12 @@
 							<p class="brand__name"><code>company.rstyle.yaml</code></p>
 							<pre class="hl"><code data-hl="yaml"><!-- rv-brand-style --></code></pre>
 							<ul class="brand__chips" aria-hidden="true">
-								<li style="--chip: #0f5c45"></li>
-								<li style="--chip: #b97c0a"></li>
-								<li style="--chip: #34346f"></li>
-								<li style="--chip: #0a9ab5"></li>
+								<li style="--chip: #1f3a8a"></li>
+								<li style="--chip: #e0532f"></li>
+								<li style="--chip: #1b8fd1"></li>
+								<li style="--chip: #7d2347"></li>
 							</ul>
-							<p class="brand__note">A placeholder company. The report is the example above without its photo, rendered with this file over the Air style.</p>
+							<p class="brand__note">An invented company. The report is the example above without its photo, rendered with this file over the Air style.</p>
 							<!-- Vee dips a brush in the paint. The still is the clip's first frame, or Vee at rest with reduced motion or without
 							     scripts; the site runtime gives the slot its clip as the reader comes near (homepage.rs). -->
 							<div class="pip-slot" data-pip="brush" data-clip="/landing/vee/brand" aria-hidden="true"><picture><source media="(prefers-reduced-motion: reduce), (scripting: none)" srcset="/landing/vee/brand-last.webp" /><img src="/landing/vee/brand-first.webp" width="400" height="400" alt="" loading="lazy" decoding="async" /></picture></div>
@@ -325,7 +325,7 @@
 						<div class="brand__page">
 							<picture>
 								<source type="image/avif" srcset="/landing/brand/company-report-720.avif 720w, /landing/brand/company-report-1280.avif 1280w" sizes="(max-width: 899px) 92vw, 44vw" />
-								<img src="/landing/brand/company-report-1280.webp" srcset="/landing/brand/company-report-720.webp 720w, /landing/brand/company-report-1280.webp 1280w" sizes="(max-width: 899px) 92vw, 44vw" width="1280" height="1736" loading="lazy" decoding="async" alt="The example report, Longer lives, in the style of Your Company Name Inc.: its logo above the title, its own headline typeface and its four colours on the life-expectancy chart." />
+								<img src="/landing/brand/company-report-1280.webp" srcset="/landing/brand/company-report-720.webp 720w, /landing/brand/company-report-1280.webp 1280w" sizes="(max-width: 899px) 92vw, 44vw" width="1280" height="1736" loading="lazy" decoding="async" alt="The example report, Longer lives, in the style of Tidewell Health, an invented company: its logo above the title, its own headline typeface and its four colours on the life-expectancy chart." />
 							</picture>
 						</div>
 					</figure>
@@ -373,17 +373,21 @@
 					<li class="element element--tables">
 						<h3>Tables</h3>
 						<p>Exact values in columns a reader can sort.</p>
+						<!-- The table as today's renderer sets it (DRAFT-54): a data bar behind each gain, running from zero to
+						     the longest; the largest gain marked in bold; the two regions that started above 60 years on one
+						     light band; a key that names both. The figures are the example's Gapminder rows. -->
 						<div class="element__spec">
 							<table class="spec-table">
 								<caption>Years gained, 1950 to 2019</caption>
 								<thead><tr><th scope="col">Region</th><th scope="col">1950</th><th scope="col">2019</th><th scope="col">Gained</th></tr></thead>
 								<tbody>
-									<tr><th scope="row">Asia</th><td>45.6</td><td>74.9</td><td>29.3</td></tr>
-									<tr><th scope="row">Africa</th><td>42.8</td><td>65.2</td><td>22.4</td></tr>
-									<tr><th scope="row">Americas</th><td>60.8</td><td>77.5</td><td>16.7</td></tr>
-									<tr><th scope="row">Europe</th><td>64.6</td><td>78.8</td><td>14.2</td></tr>
+									<tr><th scope="row">Asia</th><td>45.6</td><td>74.9</td><td class="spec-table__bar" style="--bar: 100%"><b>+29.3</b></td></tr>
+									<tr><th scope="row">Africa</th><td>42.8</td><td>65.2</td><td class="spec-table__bar" style="--bar: 76.5%">+22.4</td></tr>
+									<tr class="spec-table__band"><th scope="row">Americas</th><td>60.8</td><td>77.5</td><td class="spec-table__bar" style="--bar: 57%">+16.7</td></tr>
+									<tr class="spec-table__band"><th scope="row">Europe</th><td>64.6</td><td>78.8</td><td class="spec-table__bar" style="--bar: 48.5%">+14.2</td></tr>
 								</tbody>
 							</table>
+							<p class="spec-table__key"><span><b class="spec-table__chip">Ab</b>Most gained</span><span><i class="spec-table__chip spec-table__chip--band"></i>Started above 60</span></p>
 						</div>
 					</li>
 					<li class="element element--images">
@@ -408,7 +412,8 @@
 						<h3>And more</h3>
 						<ul class="spec-more">
 							<li>Annotations</li>
-							<li>Maths</li>
+							<li>Formulas</li>
+							<li>Sketches</li>
 							<li>Footnotes</li>
 							<li>Tabs</li>
 							<li>Scrollytelling</li>

@@ -195,6 +195,56 @@ An explanation can use **strong emphasis**, *italics*, a [source link](https://r
 
 An equation can name an estimate, $\hat p$, and keep the assumptions beside it. The standard-error example at the end of this gallery shows a complete formula.
 
+A formula can name its variables and label its parts the way an analyst reads them. `\mathit{name}` sets a whole word, `\text{…}` keeps its spaces and punctuation, and `\underbrace{…}_{label}` draws a light mark under its argument, a hairline whose ends turn up to it, with the label centred beneath it in the report's own type:
+
+```rmd
+$$\mathit{average\_precision} = \underbrace{\frac{1}{\mathit{relevant\_items}}}_{\text{normalise, per query}} \sum_{k=1}^{n} \mathit{precision\_at}(k)\,\mathit{is\_relevant}(k)$$
+```
+
+$$\mathit{average\_precision} = \underbrace{\frac{1}{\mathit{relevant\_items}}}_{\text{normalise, per query}} \sum_{k=1}^{n} \mathit{precision\_at}(k)\,\mathit{is\_relevant}(k)$$
+
+Bold tells a vector or a matrix from a scalar: `\mathbf{x}` is upright bold, `\boldsymbol{\mu}` bold italic, and `\mathcal`, `\mathsf`, `\mathtt` and `\mathbb` each set their own alphabet.
+
+```rmd
+$$\mathbf{y} = \mathbf{W}\,\mathbf{x} + \mathbf{b}, \qquad \mathbf{W} = \begin{pmatrix} w_{11} & w_{12} \\ w_{21} & w_{22} \end{pmatrix}$$
+```
+
+$$\mathbf{y} = \mathbf{W}\,\mathbf{x} + \mathbf{b}, \qquad \mathbf{W} = \begin{pmatrix} w_{11} & w_{12} \\ w_{21} & w_{22} \end{pmatrix}$$
+
+A matrix sets between delimiters that grow to it: `pmatrix`, `bmatrix`, `Bmatrix`, `vmatrix` and `Vmatrix`, or `matrix` for none. Two matrices side by side stand a thin space apart, so a product reads as a product, and a minus that opens a cell is the sign of its number.
+
+```rmd
+$$\begin{bmatrix} 2 & -1 \\ \frac{1}{2} & 3 \end{bmatrix} \begin{bmatrix} 4 \\ 6 \end{bmatrix} = \begin{bmatrix} 2 \\ 20 \end{bmatrix}, \qquad \begin{bmatrix} 1 & 2 & 3 \end{bmatrix} \begin{bmatrix} 4 \\ 5 \\ 6 \end{bmatrix} = 32$$
+```
+
+$$\begin{bmatrix} 2 & -1 \\ \frac{1}{2} & 3 \end{bmatrix} \begin{bmatrix} 4 \\ 6 \end{bmatrix} = \begin{bmatrix} 2 \\ 20 \end{bmatrix}, \qquad \begin{bmatrix} 1 & 2 & 3 \end{bmatrix} \begin{bmatrix} 4 \\ 5 \\ 6 \end{bmatrix} = 32$$
+
+An `array` aligns each column as its format says (`l`, `c` or `r`) and draws a rule for each `|` in the format and each `\hline` between rows, which makes an augmented matrix or a small labelled grid.
+
+```rmd
+$$\left[ \begin{array}{rr|r} 2 & 1 & 5 \\ 1 & 3 & 10 \end{array} \right] \qquad \begin{array}{l|rr} & \text{north} & \text{south} \\ \hline \text{spring} & 12 & -4 \\ \text{autumn} & 7 & 30 \end{array}$$
+```
+
+$$\left[ \begin{array}{rr|r} 2 & 1 & 5 \\ 1 & 3 & 10 \end{array} \right] \qquad \begin{array}{l|rr} & \text{north} & \text{south} \\ \hline \text{spring} & 12 & -4 \\ \text{autumn} & 7 & 30 \end{array}$$
+
+To point at a term, box it or colour it by what it means. `\boxed{…}` draws a frame. `\textcolor{name}{…}` colours its argument and `\color{name}` the rest of its group, and the name is one of `up`, `down`, `hold` and `neutral`, the kinds of a callout: the style draws each in its own colour, so the formula follows the style, its dark scheme and the printed page. A hex value or a name such as `red` is answered with a `markdown.math` warning that says which name to write.
+
+```rmd
+$$\begin{bmatrix} \textcolor{up}{1} & 2 \\ 3 & \textcolor{down}{4} \end{bmatrix} \begin{bmatrix} \textcolor{up}{5} \\ \textcolor{down}{6} \end{bmatrix} = \begin{bmatrix} \textcolor{up}{1 \cdot 5} + 2 \cdot 6 \\ 3 \cdot 5 + \textcolor{down}{4 \cdot 6} \end{bmatrix} = \begin{bmatrix} 17 \\ \boxed{39} \end{bmatrix}$$
+```
+
+$$\begin{bmatrix} \textcolor{up}{1} & 2 \\ 3 & \textcolor{down}{4} \end{bmatrix} \begin{bmatrix} \textcolor{up}{5} \\ \textcolor{down}{6} \end{bmatrix} = \begin{bmatrix} \textcolor{up}{1 \cdot 5} + 2 \cdot 6 \\ 3 \cdot 5 + \textcolor{down}{4 \cdot 6} \end{bmatrix} = \begin{bmatrix} 17 \\ \boxed{39} \end{bmatrix}$$
+
+A brace annotates a number in a matrix as well as a term in a line: `\overbrace{…}^{note}` puts a note over an entry and `\underbrace{…}_{note}` under it, and a row or a column written as a small `matrix` inside the cell takes one brace across it. A matrix that carries a note keeps all its rows the same distance apart, with room between each two for a note, so the row of a noted entry is no taller than the others.
+
+```rmd
+$$\begin{bmatrix} 0.12 & \overbrace{\underbrace{0.87}_{\text{low}}}^{\text{peak}} & 0.33 \\ 0.45 & 0.51 & 0.09 \end{bmatrix} \qquad \begin{bmatrix} \underbrace{\begin{matrix} 0.20 & 0.50 & 0.30 \end{matrix}}_{\text{customer A}} \\ \begin{matrix} 0.10 & 0.60 & 0.30 \end{matrix} \end{bmatrix}$$
+```
+
+$$\begin{bmatrix} 0.12 & \overbrace{\underbrace{0.87}_{\text{low}}}^{\text{peak}} & 0.33 \\ 0.45 & 0.51 & 0.09 \end{bmatrix} \qquad \begin{bmatrix} \underbrace{\begin{matrix} 0.20 & 0.50 & 0.30 \end{matrix}}_{\text{customer A}} \\ \begin{matrix} 0.10 & 0.60 & 0.30 \end{matrix} \end{bmatrix}$$
+
+A formula too long for its line breaks after a relation or an operator, as TeX does.
+
 [^note]: A footnote keeps a useful qualification within reach.
 
 ## Pictures

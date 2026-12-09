@@ -170,7 +170,7 @@ async function main() {
 		? stubRunner({ journalFile: join(here, "steps.tsv"), recorded: values.replay ? readFileSync(values.replay, "utf8") : "", log: (line) => process.stdout.write(`${line}\n`) })
 		: kitRunner({ desc, kit: values.kit ?? KIT_DIR, env: {...kitEnvironment(desc), RV_RELEASE_REPO: repo, RV_RELEASE_AWS_ITEM: operator.awsItem, RV_RELEASE_RESET_ADDRESS: operator.resetAddress} });
 	const stubCheck = async () => ({status: "pass", detail: "stubbed"});
-	const states = await runRelease({ phase, model, desc, chosen, journal, runner, ctx: { desc, journal, repo, scratch, ...(values.stub && {builtin: {"site-baseline": stubCheck, "site-edge": stubCheck}}), newWorker: () => observedWorker(journal.here) }, log: (line) => process.stdout.write(`${line}\n`), stubbed: !!values.stub, stopOnFailure });
+	const states = await runRelease({ phase, model, desc, chosen, journal, runner, ctx: { desc, journal, repo, scratch, ...(values.stub && {builtin: {"site-baseline": stubCheck, "site-edge": stubCheck, "public-rules": stubCheck}}), newWorker: () => observedWorker(journal.here) }, log: (line) => process.stdout.write(`${line}\n`), stubbed: !!values.stub, stopOnFailure });
 	if (phase === "prepare") {
 		if (![...states.values()].every(s => s.done.checks)) { process.exitCode = 1; return; }
 		savePreparation(desc, journal, all, !!values.stub, operator.resetAddress);

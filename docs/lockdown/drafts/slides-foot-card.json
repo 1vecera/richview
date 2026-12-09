@@ -1,0 +1,70 @@
+{
+  "id": "drafts-slides-foot",
+  "title": "Draft card: a slide's foot names the deck on the left and its publisher on the right",
+  "status": "draft",
+  "summary": "DRAFT-55 amends FEA-RP-71 (what the foot holds and where), DRAFT-49 (the foot's line and its size), DRAFT-50 (the foot's type, and the last slide's credit), DRAFT-47 (its sentence on decks) and, for decks only, FEA-RP-06 and STY-04 (the colophon), after Daniel's review of the slides of 8 December 2026: a slide's foot carries the deck's title on the left and the company that published it on the right, RichView unless the author names one, and no slide says \"Made with RichView\". A report's own colophon is not changed. DRAFT-55 belongs in part 04b beside FEA-RP-71; it is not in a part file yet.",
+  "items": [
+    {
+      "id": "DRAFT-55",
+      "part": "04b-features-report",
+      "kind": "feature",
+      "importance": "important",
+      "refId": "F-SLIDES-FOOT",
+      "component": "C-RICHVIEW-CORE",
+      "group": "PDF and other outputs",
+      "title": "A slide's foot is a published deck's: the deck's title at the left, the source after it, the publisher and the count at the right",
+      "question": "What does a slide's foot hold, in what order, how does an author name the company that published the deck, and what is left of \"Made with RichView\" on a slide?",
+      "why": "DRAFT-49 put the slide's source at the foot's left and, at its right, a line (the slide's `footer`, else the deck's, else the deck's title) and the count; DRAFT-50 set the source and the last slide's credit, \"Made with RichView\", at the note size and the line and the count at the subtitle's. Reading the slides on 8 December 2026, Daniel asked for the foot of a published deck: \"Usually you would have a company who published it, right? You would have a title on the left side and company is published on the right side there. … RichView would be the one for company, which you can write to any company you want. I would just not have 'Made with RichView', but just 'RichView'.\" Published decks and report pages set their running foot that way: the document's title at the left, the publisher and the page number at the right, small; the source note stays with the figure.",
+      "proposed": "**The foot is a running foot.** Under the hairline of rows 23 and 24 (DRAFT-49), one line of four columns on one baseline: the deck's title at the left; the slide's `source` after it; at the right who published the deck, then the count, `4 / 12`, as wide as the deck's last count, so the publisher keeps its place to the last slide. The title is the setup's `title`, else the first slide's, on one line no wider than 24% of the foot, ending in an ellipsis past it as a book shortens its running title (a screen reader reads it whole; an author keeps it whole with a shorter setup `title`); the cover leaves it out, because it sets the title large above. Every text of the foot is at the stage's note size, the size of a chart's lettering (1.2% of the stage's width): the source keeps the room of two lines beside the others, and the foot stays quieter than the slide. The source is a note in the soft ink; the title, the publisher and the count are in the foot's ink.\n\n**The source keeps its rules** (DRAFT-50): it takes the width the title and the publisher (no wider than 20% of the foot, wrapping past it) leave, 3.2 of its size from each; it hangs under the line when it wraps, the line keeps its place for one and two lines and lifts for three, never closer to the hairline than a third of a unit; the chart's rows never give way; `slides.density` names a source longer than two lines of its foot, estimated beside that slide's title, publisher and count.\n\n**The publisher is RichView unless the author names one.** It is the `name` of the report's `footer` mapping (DRAFT-47), linked to its `link`, read from a style file and from the deck's setup, the setup's fields replacing the style's as a report's frontmatter does: one vocabulary, so a house style that names its company on its reports names it on its decks. A deck reads only `name` and `link`; the name is plain text of up to 120 characters on one line, the link an http, https, mailto or tel address, refused as `security.link` at its field otherwise. A line of text as the setup's `footer` names no publisher: it warns `style.schema` at its line with the mapping to write, and is skipped. With no name the publisher is the word RichView, linked to richview.ai, in the foot's ink; `colophon: hide` in a style file leaves an unnamed publisher out. A named publisher takes RichView's place: the deck then names RichView nowhere.\n\n**No slide says \"Made with RichView\".** The last slide's foot is every slide's; the closing credit goes.\n\n**A slide's own `footer`**, one line of inline Markdown, stands in the publisher's place on that slide (FEA-RP-71 puts it at the foot's right).\n\n**Elsewhere.** In a card on a phone the source comes first, under the slide's content, and the title and the publisher share the line under it; the runtime's counter stays. On paper the foot keeps everything but the count.",
+      "options": [
+        {
+          "label": "Title left, source after it, publisher and count right, all at the note size, as proposed",
+          "detail": "Daniel's order; one line, so a source of three lines still fits the foot's rows at the smallest stage; the count is smaller than the subtitle."
+        },
+        {
+          "label": "Two tiers: the source under the hairline, the title and the publisher on a line under it",
+          "detail": "Closest to a printed page, the source right under the chart; but a source of two lines and the running line do not fit the stage's bottom 6.8 units at 700 by 400, and three lines do not fit at any size."
+        },
+        {
+          "label": "Keep the line and the count at the subtitle's size",
+          "detail": "The count reads from further back, but the source loses about a sixth of its width beside the larger title and publisher, and the three-line citation the docs benchmark checks becomes four lines."
+        }
+      ],
+      "recommendation": "Title left, source after it, publisher and count right, all at the note size: it is Daniel's ruling, it reads as a published deck's foot, and it is the only arrangement that keeps a source of three lines clear of the chart and the stage's edge at every size.",
+      "confidence": "stated",
+      "sources": [
+        {
+          "label": "Daniel, 8 December 2026, reviewing the slides' source fix: the title on the left, the company that published the deck on the right, RichView by default and any company the author writes, \"just 'RichView'\" without \"Made with\"",
+          "ref": "Daniel's annotated review of 8 December 2026, relayed by the lead",
+          "date": "2026-12-08"
+        },
+        {
+          "label": "Slides are normal slides: a count and a foot on every slide",
+          "ref": "DRAFT-49",
+          "date": "2026-12-07"
+        },
+        {
+          "label": "A slide's source note: set as a note, hanging under the foot's line, and named when it is longer than the foot shows",
+          "ref": "DRAFT-50",
+          "date": "2026-12-08"
+        },
+        {
+          "label": "A report ends with a footer: small by default, big when a company asks for one (the `footer` key, its `name` and `link`)",
+          "ref": "DRAFT-47",
+          "date": "2026-12-07"
+        },
+        {
+          "label": "Rich Slides: the format, its grid and its furniture",
+          "ref": "FEA-RP-71",
+          "date": "2026-11-24"
+        },
+        {
+          "label": "The colophon and its setting",
+          "ref": "FEA-RP-06, STY-04",
+          "date": "2026-10-16"
+        }
+      ],
+      "conflicts": "FEA-RP-71 puts the source at the foot's left and the slide's `footer` at its right; the source now follows the deck's title, and the slide's `footer` keeps the right, in the publisher's place. DRAFT-49's line (the slide's `footer`, else the deck's, else the deck's title) splits in two: the title goes left and the deck's `footer` becomes the report footer's mapping naming the publisher; its sentence \"in type about the size of the subtitle\" and DRAFT-50's \"the deck's line and the count at about the subtitle's size\" become the note size; DRAFT-49's \"No company field is invented\" and \"a style's `footer` mapping is not read by a deck\" are replaced by the report footer's `name` and `link`. DRAFT-50's last-slide credit goes. DRAFT-47's bullet \"A deck's last slide keeps its colophon; the slides builder decides the rest\" becomes this card. FEA-RP-06 and STY-04 keep a report's colophon as they are; in a deck the colophon is the publisher RichView, without \"Made with\", and `colophon: hide` removes it.\n\nNames the build assumed on unanswered ground: the cover's foot without the title; the note size for every text of the foot; the caps of 24% and 20%, and the running title's ellipsis; a named publisher replacing RichView everywhere in the deck; no logo in the foot (DRAFT-47 gives a logo only to a report's big footer); RichView in the foot's ink rather than the brand blue STY-04 gives the report's wordmark; a slide's `footer` replacing the publisher rather than the title; the warning `style.schema` for a line of text as the setup's `footer`."
+    }
+  ]
+}

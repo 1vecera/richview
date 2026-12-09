@@ -1,24 +1,18 @@
-//! Reading aids (FEA-RP-63, FEA-RP-64): the progress bar fills with the share of the page read,
-//! and the contents mark the section being read. In a report with contents the bar has a gap where
-//! each section after the first starts, so the sections still show in one colour. All of it is set
-//! once per animation frame after a scroll or resize; nothing else on the page changes.
+//! The contents mark the section being read (FEA-RP-63): the link to the last heading above the
+//! reading line carries `aria-current`. It is set once per animation frame after a scroll or
+//! resize; nothing else on the page changes.
 
 use super::{document, on, query_all, window};
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::rc::Rc;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
-use web_sys::{Element, HtmlElement};
+use web_sys::Element;
 
 /// A section is being read once its heading is above this share of the window's height.
 const READ_LINE: f64 = 0.3;
 
 pub(super) fn start() {
-    let bar = document()
-        .query_selector(".rv-progress")
-        .ok()
-        .flatten()
-        .and_then(|e| e.dyn_into::<HtmlElement>().ok());
     let links = query_all(".rv-toc a[href^='#'], .rv-toc-fold a[href^='#']");
     let mut headings: Vec<(String, Element)> = Vec::new();
     for link in &links {
@@ -35,25 +29,12 @@ pub(super) fn start() {
             headings.push((id, heading));
         }
     }
-    if bar.is_none() && headings.is_empty() {
+    if headings.is_empty() {
         return;
     }
-    let mut gaps = Vec::new();
-    if let Some(bar) = &bar {
-        // The track shows only from here: without scripts the bar stays empty.
-        let _ = bar.set_attribute("data-live", "");
-        for _ in 1..headings.len() {
-            let gap = super::el("span", "");
-            let _ = bar.append_child(&gap);
-            gaps.push(gap);
-        }
-    }
     let state = Rc::new(Reading {
-        bar,
         links,
         headings,
-        gaps,
-        edges: RefCell::new(Vec::new()),
         current: Cell::new(None),
         queued: Cell::new(false),
     });
@@ -66,42 +47,13 @@ pub(super) fn start() {
 }
 
 struct Reading {
-    bar: Option<HtmlElement>,
     links: Vec<Element>,
     headings: Vec<(String, Element)>,
-    /// One per heading after the first; empty without a bar.
-    gaps: Vec<HtmlElement>,
-    /// Where each gap sits, in hundredths of a percent of the bar, as last laid out.
-    edges: RefCell<Vec<i64>>,
     current: Cell<Option<usize>>,
     queued: Cell<bool>,
 }
 
 impl Reading {
-    /// Each section after the first starts at the scroll position where its heading crosses the
-    /// reading line, so the fill reaches a gap as the contents move to that section. Charts and
-    /// images change the page's height as they load, so the gaps follow the layout on every update.
-    fn lay_gaps(&self, top: f64, height: f64, room: f64) {
-        let edges: Vec<i64> = self
-            .headings
-            .iter()
-            .skip(1)
-            .map(|(_, heading)| {
-                let at = heading.get_bounding_client_rect().top() + top - height * READ_LINE;
-                ((at / room).clamp(0.0, 1.0) * 10_000.0).round() as i64
-            })
-            .collect();
-        if *self.edges.borrow() == edges {
-            return;
-        }
-        for (gap, edge) in self.gaps.iter().zip(&edges) {
-            let _ = gap
-                .style()
-                .set_property("left", &format!("{}%", *edge as f64 / 100.0));
-        }
-        *self.edges.borrow_mut() = edges;
-    }
-
     fn queue(self: Rc<Self>) {
         if self.queued.replace(true) {
             return;
@@ -126,23 +78,10 @@ impl Reading {
             .document_element()
             .map_or(0.0, |e| f64::from(e.scroll_height()));
         let room = page - height;
-        let read = if room > 1.0 {
-            (top / room).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        if let Some(bar) = &self.bar {
-            let _ = bar.style().set_property("--rv-read", &format!("{read:.4}"));
-        }
-        if self.headings.is_empty() {
-            return;
-        }
-        if !self.gaps.is_empty() && room > 1.0 {
-            self.lay_gaps(top, height, room);
-        }
+        let at_end = room > 1.0 && top / room >= 0.999;
         // The last heading above the reading line; at the end of the page, the last section,
         // which may be too short for its heading to reach the line.
-        let current = if read >= 0.999 && room > 1.0 {
+        let current = if at_end {
             Some(self.headings.len() - 1)
         } else {
             self.headings

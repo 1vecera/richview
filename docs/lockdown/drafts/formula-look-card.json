@@ -1,0 +1,64 @@
+{
+ "id": "drafts-formula-look",
+ "title": "Draft card: a formula looks light, like the report's tables, with notes on a quiet mark",
+ "status": "draft",
+ "summary": "DRAFT-56 decides how a formula looks, which FEA-RP-11 leaves open, after Daniel's review of the formula and brace pictures on 8 December 2026: figures and words in the style's text face, the marks between them in the soft ink, a note tied to its term by a hairline with softly turned ends, and the notes on a matrix standing in even lanes between its rows. DRAFT-56 belongs in part 04b beside FEA-RP-11; it is not in a part file yet.",
+ "items": [
+  {
+   "id": "DRAFT-56",
+   "part": "04b-features-report",
+   "kind": "design",
+   "importance": "detail",
+   "refId": "F-MATH",
+   "component": "C-RICHVIEW-CORE",
+   "group": "Markdown",
+   "title": "A formula sits in the report as its tables do, and a note is tied to its term by a quiet mark",
+   "question": "Which face sets a formula's figures and words, how heavy are the marks between them, what ties a note to its term, and where do the notes on a matrix stand?",
+   "why": "FEA-RP-11 keeps TeX as native MathML and says nothing of its look. Until now the whole formula was set in the math face, the marks in full ink, a note was tied to its term by a TeX brace with curled ends and a cusp, and an entry of a matrix with a note made its row taller than the others. Daniel, 8 December 2026, on the matrix pictures: \"we are optimizing for being able to annotate densely, beautiful looks, not for a mathematical heaviness. Some of these look very LaTeX heavy, whereas we want to go for more beautiful, simpler examples, and good fonts and everything … bolding, allowing annotating above, minimizing ink and looking modern … I want to match the visual styling of everything else … little tables which are highlighted … braces above, subtext, supertext … being able to annotate any number in a matrix is really important for me.\" And on the brace: \"try to see if we can bring some more modernity into the braces stuff … lighten this … reduce a bit the white space between things … not of the blocks, but in general maybe a bit lighter on the ink.\" And: \"here I would just go a bit less artistic and more casual, more light, more modern.\"",
+   "proposed": "**A formula reads as part of the report, in the style's own type and inks; the marks that join its figures are lighter than the figures.**\n\n- **Faces.** Figures are set in the style's text face with lining tabular figures, as a table's numbers are; words (`\\text{…}`) in the text face; letters and symbols stay in the bundled math face, which also sets a bold or double-struck figure the text face lacks.\n- **Inks.** Operators, delimiters, fraction bars and the marks of notes take the style's soft ink, and the rules of an `array` its rule colour, as a table's rules do; figures and letters keep the ink. A term coloured by its meaning (`\\textcolor`) draws its marks in its own colour.\n- **The mark of a note.** `\\overbrace` and `\\underbrace` draw a hairline as wide as the term, at least 1em, whose two ends turn softly towards it, .08em from the term; no curl and no cusp. On paper the ends are short straight ticks. It is drawn without a mask, so a PDF viewer shows no edge beside it.\n- **The note.** Set in the text face and the soft ink at script size, 70 % of the formula, which in a display formula is the size of the report's small text, just beyond its mark; it keeps its spaces, and its width still widens its term's room, so two notes never overlap.\n- **Notes on a matrix.** Any entry, or a row or a column written as a nested `matrix`, takes a note over or under it. A matrix that carries a note keeps every row the same distance apart: the room between each two rows holds a note, a lane holding a note from each side holds two, and the first and last rows take room inside the delimiters only for a note on their outer side. A noted entry claims no more than its row's height, so its row is no taller than the others; an entry taller than a row of numbers, a fraction or a nested column, keeps its own room.\n- **Unchanged.** Display formulas stay on one line and scale to their column; the converter's vocabulary, diagnostics and colours by meaning stand.",
+   "options": [
+    {
+     "label": "A hairline with softly turned ends, notes in even lanes (built)",
+     "detail": "The quietest mark that still shows exactly what a note spans; the matrix stays an even grid. A matrix with a note is taller than one without: its rows stand about 1.7em apart instead of 1.26em."
+    },
+    {
+     "label": "A hairline with short straight ticks",
+     "detail": "A dimension line, as on paper; technical rather than casual, and the same on screen and in a PDF."
+    },
+    {
+     "label": "A tint behind the term, the note in the link colour",
+     "detail": "No line at all: the term sits on a light band of the accent, as a highlighted table cell does. Reads well for one or two notes; several tinted terms in one formula compete, and a tint has no ends to show where a note's span starts in a long sum."
+    },
+    {
+     "label": "Keep the TeX brace",
+     "detail": "Familiar to mathematicians; the curled ends and the cusp are the ornament Daniel asked to remove."
+    }
+   ],
+   "recommendation": "A hairline with softly turned ends and notes in even lanes: it is the lightest mark that still spans its term exactly, it matches the report's tables in face and ink, and it lets any number in a matrix take a note without breaking the grid.",
+   "confidence": "stated",
+   "sources": [
+    {
+     "label": "Daniel on the matrix pictures: \"we are optimizing for being able to annotate densely, beautiful looks, not for a mathematical heaviness … I want to match the visual styling of everything else … being able to annotate any number in a matrix is really important for me.\"",
+     "ref": "Daniel's review of the formula pictures, 8 Dec 2026, 17:26",
+     "date": "2026-12-08"
+    },
+    {
+     "label": "Daniel on the brace: \"try to see if we can bring some more modernity into the braces stuff … lighten this … reduce a bit the white space between things\"; \"here I would just go a bit less artistic and more casual, more light, more modern.\"",
+     "ref": "Daniel's review of the brace pictures, 8 Dec 2026, about 18:50",
+     "date": "2026-12-08"
+    },
+    {
+     "label": "TeX math as native MathML, look not decided",
+     "ref": "FEA-RP-11",
+     "date": "2026-10-21"
+    },
+    {
+     "label": "A table's numbers: lining tabular figures in the text face; its rules in the rule colour",
+     "ref": "crates/richview-chart-spec/assets/table.css",
+     "date": "2026-12-08"
+    }
+   ],
+   "conflicts": "None with an accepted answer. FEA-RP-11's proposal stands; this card adds the look it leaves open. STY-36's corners are untouched: the mark's turned ends are drawn, not a radius on a box."
+  }
+ ]
+}

@@ -4,6 +4,8 @@
 //! `RICHVIEW_RUNTIME_DIR`) is compiled in. A build with the feature but without its files fails:
 //! a binary must never ship reports whose charts show only their frame. Bootstrap builds omit
 //! the feature; exporting without an embedded runtime fails.
+// A build script talks to Cargo through its standard output, which is not the command line.
+#![allow(clippy::disallowed_macros)]
 use std::{env, fs, path::PathBuf, process::Command};
 
 fn main() {

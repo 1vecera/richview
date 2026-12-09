@@ -120,8 +120,93 @@ html, body { margin: 0; padding: 0; background: var(--rv-bg); color: var(--rv-in
 .rv-report__body dt { font-weight: 600; color: var(--rv-ink); }
 .rv-report__body dd { margin: 0 0 calc(var(--rv-line) * .4) 2.5ch; color: var(--rv-ink-soft); }
 .rv-report__body math { font-size: 1.08em; }
+/* A formula sits in the report as its tables do: figures and words in the style's text face, figures tabular, and the
+   marks that join them (operators, delimiters, fraction bars, the marks of notes and the notes themselves) in the soft
+   ink, lighter than the figures and letters they hold. Letters and symbols stay in the math face, which also sets a
+   bold or double-struck figure the text face lacks; a page names the faces only when it has a formula (`render.rs`).
+   A term coloured by its meaning (`\textcolor`) draws its marks in its own colour. */
+.rv-report__body math { --rv-math-ink: var(--rv-ink); --rv-math-soft: var(--rv-ink-soft); }
+.rv-report__body mn { font-variant-numeric: lining-nums tabular-nums; }
+.rv-report__body mo, .rv-report__body mfrac { color: var(--rv-math-soft); }
+.rv-report__body mfrac > * { color: var(--rv-math-ink); }
 .rv-report__body .rv-math { display: block; margin-block: calc(var(--rv-block-gap) * .5); overflow-x: auto; }
 .rv-report__body .rv-math > math { font-size: 1.2em; }
+.rv-report__body .rv-math { text-align: center; }
+/* Firefox breaks a line inside a formula (`rel(` and then `k)`); a formula, or a piece of one in text, stays whole. */
+.rv-report__body math { white-space: nowrap; }
+/* One spacing for a table's cells in every engine. Each row opens with a strut the height of a line (`math.rs`), so its
+   height does not depend on how an engine measures a number, and a cell keeps only the room above and below that parts two
+   fractions over each other. Firefox drops the padding at a table's two edges, so both are set here: columns stand 1em
+   apart, as TeX sets a matrix, and a cell at an edge keeps a little room from its bracket. The lines of a derivation and
+   the rows of `cases` keep more room between them, as TeX's `\jot` gives, and the rows of a `\substack` touch. */
+.rv-report__body mtd { padding: .09em .5em; line-height: 1; }
+.rv-report__body mtable.rv-math-aligned mtd, .rv-report__body mtable.rv-math-lines mtd, .rv-report__body mtable.rv-math-cases mtd { padding-block: .2em; }
+.rv-report__body mtable.rv-math-stack mtd { padding-block: 0; }
+.rv-report__body mtd:first-child { padding-left: .18em; }
+.rv-report__body mtd:last-child { padding-right: .18em; }
+/* A matrix written inside an entry, as a row or a column that one note spans, keeps no room at its own top and bottom,
+   so a row of it stands as high as a row of numbers and its note sits as close. */
+.rv-report__body mtd mtable:not([class]) > mtr:first-child > mtd { padding-top: 0; }
+.rv-report__body mtd mtable:not([class]) > mtr:last-child > mtd { padding-bottom: 0; }
+/* The cells of `aligned`, `cases` and `array`: MathML Core has no `columnalign`, so each cell aligns by text-align.
+   Chromium and WebKit set a cell's content as a block, which only the `-webkit-` values move. */
+/* `aligned` sets its cells in pairs, right then left, which touch: the relation brings its own space. */
+.rv-report__body mtable.rv-math-aligned mtd:nth-child(odd) { text-align: right; text-align: -webkit-right; text-align: -moz-right; padding-right: 0; }
+.rv-report__body mtable.rv-math-aligned mtd:nth-child(even) { text-align: left; text-align: -webkit-left; text-align: -moz-left; padding-left: 0; }
+.rv-report__body mtable.rv-math-cases mtd, .rv-report__body mtd.rv-math-l { text-align: left; text-align: -webkit-left; text-align: -moz-left; }
+.rv-report__body mtd.rv-math-r { text-align: right; text-align: -webkit-right; text-align: -moz-right; }
+/* The rules of an `array` (`|` in its column format, `\hline`): MathML Core has no `columnlines`, so each cell beside a rule draws its side of it. */
+.rv-report__body mtd.rv-math-vl { border-left: .05em solid var(--rv-rule); padding-left: .5em; }
+.rv-report__body mtd.rv-math-vr { border-right: .05em solid var(--rv-rule); padding-right: .5em; }
+.rv-report__body mtd.rv-math-ht { border-top: .05em solid var(--rv-rule); }
+.rv-report__body mtd.rv-math-hb { border-bottom: .05em solid var(--rv-rule); }
+/* A term an author colours by its meaning (`\textcolor{up}{…}`) takes the style's status colour, as a callout's title does (STY-24); `neutral` is the text's ink. */
+.rv-report__body .rv-math-up { color: var(--rv-up); --rv-math-ink: var(--rv-up); --rv-math-soft: var(--rv-up); }
+.rv-report__body .rv-math-down { color: var(--rv-down); --rv-math-ink: var(--rv-down); --rv-math-soft: var(--rv-down); }
+.rv-report__body .rv-math-hold { color: var(--rv-hold); --rv-math-ink: var(--rv-hold); --rv-math-soft: var(--rv-hold); }
+.rv-report__body .rv-math-neutral { color: var(--rv-ink); --rv-math-ink: var(--rv-ink); }
+/* `\boxed{…}` marks a term with a square frame in its own colour, and `{\small …}` sets a part of a formula smaller than its text. */
+.rv-report__body mrow.rv-math-boxed { border: .05em solid var(--rv-math-soft); padding: .18em .3em; }
+.rv-report__body mrow.rv-math-small { font-size: .9em; }
+.rv-report__body mrow.rv-math-footnotesize { font-size: .8em; }
+.rv-report__body mrow.rv-math-scriptsize { font-size: .7em; }
+/* The mark of a note (`\overbrace`, `\underbrace`) is drawn by math-brace.css, which a page gets only when it has one.
+   A note is set in the soft ink at script size, 70 % of its formula, which in a display formula is the size of the
+   report's small text. The colour is on a row inside the script, where a size would also take in Firefox, which keeps
+   a script itself at script size. */
+.rv-report__body mrow.rv-math-label { color: var(--rv-math-soft); }
+.rv-report__body mrow.rv-math-overline { border-top: .075em solid currentColor; padding-top: .12em; }
+.rv-report__body mrow.rv-math-underline { border-bottom: .075em solid currentColor; padding-bottom: .12em; }
+/* A display formula stays on one line, the same in every engine. Its class names its width in em (`rv-math-w30`
+   is up to 30 em); the type shrinks until that width fills 90 % of the formula's own box, but not below a floor
+   (the box scrolls then), and never above the usual size. On paper nothing scrolls, so there is no floor. */
+.rv-report__body .rv-math { container-type: inline-size; }
+.rv-report__body .rv-math > math[class*="rv-math-w"] { font-size: clamp(.68em, calc(90cqw / var(--rv-w, 1)), 1.2em); }
+@media print {
+  .rv-report__body .rv-math { overflow: visible; }
+  .rv-report__body .rv-math > math[class*="rv-math-w"] { font-size: min(1.2em, calc(90cqw / var(--rv-w, 1))); }
+}
+.rv-report__body .rv-math > .rv-math-w16 { --rv-w: 16; }
+.rv-report__body .rv-math > .rv-math-w18 { --rv-w: 18; }
+.rv-report__body .rv-math > .rv-math-w20 { --rv-w: 20; }
+.rv-report__body .rv-math > .rv-math-w22 { --rv-w: 22; }
+.rv-report__body .rv-math > .rv-math-w24 { --rv-w: 24; }
+.rv-report__body .rv-math > .rv-math-w27 { --rv-w: 27; }
+.rv-report__body .rv-math > .rv-math-w30 { --rv-w: 30; }
+.rv-report__body .rv-math > .rv-math-w34 { --rv-w: 34; }
+.rv-report__body .rv-math > .rv-math-w38 { --rv-w: 38; }
+.rv-report__body .rv-math > .rv-math-w43 { --rv-w: 43; }
+.rv-report__body .rv-math > .rv-math-w48 { --rv-w: 48; }
+.rv-report__body .rv-math > .rv-math-w54 { --rv-w: 54; }
+.rv-report__body .rv-math > .rv-math-w60 { --rv-w: 60; }
+.rv-report__body .rv-math > .rv-math-w68 { --rv-w: 68; }
+.rv-report__body .rv-math > .rv-math-w76 { --rv-w: 76; }
+.rv-report__body .rv-math > .rv-math-w86 { --rv-w: 86; }
+.rv-report__body .rv-math > .rv-math-w96 { --rv-w: 96; }
+.rv-report__body .rv-math > .rv-math-w112 { --rv-w: 112; }
+.rv-report__body .rv-math > .rv-math-w128 { --rv-w: 128; }
+.rv-report__body .rv-math > .rv-math-w160 { --rv-w: 160; }
+}
 .rv-report__body .rv-math-error { color: var(--rv-down); font-family: var(--rv-font-mono); font-size: var(--rv-size-small); }
 .rv-report__body blockquote > :last-child { margin-bottom: 0; }
 .rv-report__body blockquote cite, .rv-report__body blockquote footer { display: block; margin-top: calc(var(--rv-line) * .35); font-size: var(--rv-size-small); font-style: normal; }
@@ -181,14 +266,69 @@ html, body { margin: 0; padding: 0; background: var(--rv-bg); color: var(--rv-in
 .rv-report__body pre[tabindex] { border-inline-end: 3px solid var(--rv-rule); }
 /* A heading belongs to what follows it: the next block adds no space of its own. */
 .rv-report__body :is(h1, h2, h3) + *, .rv-report__body :is(h1, h2, h3) + .rv-keep > :first-child { margin-top: 0; }
-/* The colophon (FEA-RP-06) is one quiet line at the end, on the right: grey, small, no rule, the
-   whole phrase the link; it darkens on hover and focus. */
+/* A deck's last slide carries the colophon alone, as one quiet line on the right: grey, small, no
+   rule, the whole phrase the link; it darkens on hover and focus. A report ends with `.rv-footer`. */
 .rv-report__footer {
   max-width: var(--rv-measure-w); padding-top: calc(var(--rv-line) * .75); color: var(--rv-ink-soft); font-family: var(--rv-font-ui); font-size: .75rem; text-align: end;
 }
 .rv-report__colophon { margin: 0; }
 .rv-report__colophon a { color: var(--rv-ink-soft); opacity: .8; text-decoration: none; transition: opacity 150ms ease-out, color 150ms ease-out; }
 .rv-report__colophon a:hover, .rv-report__colophon a:focus-visible { color: var(--rv-ink); opacity: 1; text-decoration: underline; text-underline-offset: .2em; }
+
+/* The footer a report ends with (FEA-RP-06): small, a line under a hairline on the report's spine, or
+   big, a band after the article that reaches both edges. Both scroll with the page. Colours, faces and
+   sizes come from the style's tokens. */
+.rv-footer { color: var(--rv-ink-soft); font-family: var(--rv-font-ui); font-size: .8125rem; line-height: 1.5; }
+.rv-footer :where(p, ul, address) { margin: 0; }
+.rv-footer ul { padding: 0; list-style: none; }
+.rv-footer address { font-style: normal; }
+.rv-footer a { color: inherit; text-decoration: none; }
+.rv-footer a:hover, .rv-footer a:focus-visible { color: var(--rv-ink); text-decoration: underline; text-underline-offset: .2em; }
+.rv-footer a:focus-visible { outline: 2px solid var(--rv-accent); outline-offset: 2px; }
+.rv-footer__line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem 1.5rem; }
+.rv-footer__mark { margin-inline-start: auto; }
+.rv-footer__mark a { opacity: .8; }
+.rv-footer__mark a:hover, .rv-footer__mark a:focus-visible { opacity: 1; }
+.rv-footer__owner a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .2em; text-decoration-color: color-mix(in oklch, currentColor 38%, transparent); }
+.rv-footer__owner a:hover, .rv-footer__owner a:focus-visible { text-decoration-color: currentColor; }
+.rv-footer--small { max-width: var(--rv-measure-w); padding-top: calc(var(--rv-line) * .75); border-top: 1px solid var(--rv-rule); }
+.rv-report .rv-footer--small { margin-inline: auto; width: 100%; }
+@media screen { .rv-report .rv-footer--small { margin-top: calc(var(--rv-line) * 1.5); } }
+.rv-report:has(+ .rv-footer--big) { margin-bottom: 0; }
+.rv-footer--big { margin: 0; padding: 3rem 0 2rem; background-color: var(--rv-bg-elev); border-top: 1px solid var(--rv-rule); }
+.rv-footer__in { box-sizing: border-box; max-width: var(--rv-chrome-w); margin: 0 auto; padding-inline: var(--rv-chrome-gutter); }
+.rv-footer__cols { display: flex; flex-wrap: wrap; gap: 2rem 3rem; }
+.rv-footer__about { flex: 1.6 1 16rem; display: grid; align-content: start; gap: .75rem; }
+.rv-footer__section { flex: 1 1 10rem; }
+.rv-footer__name--logo { line-height: 0; }
+.rv-footer__logo { display: inline-block; line-height: 0; }
+.rv-footer__logo img { display: block; max-width: 100%; object-fit: contain; }
+.rv-footer__logo .rv-footer__logo-dark, .rv-footer__logo--dark.rv-footer__logo--has-dark .rv-footer__logo-light { display: none; }
+.rv-footer__logo--dark.rv-footer__logo--has-dark .rv-footer__logo-dark { display: block; }
+.rv-footer__logo--plate { padding: .3rem .5rem; }
+.rv-footer__name { color: var(--rv-ink); font-family: var(--rv-font-display, var(--rv-font-text)); font-size: var(--rv-size-h3); font-weight: 600; line-height: 1.2; }
+.rv-footer__address { display: grid; gap: .1rem; }
+.rv-footer__heading { margin-bottom: .5rem; color: var(--rv-ink); font-weight: 600; }
+.rv-footer :is(.rv-footer__section, .rv-footer__contact) a { display: inline-block; padding-block: .2rem; }
+.rv-footer--big .rv-footer__line { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid var(--rv-rule); }
+.rv-footer--big .rv-footer__in > .rv-footer__line:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.rv-footer__legal { max-width: 62ch; }
+@media (max-width: 640px) {
+  .rv-footer--big { padding-top: 2.25rem; }
+  .rv-footer__cols { gap: 1.75rem 1.5rem; }
+  .rv-footer__about { flex-basis: 100%; }
+  .rv-footer__section { flex: 1 1 calc(50% - .75rem); }
+  .rv-footer--big .rv-footer__line { flex-direction: column; align-items: flex-start; gap: .75rem; }
+  .rv-footer--big .rv-footer__mark { margin-inline-start: 0; }
+  .rv-footer :is(.rv-footer__section, .rv-footer__contact) a { padding-block: .3rem; }
+}
+@media print {
+  .rv-footer--big { padding: 1rem 0 0; background-color: transparent; break-inside: avoid; }
+  .rv-footer__in { max-width: none; padding-inline: 0; }
+  .rv-footer__logo--dark.rv-footer__logo--has-dark .rv-footer__logo-dark { display: none; }
+  .rv-footer__logo--dark.rv-footer__logo--has-dark .rv-footer__logo-light { display: block; }
+  .rv-footer__logo--plate { background: transparent; padding: 0; }
+}
 
 /* Rich blocks */
 .rv-chart, .rv-table, .rv-image, .rv-video, .rv-audio, .rv-embed { margin: var(--rv-block-gap) 0; }
@@ -310,7 +450,10 @@ p.rv-callout__title { margin: 0 0 calc(var(--rv-line) * .25); }
 .rv-report__bar[hidden] { visibility: hidden; }
 .rv-report__bar[data-rv-framed] { display: none; }
 @media (scripting: none) { .rv-report__bar[hidden] { visibility: visible; } }
-.rv-report__bar-in { display: flex; align-items: center; gap: .625rem; max-width: 1280px; min-height: 44px; margin: 0 auto; padding: 0 clamp(1rem, 4.4vw, 3.5rem); min-width: 0; }
+/* The container of the report's chrome: the bar above the report and the band below it share one width and one
+   gutter, so a company's name stands at one left edge in both. */
+:root { --rv-chrome-w: 1280px; --rv-chrome-gutter: clamp(1rem, 4.4vw, 3.5rem); }
+.rv-report__bar-in { display: flex; align-items: center; gap: .625rem; max-width: var(--rv-chrome-w); min-height: 44px; margin: 0 auto; padding: 0 var(--rv-chrome-gutter); min-width: 0; }
 .rv-report__bar-mark { display: inline-flex; flex: none; align-items: center; line-height: 0; }
 .rv-report__bar-mark:empty { display: none; }
 .rv-report__bar-mark .rv-report__logo { margin: 0; }

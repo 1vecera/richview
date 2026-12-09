@@ -599,13 +599,66 @@ export function leaseReleaseBuild({ dir, commit }: { dir: string; commit: string
 	});
 }
 
-/** Keep the newest builds plus every live leased build; a leased folder is never replaced. */
+/** Keep the newest builds plus every live leased and every pinned build; a leased folder is never replaced. */
 export function keepReleaseBuild(options: KeepBuildOptions) {
 	return withKeptBuildLock(options.dir, () => keepBuildUnderLock(options));
 }
 
+const PIN_FILE = ".rv-pinned";
+/** The line a prod pin is written as: the commit's ten characters, the word `prod`, then a note. Another line is somebody else's and is left alone. */
+const PROD_PIN_LINE = /^[ \t]*[0-9a-f]{10}[ \t]+prod(?:[ \t]|$)/;
+
+function pinFileLines(dir: string) {
+	let text: string;
+	try { text = readFileSync(join(dir, PIN_FILE), "utf8"); }
+	catch (error) {
+		if (errno(error) === "ENOENT") return [];
+		throw new Error(`Cannot read the kept-build pin file ${join(dir, PIN_FILE)} (${errno(error) ?? "unreadable"}); nothing was changed`);
+	}
+	const lines = text.split(/\r?\n/);
+	if (lines.at(-1) === "") lines.pop();
+	return lines;
+}
+
+/**
+ * The builds the rotation never removes and never counts: the commit `origin/prod` of the checkout names, and every name in
+ * `<dir>/.rv-pinned`, which holds one ten-character commit prefix a line, with a note after it if you like. A line whose first word is not
+ * ten lowercase hex digits is ignored. The ref can be stale or missing on the host that rotates, so the release kit also writes the pin file
+ * (`pinProdBuild`). A pin file that cannot be read stops the rotation before it changes anything.
+ */
+function pinnedBuilds(dir: string, cwd: string) {
+	const names = new Set<string>();
+	for (const line of pinFileLines(dir)) {
+		const name = line.trim().split(/\s/, 1)[0];
+		if (/^[0-9a-f]{10}$/.test(name)) names.add(name);
+	}
+	const prod = spawnSync("git", ["rev-parse", "--verify", "--quiet", "refs/remotes/origin/prod^{commit}"], { cwd, encoding: "utf8", timeout: 10_000 });
+	const commit = prod.status === 0 ? prod.stdout.trim() : "";
+	if (/^[0-9a-f]{40}$/.test(commit)) names.add(commit.slice(0, 10));
+	return names;
+}
+
+/**
+ * Record the build private prod runs: the pin file gets the line `<ten characters of commit> prod <note>`, replacing the line an earlier call
+ * wrote and leaving every other line as it was. Returns the line and whether a kept build of that commit is in `dir`. Takes the retention guard,
+ * so it never runs between a rotation's reading of the pins and its deletes.
+ */
+export function pinProdBuild({ dir, commit, note = "" }: { dir: string; commit: string; note?: string }) {
+	if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error("A prod pin needs the full commit");
+	dir = resolve(dir);
+	const line = `${commit.slice(0, 10)} prod ${note.replace(/\s+/g, " ").trim()}`.trim();
+	return withKeptBuildLock(dir, () => {
+		const lines = [...pinFileLines(dir).filter(existing => !PROD_PIN_LINE.test(existing)), line];
+		const file = join(dir, PIN_FILE), temporary = join(dir, `${PIN_FILE}.${process.pid}.${randomUUID()}.tmp`);
+		try { writeFileSync(temporary, `${lines.join("\n")}\n`, { flag: "wx", mode: 0o644 }); renameSync(temporary, file); }
+		finally { rmSync(temporary, { force: true }); }
+		return { line, kept: existsSync(join(dir, commit.slice(0, 10), "build-manifest.json")) };
+	});
+}
+
 function keepBuildUnderLock({ target, cwd, commit, dir, keep = 2 }: KeepBuildOptions) {
 	const protectedNames = leasedBuilds(dir);
+	const pinned = pinnedBuilds(dir, cwd);
 	const folder = join(dir, commit.slice(0, 10));
 	if (protectedNames.has(commit.slice(0, 10))) throw new Error("Cannot replace a live leased build");
 	const install = installOutputPaths(target, commit);
@@ -624,7 +677,7 @@ function keepBuildUnderLock({ target, cwd, commit, dir, keep = 2 }: KeepBuildOpt
 	const web = join(cwd, "dist/web");
 	if (existsSync(web)) cpSync(web, join(folder, "dist/web"), { recursive: true });
 	const kept = readdirSync(dir)
-		.filter((name) => /^[0-9a-f]{7,12}$/.test(name) && existsSync(join(dir, name, "richview")))
+		.filter((name) => /^[0-9a-f]{7,12}$/.test(name) && existsSync(join(dir, name, "richview")) && !pinned.has(name))
 		.map((name) => ({ name, at: statSync(join(dir, name)).mtimeMs }))
 		.sort((a, b) => b.at - a.at);
 	for (const old of kept.slice(keep)) if (!protectedNames.has(old.name)) rmSync(join(dir, old.name), { recursive: true, force: true });

@@ -61,6 +61,8 @@ pub enum Grammar {
     Step,
     /// A builtin or extended preset name.
     Preset,
+    /// The report's footer: a mapping the footer module checks itself, or one word (FEA-RP-06).
+    Footer,
 }
 
 use serde::Serialize;
@@ -524,6 +526,12 @@ fn build() -> Vec<Leaf> {
         Mark::Safe,
         "The 'Made with RichView' line",
     );
+    add(
+        "footer",
+        Grammar::Footer,
+        Mark::Safe,
+        "The footer every report ends with: the owner's name and link on its small line, and for a big footer an address, contact lines, sections of links and a legal line; the word small or big alone forces one",
+    );
     for role in FONT_ROLES {
         add(
             &format!("fonts.{role}"),
@@ -773,6 +781,8 @@ fn accepts(grammar: Grammar, value: &Value) -> bool {
         Grammar::Preset => value.as_str().is_some_and(|name| {
             builtin_style_names().contains(&name) || super::presets::recipe(name).is_some()
         }),
+        // The footer module checks each field and reports it where it stands.
+        Grammar::Footer => true,
     }
 }
 
@@ -819,6 +829,7 @@ fn grammar_name(grammar: Grammar) -> String {
         Grammar::BrandLogo => "a report-relative image file".into(),
         Grammar::Step => super::settings::STEPS.join(", "),
         Grammar::Preset => format!("one of {}", super::presets::preset_names().join(", ")),
+        Grammar::Footer => "a footer mapping, or one word: small or big".into(),
     }
 }
 
@@ -860,6 +871,15 @@ impl Walk<'_> {
         } else {
             format!("{path}.{key}")
         };
+        // The footer's fields hold lists and links, which the footer module checks one by one, so
+        // a bad item costs only itself.
+        if full == "footer" {
+            let root = self.at(&full);
+            if let Some(footer) = crate::footer::clean(value, &root, self.diagnostics) {
+                self.keep(&full, &footer);
+            }
+            return;
+        }
         if let Some(leaf) = index().get(full.as_str()).copied() {
             // `motion` is a section and a setting: a mapping is the section. `background` is a
             // mapping, or `none`.

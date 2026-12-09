@@ -11,6 +11,7 @@
 //! Print media and reduced motion are emulated at the width of the printed text column; the
 //! page prints once its fonts are loaded and the chart runtime has settled.
 
+use crate::output::err;
 use richview_core::document::{Diagnostic, Page};
 use serde_json::{Value, json};
 use std::{
@@ -452,7 +453,7 @@ const FLOAT: &str = r#"(() => {
   const end = (el, o) => { const rects = el.getClientRects(); return rects.length ? pageOf(rects[rects.length - 1], o) : -1; };
   const filled = (o) => {
     const fill = [];
-    for (const el of [document.querySelector('.rv-report__header'), ...body.children, document.querySelector('.rv-report__footer')]) {
+    for (const el of [document.querySelector('.rv-report__header'), ...body.children, ...document.querySelectorAll('.rv-footer')]) {
       if (!el) continue;
       for (const r of el.getClientRects()) {
         if (!r.height) continue;
@@ -816,7 +817,7 @@ mod cdp {
                     ))]
                 })?;
         }
-        eprint!("RICHVIEW_BROWSER_RELAUNCH {line}");
+        err!("RICHVIEW_BROWSER_RELAUNCH {line}");
         Ok(())
     }
 

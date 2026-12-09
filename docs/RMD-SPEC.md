@@ -2,7 +2,7 @@
 
 The reference tables in this spec (tags, frontmatter fields, each block's fields, chart types and diagnostic codes) are generated from the schema registry in `crates/richview-core/src/registry.rs` and checked by the gate; edit the registry, then run `RICHVIEW_BLESS=1 cargo test -p richview-core --test integration -- spec_docs::` to refresh them. The prose explains the rules but does not list the vocabulary.
 
-This document describes the Rust implementation in RichView 3.2.2. Rich Markdown (`.rmd`) is CommonMark with YAML frontmatter and tagged YAML fences. An ordinary Markdown renderer displays the rich fences as code. RichView decodes supported fences into report elements; unknown fences remain ordinary code, and invalid rich fences remain visible with source diagnostics.
+This document describes the Rust implementation in RichView 3.3.0. Rich Markdown (`.rmd`) is CommonMark with YAML frontmatter and tagged YAML fences. An ordinary Markdown renderer displays the rich fences as code. RichView decodes supported fences into report elements; unknown fences remain ordinary code, and invalid rich fences remain visible with source diagnostics.
 
 The content source, resolved data and ordered `.rstyle.yaml` sources remain editable and are retained for report regeneration. The core performs no filesystem or network I/O; native/browser hosts resolve resources before calling it.
 
@@ -99,7 +99,7 @@ encoding: {x: month, y: revenue}
 | `tabs.panels[n].label` | text | yes |  | The text on the panel's tab. |
 | `tabs.panels[n].from` | text | yes |  | The explicit heading anchor where the panel starts. |
 | `toc` | `true` or `false` |  | `true` | Lists the report's sections beside the body, following the scroll, or under the header on a narrow screen; a report with fewer than three sections, or with tabs, has none. |
-| `progress` | `true` or `false` |  | `true` | Shows how far the reader has scrolled as a thin bar in the report's colours along the bottom of the window. |
+| `footer` | text or mapping |  |  | The footer the report ends with, over every style's: one word, small or big, or a mapping with name, link, size, address, contact, sections and legal. Without it the footer is the style's, or the small "Made with RichView" line. |
 <!-- registry:end -->
 
 | Field | Accepted value | Behavior |
@@ -190,6 +190,7 @@ The fence tags:
 | `image` | An image from the report folder or a credited Unsplash photo. |
 | `embed` | An iframe of an allowed https host. |
 | `scrolly` | One image that stays in view beside narrative steps, each naming the state the figure takes. |
+| `sketch` | A schematic of rows of labelled cells, with braces over runs of cells and lines between rows; plain HTML that reads without scripts. |
 | `audio` | An audio player. |
 | `video` | A video player. |
 <!-- registry:end -->
@@ -669,6 +670,7 @@ These names are no longer accepted. The table is generated from the same definit
 | field | `frontmatter` | `subtitle` | Move the text into `description`, the one deck under the title. |
 | field | `frontmatter` | `prolog` | Move the text to the top of the body; the opening text is the first paragraph. |
 | field | `frontmatter` | `theme` | Remove `theme`; a style is one colour scheme, so choose `sleek` (dark) or `air` (light) in `styles`. |
+| field | `frontmatter` | `progress` | Remove `progress`; a report no longer shows how far the reader has scrolled, and ends with a footer instead (`footer`). |
 | field | `frontmatter` | `data` | Move each dataset into the `data` mapping of the block that uses it. |
 | field | `frontmatter` | `slides` | Slides are a format of their own: write the deck as a `.rslide` file (its first line `format: rslide/1`, each slide after a `---` line); `richview learn slides` is the guide. |
 | tag | fence | `big` | `metric` |
@@ -724,7 +726,7 @@ A reader sorts the rows by any column heading; `sortable: false` keeps the headi
 
 `heat` on a column shades its cells by value: `true` or `sequential` from the column's lowest value, which stays unshaded, to its highest; `diverging` on both sides of zero, which stays unshaded, with equal distances equally strong. The shade is the style's own heat colour, mixed into the page only as far as the text keeps its 7:1 contrast, so every cell prints its number in the page's ink and the shade is never the only carrier; paper keeps it. A style whose two heat colours are one, as Hand-drawn's graphite is, hatches the cells below zero, as its charts do. A cell's shade comes from the value the cell shows, in whole percent of the column's shown range, so cells that show the same number share a shade and the page holds no finer value. `heat_scale: table` puts the heat columns of one kind on one scale, so the table reads as a matrix. The total row, empty cells and text cells are not shaded; `heat` on a column that is not all numbers warns `table.heat` and the column stays plain.
 
-A dense table carries an analysis report's evidence in little room. Adjacent columns with one `group` share a heading; `stub` columns print a value once for each run of rows that share it and are the rows' headings; `sections` turns a column's values into bands across the table, in the order they first appear, and that column leaves the headings. A table with any of these, or a pivot, is compact unless `density` says otherwise; on screens up to 640 px the outer stubs fold into the innermost, which stays in place while the numbers scroll. A reader's sort, and the author's `sort`, run within each section and stub group unless `sort.sections` is `flatten` or the reader turns off the sort line's Keep sections switch, which shows each row's section beside it instead of the bands; a table with sections or subtotals shows every row. A `rows` rule formats the numbers of the rows its `match` selects in place of the column's format, and a row two rules match takes the first (`table.row-format`). `sign: always` writes `+` before positive numbers and `arrows` draws an arrow by the sign in the style's good and bad colours, said in words. `heat_scale` and a mark's `scale` name the cells that compare with one set of scopes, `table`, `group` (a column group), `column`, `row` and `section` (or the stub group in a table without sections), or a list of them for each of all at once. `mark` emphasises chosen cells as its `emphasis` says, bold on the style's mark tint by default, which the page's ink keeps its contrast on: the best shown value of each scope, or its `top` best, ties all marked, or the value cells of the rows `where` matches; a rule can add an icon, and its label becomes a key under the table and is read after each marked value (`table.mark-nothing` when a rule marks no cell). `highlight` lays a light band in the style's accent behind whole columns, a column group, the rows `where` matches or a section. `heat` on the table shades every numeric value column; `heat_style` shows heat as a shade, a data bar behind the number whose length runs from zero, which sits at its place in the scope's span, rightwards above zero and leftwards below, or the number's colour held to 4.5:1, and the line under the table says in one phrase what the heat means unless `legend` asks for the full ramp or none. A `spark` column draws each row's values from the columns it names as a small line or bar chart in the style's first series colour, said as its first, last, lowest and highest values, sorted by the last and downloaded as every value. `entities` gives headings that name entities the colours charts give them, in the order they first appear. A `pivot` lays long rows out with one row for each combination of its `rows` members and one column for each combination of its `columns` members, in the order they first appear, the outer column members as groups and the row dimensions as stubs; each cell is the `aggregate` of its rows, and the default `one` reports a second row in a cell as an error (`table.pivot-duplicate`). Totals and subtotals aggregate the underlying rows, not the cells (`table.pivot-total` without an aggregate), a cell's readout names the aggregate, its row count and its lowest and highest values at the cell's precision, and a download holds the cells as shown, each heading named with its group.
+A dense table carries an analysis report's evidence in little room. Adjacent columns with one `group` share a heading; `stub` columns print a value once for each run of rows that share it and are the rows' headings; `sections` turns a column's values into bands across the table, in the order they first appear, and that column leaves the headings. A table with any of these, or a pivot, is compact unless `density` says otherwise; on screens up to 640 px the outer stubs fold into the innermost, which stays in place while the numbers scroll. A reader's sort, and the author's `sort`, run within each section and stub group unless `sort.sections` is `flatten` or the reader turns off the sort line's Keep sections switch, which shows each row's section beside it instead of the bands; a table with sections or subtotals shows every row. A `rows` rule formats the numbers of the rows its `match` selects in place of the column's format, and a row two rules match takes the first (`table.row-format`). `sign: always` writes `+` before positive numbers and `arrows` draws an arrow by the sign in the style's good and bad colours, said in words. `heat_scale` and a mark's `scale` name the cells that compare with one set of scopes, `table`, `group` (a column group), `column`, `row` and `section` (or the stub group in a table without sections), or a list of them for each of all at once. `mark` emphasises chosen cells as its `emphasis` says, in bold by default, or on the style's mark tint, which the page's ink keeps its contrast on, where weight cannot tell two labels apart or the cell lies in a bold band: the best shown value of each scope, or its `top` best, ties all marked, or the value cells of the rows `where` matches; a rule can add an icon, and its label becomes a key under the table and is read after each marked value (`table.mark-nothing` when a rule marks no cell). `highlight` sets whole columns, a column group, the rows `where` matches or a section apart with the same `emphasis`, in bold by default; `background` lays a light band in the style's accent, which fills its cells to their edges so that a band of several rows is one block, and two labels left at the default take a band each. In a column of data bars an arrow or a mark's icon stands after the figure, never on the bar. `heat` on the table shades every numeric value column; `heat_style` shows heat as a shade, a data bar behind the number whose length runs from zero, which sits at its place in the scope's span, rightwards above zero and leftwards below, or the number's colour held to 4.5:1, and the line under the table says in one phrase what the heat means unless `legend` asks for the full ramp or none. A `spark` column draws each row's values from the columns it names as a small line or bar chart in the style's first series colour, said as its first, last, lowest and highest values, sorted by the last and downloaded as every value. `entities` gives headings that name entities the colours charts give them, in the order they first appear. A `pivot` lays long rows out with one row for each combination of its `rows` members and one column for each combination of its `columns` members, in the order they first appear, the outer column members as groups and the row dimensions as stubs; each cell is the `aggregate` of its rows, and the default `one` reports a second row in a cell as an error (`table.pivot-duplicate`). Totals and subtotals aggregate the underlying rows, not the cells (`table.pivot-total` without an aggregate), a cell's readout names the aggregate, its row count and its lowest and highest values at the cell's precision, and a download holds the cells as shown, each heading named with its group.
 
 <!-- registry:begin fields/table -->
 | Field | Type | Required | Default | Meaning |
@@ -809,14 +811,15 @@ A dense table carries an analysis report's evidence in little room. Adjacent col
 | `mark[n].where` | mapping |  |  | Mark the value cells of the rows it matches: each column named to one value or a list of values. |
 | `mark[n].columns` | list of column name |  |  | The only columns the rule marks. |
 | `mark[n].label` | text |  |  | What the mark means, in the legend and said after each marked value. |
-| `mark[n].icon` | one of `up`, `down`, `dot`, `star`, `check`, `cross`, `flag` or `warning` |  |  | An icon before each marked value. |
-| `mark[n].emphasis` | one of `bold`, `italic` or `background` or list of one of `bold`, `italic` or `background` |  | `[bold, background]` | How a marked value looks: bold, italic, the style's mark tint behind it (background), any of them together, or none for an icon alone. |
-| `highlight` | list of mapping |  |  | Bands behind whole columns or whole rows, in the style's accent, each with its label in the legend. |
-| `highlight[n].columns` | list of column name |  |  | The columns the band runs behind, from their heading to the last row. |
-| `highlight[n].group` | text |  |  | A column group whose columns the band runs behind. |
-| `highlight[n].where` | mapping |  |  | The rows the band runs behind: each column named to one value or a list of values. |
-| `highlight[n].section` | text |  |  | A section whose rows the band runs behind. |
-| `highlight[n].label` | text |  |  | What the band means, in the legend. |
+| `mark[n].icon` | one of `up`, `down`, `dot`, `star`, `check`, `cross`, `flag` or `warning` |  |  | An icon before each marked value, or after it, as a note mark, in a column of data bars. |
+| `mark[n].emphasis` | one of `bold`, `italic` or `background` or list of one of `bold`, `italic` or `background` |  | `bold` | How a marked value looks: bold, italic, the style's mark tint behind it (background), any of them together, or none for an icon alone. Two labels left at the default, which bold cannot tell apart, each take a tint of their own instead, up to four, and so does a mark in a bold band. |
+| `highlight` | list of mapping |  |  | Whole columns or whole rows set apart, in bold by default or on a light band in the style's accent, each with its label in the legend; two labels left at the default take a band each, up to four. |
+| `highlight[n].columns` | list of column name |  |  | The columns it sets apart; a band runs behind them from their heading to the last row. |
+| `highlight[n].group` | text |  |  | A column group whose columns it sets apart. |
+| `highlight[n].where` | mapping |  |  | The rows it sets apart: each column named to one value or a list of values. |
+| `highlight[n].section` | text |  |  | A section whose rows it sets apart. |
+| `highlight[n].label` | text |  |  | What it means, in the legend. |
+| `highlight[n].emphasis` | one of `bold`, `italic` or `background` or list of one of `bold`, `italic` or `background` |  | `bold` | How the columns or rows look: bold, italic, a light band in the style's accent behind them (background) or a list; a band fills its cells and is one block however many rows it holds. |
 | `density` | one of `auto`, `regular` or `compact` |  | `auto` | Compact sets the numbers small with tight rows; auto is compact for a table with column groups, stubs, sections or a pivot. |
 | `entities` | `true` or `false` or column name |  | `false` | Headings that name entities take the colour charts give them: true for every heading, or a pivot's column dimension. |
 | `pivot` | mapping |  |  | Lay long rows out as a pivot: one row for each combination of `rows`, one column for each of `columns`. |
@@ -1036,6 +1039,48 @@ text: |
 | `mark` | list of any value |  |  | Lines to mark: line numbers and ranges such as `5-6`. |
 <!-- registry:end -->
 
+## Sketches
+
+A `sketch` sets out a calculation as rows of labelled cells: braces over runs of cells, lines between the cells of neighbouring rows, and a sign before a row that adds to, multiplies or sums up the one above it. It renders as an HTML table with no script: the title names it, each label heads its row, a first `token` row heads the columns and each brace heads its run of columns; a sign is read as a word and the lines are listed under the table with their weights.
+
+Rows share columns: the first cell of every row stands in the first column, and every column is as wide as the others, between 2.25rem, or the widest cell, and 4rem (5rem with `wide: true`). A cell is text, a number written as text or as a bare YAML number (its digits are kept as written), `~` for an empty place, or `{ text, tone }`; `muted` draws a cell outside the point, `accent` the one to look at. A `shade` row tints each cell by its number, zero-anchored on one scale shared with the shade rows next to it, and still prints the number; a cell of a shade row that is not a number is a `sketch.shade-value` warning. Labels, cells and brace labels take inline mathematics between `$` signs. A hyphen before a figure is set as a minus.
+
+A brace or a line names a part by address: `row`, one cell `row.3` or a run `row.1-4`, counting from 1, or a brace by its `id`. An address the sketch does not have is a `sketch.address` error that names the nearest row and lists the rows; a brace that spans no run, or overlaps another over the same row, is `sketch.group-range`; a line between cells of one row, rows that are not neighbours or an empty place is `sketch.link-rows`. Two rows or braces sharing an id is `sketch.id-duplicate`; more than 8 rows, or a row with no cells or more than 12, is `sketch.size`. On a phone cells and labels are set smaller; a sketch that is still wider than a 358 px column scrolls sideways with its labels pinned, which `richview check` reports as `sketch.phone-fit` (info). On paper a sketch is kept on one page.
+
+```yaml sketch
+# sketch
+title: The input for “animal” is its embedding plus its position
+rows:
+  - { id: emb, label: embedding, cells: ["0.9", "0.1", "0.6", "0.3"] }
+  - { id: pos, label: position 2, op: "+", cells: ["0.84", "-0.42", "0.10", "0.99"] }
+  - { id: input, label: input, op: "=", cells: ["1.74", "-0.32", "0.70", "1.29"] }
+groups:
+  - { id: dims, label: the first four of its dimensions, over: emb.1-4 }
+```
+
+<!-- registry:begin fields/sketch -->
+| Field | Type | Required | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `title` | text | yes |  | The caption above the sketch, also its accessible name. |
+| `wide` | `true` or `false` |  | `false` | Whether the sketch may take the report's full width instead of the text measure. |
+| `rows` | list of mapping | yes |  | The rows, top to bottom, at most 8; the cells of every row share the same columns. |
+| `rows[n].id` | text |  |  | The row's name, by which braces and lines address it: lowercase letters, digits and hyphens. |
+| `rows[n].label` | text |  |  | The row's name as the reader sees it, left of its cells; `$…$` is set as math. |
+| `rows[n].kind` | one of `box`, `token`, `shade` or `plain` |  | `box` | How the cells are drawn: `box` outlined values, `token` filled words, `shade` numbers tinted by their size, `plain` text alone. |
+| `rows[n].op` | one of `+`, `-`, `−`, `×`, `÷`, `=` or `→` |  |  | A sign between this row and the one above it; `=` also rules the row off as a result. |
+| `rows[n].cells` | list of any value | yes |  | The cells, left to right, at most 12: text or a number as written, `~` for an empty place, or `{text, tone}`. |
+| `rows[n].cells[n].text` | text |  |  | The cell's text; `$…$` is set as math. |
+| `rows[n].cells[n].tone` | one of `muted` or `accent` |  |  | `muted` for a place outside the matter at hand, dashed and faint; `accent` to ring the cell the sketch is about. |
+| `groups` | list of mapping |  |  | Labelled braces, each over a run of neighbouring cells of one row. |
+| `groups[n].id` | text |  |  | The brace's name: lowercase letters, digits and hyphens. |
+| `groups[n].label` | text | yes |  | The words over the brace; `$…$` is set as math. |
+| `groups[n].over` | text | yes |  | The cells the brace spans: `item.1-4`, one cell `item.3`, or a whole row `item`. |
+| `groups[n].tone` | one of `muted` or `accent` |  |  | `muted` draws the brace dashed and faint; `accent` draws it in the accent. |
+| `links` | list of any value |  |  | Lines from a cell to a cell of the row above or below: `value.2 -> out.5`, or `{link, weight}`. |
+| `links[n].link` | text | yes |  | The two cells the line joins: `value.2 -> out.5`. |
+| `links[n].weight` | number |  |  | How much the line carries, from 0 to 1, drawn as its thickness. |
+<!-- registry:end -->
+
 ## Columns
 
 Two to four columns stand side by side: two charts, a chart beside its explanation, three metrics, an image beside text. A `::: columns` line opens them, each `::: column` holds one column's prose and rich fences, written exactly as at the top level, and a line of `:::` closes each column and the columns themselves:
@@ -1132,6 +1177,7 @@ metric:
 | `slug` | text |  |  | The deck's address when published; derived from the title when absent. |
 | `lang` | text |  | `en` | The deck's language, as the report's `lang`. |
 | `styles` | list of text |  |  | The styles of the deck, as the report's `styles`; the style sets the stage every slide stands on. |
+| `footer` | text or mapping |  |  | Who published the deck, at the right of every slide's foot: the report's `footer` mapping, of which a deck reads `name` and `link`; over a style file's. RichView when absent. |
 <!-- registry:end -->
 
 **A slide's keys:**
@@ -1141,8 +1187,8 @@ metric:
 | --- | --- | --- | --- | --- |
 | `title` | inline Markdown |  |  | The large line of the slide's head; it may carry the slide's claim. |
 | `subtitle` | inline Markdown |  |  | The small line under the title. |
-| `source` | inline Markdown |  |  | The slide's source note, at the left of its foot. |
-| `footer` | inline Markdown |  |  | A line at the right of the foot. |
+| `source` | inline Markdown |  |  | The slide's source note, in its foot after the deck's title. |
+| `footer` | inline Markdown |  |  | A line at the right of the slide's foot, in place of the deck's publisher. |
 | `cols` | text |  |  | Parts of 24 across the layout's column tracks, joined by `-` and adding up to 24, such as `9-15`; equal when absent. |
 | `rows` | text |  |  | Parts of 24 down the layout's row tracks, as `cols`; they are shares of the content region. |
 | `chart` | mapping |  |  | The slide's only piece: a `chart` block, its fields indented under the key. |
@@ -1176,11 +1222,13 @@ metric:
 | Two stacked beside one | `top-left`, `right`, `bottom-left` | 2 parts | 2 parts |
 <!-- registry:end -->
 
-**The stage** is 16:9, cut into 24 columns and 24 rows. The head, which a slide has when it has a `title` or a `subtitle`, takes rows 1 to 4; the foot, which it has when it has a `source` or a `footer`, takes rows 23 and 24; the content takes the rest, and takes the rows of a head or foot the slide does not have. `cols` and `rows` are parts of 24: columns are exactly those cells, and rows are the same proportion of the content region, so `rows: 9-15` means the same on every slide. A slot is as large as its tracks leave it after the gutters between them. A slide with a title and no pieces is the cover when it is first and a section slide elsewhere; a slide of one `metric` is the hero number.
+**The stage** is 16:9, cut into 24 columns and 24 rows. The head, which a slide has when it has a `title` or a `subtitle`, takes rows 1 to 4; the foot, which every slide has, takes rows 23 and 24; the content takes the rest, and takes the rows of a head the slide does not have. `cols` and `rows` are parts of 24: columns are exactly those cells, and rows are the same proportion of the content region, so `rows: 9-15` means the same on every slide. A slot is as large as its tracks leave it after the gutters between them. A slide with a title and no pieces is the cover when it is first and a section slide elsewhere; a slide of one `metric` is the hero number.
 
-**Density.** A slide warns `slides.density`, naming the slide, its line and the slot, when a text slot holds more words than its width shows well, a table more rows than a slide shows, or a title more characters than a headline holds. The fix is a new slide.
+**The foot** stands under a hairline in the style's rule colour and reads as a published deck's running foot, every text at the note size on one baseline. At its left is the deck's title (the setup's `title`, else the first slide's) on one line, ending in an ellipsis past a quarter of the foot's width, except on the cover, which sets the title large above it. After it stands the slide's `source`, which is the source note of every chart and table on the slide. At its right stand who published the deck and the count, `4 / 12`. The publisher is the `name` of the `footer` mapping, linked to its `link`, from the setup or from a style file, the setup's fields replacing the style's as a report's frontmatter does; a deck reads no other field of it. Without a name it is RichView, linked to richview.ai, unless the style says `colophon: hide`. A slide's own `footer`, one line of inline Markdown, stands in the publisher's place on that slide. The foot's texts share the baseline of its first line, which keeps its place from slide to slide; a source that wraps hangs under it, and the content's rows never give way to it.
 
-**Reading.** On a landscape window at least 900 px wide a slide is the stage, as large as the window allows, and every size is a share of it. Below that, each slide is a card as wide as the screen and at least a screen high: its head, then its slots in reading order, then its foot; nothing is clipped. Space, Page Down and the arrows move through the slides, `F` fills the screen, and `#slide=4` opens the fourth. Printing gives one slide a page on a 16:9 landscape page. The style sets the stage each slide stands on.
+**Density.** A slide warns `slides.density`, naming the slide, its line and the slot, when a text slot holds more words than its width shows well, a table more rows than a slide shows, a title more characters than a headline holds, or a source more than two lines of its foot. The fix is a new slide, or for a source a shorter one and the full citation on a slide of sources.
+
+**Reading.** In a window at least 700 px wide and 400 px high, whatever its shape, a slide is the stage, as large as the window allows, centred between bands when the window is taller than it is wide, and every size is a share of it. Below that, each slide is a card as wide as the screen and at least a screen high: its head, then its slots in reading order, then its foot; nothing is clipped. On a stage a click on its left half goes back and a click on its right half goes on, except on a link, a control, a chart or a table, which keep their own clicks, and after a drag that selected text; the count in the foot says where the reader is. Two round buttons, previous and next, show once for about two seconds when the deck opens, without a fade for reduced motion, and are after that real controls for the keyboard and screen readers only, shown while one has focus; on a card a counter in the corner stands in for the count. The wheel, a swipe, Space, Page Down and the arrows move through the slides, `F` fills the screen, and `#slide=4` opens the fourth. Printing gives one slide a page on a 16:9 landscape page. The style sets the stage each slide stands on.
 
 ## Markdown extensions
 
@@ -1202,7 +1250,7 @@ A paragraph that directly follows a rich block (chart, table, metric, callout or
 
 `richview check` also notes unnamed tables, Markdown emphasis or link syntax in inline table cells, video without captions, audio or video without a transcript, and header images without a caption or credit. These findings return as structured diagnostics alongside the chart checks.
 
-`$inline$` and `$$display$$` LaTeX become native MathML, with visible diagnostics for unsupported expressions. Financial currency spans remain literal; the flagship's dollar amounts are covered by a regression test. Code and ordinary Markdown links are not rewritten as wikilinks. Raw HTML is sanitized rather than evaluated; report source cannot execute JavaScript/JSX.
+`$inline$` and `$$display$$` LaTeX become native MathML with nothing fetched from the network: letters and symbols in the bundled math face, figures and words in the style's text face with tabular figures, as a table's are, and the operators, delimiters, fraction bars and the marks of notes in the style's soft ink. The converter reads the LaTeX a data scientist writes: `\text{…}` with its spaces, digits and punctuation; named variables such as `\mathit{average\_precision}`; `\underbrace` and `\overbrace` with text labels; the alphabets `\mathbf`, `\boldsymbol`, `\mathcal`, `\mathbb`, `\mathsf` and `\mathtt`; `aligned`, `align*`, `gathered`, `split`, `cases` and `\substack`; the `matrix` family (`matrix`, `pmatrix`, `bmatrix`, `Bmatrix`, `vmatrix`, `Vmatrix`, `smallmatrix`, and the starred forms with one alignment such as `bmatrix*` with `[r]`), whose delimiters grow to the matrix, and `array` with `l`, `c` and `r` columns, `|` rules between them and `\hline` rules across; `\dfrac`, `\tfrac`, `\big` to `\Bigg`, `\displaystyle`, `\scriptstyle`, `\operatorname`, `\xrightarrow{…}`, `\hspace{…}` and `\phantom{…}`. `\boxed{…}` draws a frame around a term, and `{\small …}`, `{\footnotesize …}` and `{\scriptsize …}` set a part of a formula smaller. `\textcolor{name}{…}` colours a term and `\color{name}` the rest of its group, where the name is `up`, `down`, `hold` or `neutral`, the kinds of a callout: the style draws each in its own status colour, so a coloured term follows the style, a dark style and the printed page. Equations carry no numbers, and an explicit `\tag{…}` prints its label. A display formula stays on one line, scaled down to fit its column and scrolling below a floor, and on paper it only scales; a formula inside a line of text may break after a relation. TeX the converter cannot set, a letter that a font command's alphabet lacks, a colour of the author's own (a hex value, a colour model or a name such as `red`, each answered with the names to write instead), a fill such as `\colorbox` and a formula nested deeper than any written one show as code with a `markdown.math` warning that quotes the TeX. Financial currency spans remain literal; the flagship's dollar amounts are covered by a regression test. Code and ordinary Markdown links are not rewritten as wikilinks. Raw HTML is sanitized rather than evaluated; report source cannot execute JavaScript/JSX.
 
 ## Styles and motion
 
@@ -1386,8 +1434,9 @@ Every code keeps its level; renaming or removing one is a format change (TYP-55)
 | `block.nested` | error | yes | A rich block sits inside a list, quote or note. | Move the rich block out of the list, quote or note to the top level. |
 | `code.mark` | warning |  | A code block marks a line past its last line. | Mark only lines the code has, or add the lines you meant. |
 | `block.unknown-tag` | warning | yes | A fence names no rich tag; a close match is suggested. | Change the fence tag to the rich tag the message suggests, or keep the fence as code. |
+| `block.misfenced` | warning | yes | A rich block is written in a fence that is not its own, so it prints as code. | Open the fence with the rich tag alone, with the block's fields as its YAML, or keep the fence as code. |
 | `callout.title` | warning | yes | A callout has no title, so colour alone carries the finding. | Add a `title` that names the finding. |
-| `block.source` | warning |  | A chart or table has no source note directly after it. | Add a source note directly after the block, such as *Source: data/sales.csv.*, and name synthetic data as such. |
+| `block.source` | warning |  | A chart or table has no source note: directly after it in a report, the `source` of its slide in a deck. | Add a source note directly after the block, such as *Source: data/sales.csv.*, or in a deck a `source` line to its slide, and name synthetic data as such. |
 | `table.title` | info |  | A table has no title or accessible name. | Add a `title` that names the table's subject. |
 | `image.context` | info |  | The header image has neither a caption nor a credit. | Add a `caption` or a `credit` to the header image. |
 | `markdown.heading-id` | warning | yes | An explicit heading id is not named by a tab panel and is ignored. | Name the anchor in a tab panel's `from`, or remove the `{#id}`. |
@@ -1429,7 +1478,7 @@ Every code keeps its level; renaming or removing one is a format change (TYP-55)
 | `deck.layout` | error | yes | The slots of a slide are not one of the nine layouts, or a slide mixes one piece with slots. | Use the slots of one layout: left and right; top and bottom; left, middle and right; top, middle and bottom; top over bottom-left and bottom-right; bottom under top-left and top-right; left beside top-right and bottom-right; or right beside top-left and bottom-left. |
 | `deck.piece` | error | yes | A slot holds two pieces, a piece that is not text or a chart, metric or table, nothing, or a fenced block in text. | Put text, or one `chart:`, `metric:` or `table:` mapping with its fields indented under it, in each slot. |
 | `deck.span` | error | yes | `cols` or `rows` does not add up to 24, has the wrong number of parts for the layout, or cuts an axis the layout does not. | Write `cols` or `rows` as parts of 24 joined by `-`, one part for each track the layout cuts, such as `9-15` or `8-8-8`. |
-| `slides.density` | warning | yes | A slide holds more than a slot shows well: too many words, table rows or title characters. | Start a new slide for the part that does not fit, or cut the text. |
+| `slides.density` | warning | yes | A slide holds more than a slot or its foot shows well: too many words, table rows, title characters or source characters. | Start a new slide for the part that does not fit, or cut the text. |
 | `chart.invalid` | error | yes | A chart block could not be read. | Fix the chart block's fields to match the chart schema. |
 | `chart.failed` | error | yes | A chart failed to draw. | Check the chart's data and encodings, then fix the errors reported with it. |
 | `chart.states-unchecked` | warning | yes | Only the first reader states of a chart were checked. | Nothing to change if the checked states are typical; fewer control values let every state be checked. |
@@ -1476,6 +1525,13 @@ Every code keeps its level; renaming or removing one is a format change (TYP-55)
 | `report.root.shared` | error |  | The report folder holds duplicate paths or several .rmd sources. | Remove duplicate paths and keep one .rmd source per report folder. |
 | `report.root.unresolved` | error |  | The report folder cannot be inspected. | Check that the report folder exists and is readable. |
 | `scrolly.state` | warning | yes | A scrollytelling step sets a chart control or option the chart does not have. | Use a control id and option value from the chart's `controls`. |
+| `sketch.address` | error | yes | A brace or line of a sketch names a row or cell that does not exist. | Name a row by its `id` and its cells from 1, as `item.3` or `item.1-4`, within the row's length. |
+| `sketch.id-duplicate` | error | yes | Two rows or two braces of a sketch share an id. | Give each row and each brace its own `id`. |
+| `sketch.size` | error | yes | A sketch has more than 8 rows, or a row has no cells or more than 12. | Split the sketch in two, or end a long row with an ellipsis cell such as `{text: …, tone: muted}`. |
+| `sketch.phone-fit` | info | yes | A sketch is wider than a phone's column even with its cells at their narrowest, so it scrolls sideways there. | Show fewer cells, for example the first few and an ellipsis cell, if the sketch should fit a phone without scrolling. |
+| `sketch.link-rows` | error | yes | A sketch line joins two cells of one row, rows that are not neighbours, or an empty place. | Join two drawn cells of neighbouring rows, moving the target row right under the source row if need be. |
+| `sketch.group-range` | error | yes | A sketch brace spans no run of neighbouring cells, or overlaps another brace over the same row. | Write `over` as one run of one row, such as `item.1-4`, that no other brace over that row covers. |
+| `sketch.shade-value` | warning | yes | A cell of a `shade` row is not a number, so it is drawn without a tint. | Write a number in every cell of a `shade` row, or `~` for an empty place, or make the row a `box` row. |
 | `chart.print-height` | warning | yes | A chart is taller on paper than the share of the page it may take. | Show fewer rows or categories, or give the chart a wider `style.ratio`, such as `16:9`, so it prints shorter. |
 | `report.file-limit` | error |  | One report input exceeds the per-file size limit. | Reduce or split this file. |
 | `report.input-limit` | error |  | The inputs of one report version exceed the combined size limit, or its publish request exceeds what the server accepts. | Reduce the inputs or split the report. |

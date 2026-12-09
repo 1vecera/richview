@@ -5,6 +5,7 @@
 //! (`use`, never `search`), and the photographer and Unsplash are linked with
 //! `utm_source=<app>&utm_medium=referral`. The access key comes from `UNSPLASH_ACCESS_KEY` only
 //! and is sent as a header; it is never printed, logged or placed in an error or JSON result.
+use crate::output::{errln, out, outln};
 use reqwest::{Client, StatusCode, Url, header, redirect};
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -688,22 +689,22 @@ pub async fn run(command: ImageCommand) -> i32 {
     };
     match (result, format) {
         (Ok(value), ImageFormat::Json) => {
-            println!("{value}");
+            outln!("{value}");
             0
         }
         (Ok(value), ImageFormat::Text) => {
-            print!("{}", text_output(&command, &value));
+            out!("{}", text_output(&command, &value));
             if value["download_tracked"] == true {
-                eprintln!("Download registered with Unsplash.");
+                errln!("Download registered with Unsplash.");
             }
             0
         }
         (Err(error), ImageFormat::Json) => {
-            println!("{}", error.to_json());
+            outln!("{}", error.to_json());
             error.exit
         }
         (Err(error), ImageFormat::Text) => {
-            eprintln!("richview: {}", error.message);
+            errln!("richview: {}", error.message);
             error.exit
         }
     }

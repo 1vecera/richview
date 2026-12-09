@@ -133,7 +133,7 @@ export function entrypoints({ cwd, steps = STEPS }: Checkout & { steps?: readonl
 /** Handwritten JavaScript in product paths and its host reason (ARC-03). */
 export const JS_ALLOWLIST: Record<string, { reason: string; transitional?: boolean }> = {
 	"assets/docs/charts-demo.js": { reason: "Docs host for the two pages with a live chart: lazily mounts the public chart package, loads the large demo's readings on a button press, times its first frame and reports WebGL availability" },
-	"assets/browser/landing.ts": { reason: "Landing bootstrap: starts the Wasm module on reader intent" },
+	"assets/browser/landing.ts": { reason: "Landing bootstrap: starts the Wasm module on reader intent, and mounts the public chart package on the Charts card as the reader nears it (DRAFT-57)" },
 	"assets/browser/bootstrap.ts": { reason: "Site bootstrap: starts the docs or site Wasm module" },
 	"assets/browser/report-runtime.ts": { reason: "Report bootstrap: starts the externally loaded Wasm runtime" },
 	"assets/browser/worker.ts": { reason: "Playground worker bootstrap: starts the site Wasm and supplies the font catalog" },

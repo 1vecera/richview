@@ -1076,7 +1076,8 @@
     },
     "STY-04": {
       "checks": [
-        "rust-tests:richview-core tests/style_rules.rs::the_colophon_shows_by_default_and_a_style_file_can_hide_it"
+        "rust-tests:richview-core tests/style_rules.rs::the_colophon_shows_by_default_and_a_style_file_can_hide_it",
+        "rust-tests:richview-core tests/footer.rs::colophon_hide_removes_the_mark_and_a_name_keeps_the_line"
       ]
     },
     "STY-05": {
@@ -2497,8 +2498,11 @@
     },
     "FEA-RP-06": {
       "checks": [
-        "rust-tests:richview-core tests/shell.rs::a_report_ends_with_the_colophon_under_the_footer",
-        "rust-tests:richview-core tests/style_rules.rs::the_colophon_shows_by_default_and_a_style_file_can_hide_it"
+        "rust-tests:richview-core tests/shell.rs::a_report_ends_with_the_colophon_in_its_small_footer",
+        "rust-tests:richview-core tests/style_rules.rs::the_colophon_shows_by_default_and_a_style_file_can_hide_it",
+        "rust-tests:richview-core tests/footer.rs::every_report_ends_with_a_small_footer_inside_the_page",
+        "rust-tests:richview-core tests/footer.rs::the_small_footer_can_show_the_authors_name_and_link",
+        "rust-tests:richview-core tests/style_rules.rs::the_colophon_never_drags_a_figure_to_the_next_page"
       ]
     },
     "FEA-RP-07": {
@@ -3791,7 +3795,7 @@
         "rust-tests:richview-build src/documentation.rs::docs_pages_turn_the_reports_reading_aids_off",
         "docs-match:richview-core tests/spec_docs.rs"
       ],
-      "partial": "Chart design judges the rail, the fold and the bar from 1440, 1280 and 390 captures in every builtin; no browser step asserts the current-section mark or the bar's fill yet."
+      "partial": "Chart design judges the rail and the fold from 1440, 1280 and 390 captures in every builtin; no browser step asserts the current-section mark yet."
     },
     "FEA-RP-65": {
       "checks": [
@@ -3801,7 +3805,7 @@
         "chromium:slides",
         "docs-match:richview-core tests/spec_docs.rs"
       ],
-      "partial": "FEA-RP-65 is an open proposal, built as FEA-RP-71 to 74 and TYP-106 propose. verify-slides covers the stage at 1280, 1440 and 1920, keys, the address, reduced motion, the phone stack, no-JS, browser print and `generate --to pdf`. The lead judges the look from the sheet at 1920, 1440 and 390."
+      "partial": "FEA-RP-65 is an open proposal, built as FEA-RP-71 to 74 and TYP-106 propose. verify-slides covers the stage at 700, 720, 760, 1000, 1280, 1440 and 1920 and in a tall window, a click on each half of the stage and on a link, a chart and a table, the one-time hint of the arrows and their focus from the keyboard, the foot and its count, the foot's contrast on the pixels behind it, keys, the address, reduced motion, the card column on a phone and below 700 by 400, no-JS, browser print and `generate --to pdf`. The lead judges the look from the sheet at 1920, 1440, 700 and 390."
     },
     "FEA-RP-71": {
       "checks": [
@@ -3814,9 +3818,11 @@
         "rust-tests:richview-core src/slides.rs::a_table_counts_its_rows_and_the_widest_cell_of_each_column",
         "rust-tests:richview-core src/slides.rs::an_editor_finds_the_slide_under_a_line",
         "rust-tests:richview-core tests/slides.rs::an_editor_asks_the_document_for_the_slide_under_a_line",
+        "rust-tests:richview-core tests/slides.rs::every_slide_has_a_foot_that_names_the_deck_and_counts_the_slide",
+        "rust-tests:richview-core tests/slides.rs::a_decks_footer_is_its_line_in_every_foot_and_a_slides_own_replaces_it",
         "chromium:slides"
       ],
-      "partial": "FEA-RP-71 is an open proposal. The lead judges the look of the head, the content and the foot in every style from the sheet at 1920, 1440 and 390."
+      "partial": "FEA-RP-71 is an open proposal, amended by the draft card for slides that read as normal slides (the foot on every slide, the deck's `footer` setup key). The lead judges the look of the head, the content and the foot in every style from the sheet at 1920, 1440, 700 and 390."
     },
     "FEA-RP-72": {
       "checks": [
@@ -3831,9 +3837,10 @@
         "rust-tests:richview-core tests/slides.rs::a_deck_publishes_through_the_path_a_report_does",
         "rust-tests:richview-app tests/sign_in.rs::a_deck_is_published_by_the_command_as_a_report_is",
         "rust-tests:richview-app tests/native_contract.rs::a_deck_publishes_through_the_path_a_report_does_and_is_served_as_the_deck",
+        "rust-tests:richview-core tests/slides.rs::the_stage_needs_seven_hundred_by_four_hundred_and_a_deck_has_no_progress_bar",
         "chromium:slides"
       ],
-      "partial": "FEA-RP-73 is an open proposal. A deck's publication is proved in the core and the folder checks, through the `richview publish` command against a fake server, and through the server in a release test, which needs the staged runtime like the other publish tests of native_contract.rs."
+      "partial": "FEA-RP-73 is an open proposal, amended by the draft card for slides that read as normal slides (the stage from 700 by 400, a click on its halves, the buttons as a one-time hint, the count). A deck's publication is proved in the core and the folder checks, through the `richview publish` command against a fake server, and through the server in a release test, which needs the staged runtime like the other publish tests of native_contract.rs."
     },
     "FEA-RP-74": {
       "checks": [
@@ -3860,10 +3867,11 @@
     },
     "FEA-RP-64": {
       "checks": [
-        "rust-tests:richview-core src/reading.rs::the_bar_is_one_ink_on_a_soft_track",
+        "rust-tests:richview-core tests/footer.rs::no_report_shows_the_progress_line",
+        "rust-tests:richview-core tests/footer.rs::the_progress_key_is_retired_with_a_fix_that_names_the_footer",
         "rust-tests:richview-core tests/style_rules.rs::reports_carry_no_gradients_stripes_or_side_rules"
       ],
-      "partial": "Chart design judges the rail, the fold and the bar from 1440, 1280 and 390 captures in every builtin; no browser step asserts the current-section mark or the bar's fill yet."
+      "partial": "Retired by the report-footer draft card: no report draws the bar and the `progress` key is an error that names the footer. Slides still carry stage rules and card text that name the bar; the slides builder removes them."
     },
     "FEA-RP-66": {
       "checks": [

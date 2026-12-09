@@ -61,6 +61,33 @@ export const JS_SUITES: ToolSuite[] = [
 	},
 ];
 
+/** The id of the registry step that proves the Rust Publish server parity with PR #70's Worker on a News release. */
+export const PARITY_STEP = "publish-tests";
+
+/** Folders whose files the parity sequence reads: the Worker and its tests, and the publications it builds. */
+export const PARITY_PATHS = ["cloudflare/publish/", "publications/"];
+
+/**
+ * The crates the sequence builds and serves from. A crate they build against is affected too: the
+ * test compares served story pages, and three of its accepted differences (A11, A12, A15) began
+ * with a renderer change in `richview-core`, not with a Publish file.
+ */
+export const PARITY_CRATES = ["richview-publish-server", "richview-publish"];
+
+/**
+ * Whether a change can reach what the parity test compares, and why. `changed` holds the changed
+ * paths and `crates` the affected workspace members, dependents included (`affected(...).crates`).
+ * The release run and the fast gate both ask this, so they cannot drift apart.
+ */
+export function parityReason(changed: readonly string[], crates: ReadonlySet<string>) {
+	const file = changed.find((path) => PARITY_PATHS.some((folder) => path.startsWith(folder)));
+	const reached = PARITY_CRATES.filter((name) => crates.has(name));
+	const why = [];
+	if (file) why.push(`${file} changed`);
+	if (reached.length) why.push(`${reached.join(" and ")} affected`);
+	return why.length ? why.join("; ") : undefined;
+}
+
 /**
  * The workspace from `cargo metadata --no-deps`: each member's folder relative to `root`, its
  * targets and the members it depends on (normal, dev and build).

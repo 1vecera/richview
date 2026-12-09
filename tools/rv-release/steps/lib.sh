@@ -69,6 +69,18 @@ unchanged_or_reviewed() {
 ref() { git ls-remote --heads origin "refs/heads/$1" | cut -f1; }
 check_cut() { test "$(ref "$C")" = "$FINAL"; }
 check_prod() { check_cut; test "$(ref prod)" = "$FINAL"; }
+# Private prod runs the candidate from here on: pin its kept build, so the gate's rotation (keepReleaseBuild) never removes it. Prod has already moved,
+# so a pin that cannot be written never fails the step: it is printed and journaled (PROD_PIN_FAILED) for the report, and the next call replaces the line.
+pin_prod_build() {
+  local out
+  if out=$(node "$S/pin-prod-build.mjs" "$(dirname "$KEPT")" "$FINAL" "$TAG $C" 2>&1); then
+    printf '%s\n' "$out"; save PROD_PIN "${FINAL:0:10}"
+  else
+    out=$(printf '%s' "${out:-no output}" | tr '\t\r\n' '   ' | cut -c1-300)
+    printf 'WARNING: the kept build of prod %s is not pinned, so the gate rotation can remove it: %s\n' "${FINAL:0:10}" "$out" >&2
+    save PROD_PIN_FAILED "$out"
+  fi
+}
 # Daniel's own words for a recovery action (DEL-48 rollbacks other than the Worker's, and clean-up): one dated file for each scope.
 words() { local w; [[ -f "$HERE/${1:?name the approval file}" && ! -L "$HERE/${1:?name the approval file}" ]] || die "Missing exact approval in ${1:?name the approval file}."
   w=$(cat "$HERE/${1:?name the approval file}"); [[ ${#w} -ge 8 && $w != *$'\n'* && $w != *$'\r'* && $w != *'<'* && $w != *'>'* && $w != *'«'* && $w != *'»'* ]] || die 'Invalid approval.'

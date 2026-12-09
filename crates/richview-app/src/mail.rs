@@ -1,4 +1,5 @@
 //! Bounded transactional email delivery for hosted verification links.
+use crate::output::errln;
 use lettre::{
     AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor,
     message::MultiPart,
@@ -834,7 +835,7 @@ impl Journal {
                 })
                 .await;
                 if !matches!(result, Ok(Ok(()))) {
-                    eprintln!("richview: SMTP journal cleanup failed");
+                    errln!("richview: SMTP journal cleanup failed");
                 }
             }
         });
@@ -891,7 +892,7 @@ pub(crate) fn start_transport_cleanup(
             })
             .await;
             if !matches!(result, Ok(Ok(()))) {
-                eprintln!("richview: hosted mail cleanup failed");
+                errln!("richview: hosted mail cleanup failed");
             }
         }
     });
@@ -1034,7 +1035,7 @@ impl MailQueue {
                     if let (Some(journal), Some(entry)) = (&worker_journal, &queued.journal)
                         && journal.remove(&entry.request.id).is_err()
                     {
-                        eprintln!("richview: hosted mail journal removal failed");
+                        errln!("richview: hosted mail journal removal failed");
                     }
                     continue;
                 }
@@ -1053,15 +1054,15 @@ impl MailQueue {
                 {
                     sent_counter.fetch_add(1, Ordering::Relaxed);
                     if journal.settle(&entry.request.id).is_err() {
-                        eprintln!("richview: hosted mail settlement failed; restart required");
+                        errln!("richview: hosted mail settlement failed; restart required");
                         break;
                     }
                 }
                 if !delivered {
                     if queued.journal.is_some() {
-                        eprintln!("richview: hosted mail delivery failed; queued for restart");
+                        errln!("richview: hosted mail delivery failed; queued for restart");
                     } else {
-                        eprintln!("richview: hosted mail delivery failed after three attempts");
+                        errln!("richview: hosted mail delivery failed after three attempts");
                     }
                 }
             }

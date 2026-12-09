@@ -4,47 +4,61 @@ description: Start with the saved source and one useful diagnostic.
 styles: [scientific]
 ---
 
-Keep the `.rmd` and its local resources as the working state. `Rendered` can be regenerated. After an interrupted session, read the source, validate it and continue from the first hard failure:
+Keep the `.rmd` and its local resources as the working state; `Rendered` can be regenerated. The two repairs below start from the starter that `richview init first-report` creates: run `check`, read the first diagnostic, fix the source, and run `check` again.
+
+## Fix a chart type that is not known
+
+Change `type: bar` to `type: lin` in the starter chart, then run `check`:
+
+```sh
+richview check first-report/report.rmd
+```
+
+```text
+report.rmd:19 error block.schema: chart.type 'lin' is not a known chart type; did you mean 'line'?
+  fix: Set `chart.type` to `line`.
+Checked 0 charts: issues
+```
+
+The diagnostic names the chart type, suggests `line`, and the `fix:` line gives the value to set. Set `type: line` and run `check` again:
+
+```text output
+Checked 1 chart: clean
+```
+
+Change `type: line` back to `type: lin` and the same error returns at line 19.
+
+## Fix a missing data file
+
+In the starter, change `csv: data/visits.csv` to `csv: data/missing.csv`, then run `check`:
+
+```sh
+richview check first-report/report.rmd
+```
+
+```text
+report.rmd:21 error report.asset.missing: Asset 'data/missing.csv' is absent from the report folder. Add the file there or correct its report-relative path.
+  fix: Add the missing asset to the report folder or correct its path.
+Checked 0 charts: issues
+```
+
+The message names the absent asset and its report-relative path, and the fix line gives both repairs: add the file or correct the path. Restore `csv: data/visits.csv` and run `check` again:
+
+```text output
+Checked 1 chart: clean
+```
+
+With `--format json`, the same diagnostic travels as one record with code `report.asset.missing`, line 21, column 9 and path `chart.data.csv`. Keep the data inside its report folder: pointing `csv:` at a remote URL does not repair the missing file, it brings a `report.asset.escape` error instead.
+
+## Start from the saved source
+
+After an interrupted session, read the saved source, validate it and continue from the first hard failure:
 
 ```sh
 richview validate first-report/report.rmd
 richview check first-report/report.rmd
 richview generate first-report/report.rmd
 ```
-
-## Fix a missing data file
-
-In the visits starter created by `richview init first-report`, change `csv: data/visits.csv` to `csv: data/missing.csv`. Run `richview validate first-report/report.rmd`. It exits with status 1 and reports:
-
-```text diagnostic
-report.rmd:21 error report.asset.missing: Asset 'data/missing.csv' is absent from the report folder. Add the file there or correct its report-relative path.
-Invalid, 3 rich blocks
-```
-
-With `--format json`, the diagnostic is carried unchanged in the result:
-
-```json
-{
-  "blocks": 3,
-  "diagnostics": [
-    {
-      "code": "report.asset.missing",
-      "column": 9,
-      "fix": "Add the missing asset to the report folder or correct its path.",
-      "level": "error",
-      "line": 21,
-      "message": "Asset 'data/missing.csv' is absent from the report folder. Add the file there or correct its report-relative path.",
-      "path": "chart.data.csv",
-      "tag": "chart"
-    }
-  ],
-  "ok": false,
-  "output": null,
-  "status": "issues"
-}
-```
-
-Restore `csv: data/visits.csv`, then validate again. It prints `Valid, 3 rich blocks` and exits 0; with `--format json` the result has `ok: true`, `status: clean` and an empty diagnostics array. Keep the data inside its report folder; moving it into frontmatter or pointing at a remote URL does not repair the missing file.
 
 ## Diagnose by symptom
 
@@ -74,7 +88,7 @@ For exact grammar, run `richview learn grammar` or read the [full source contrac
 
 Each record carries a level, code, message and path, with a fix, expected value, retry guidance, file, line, column, tag or details where applicable. Locations start at 1 and include frontmatter. A named `file` makes the line relative to that data or style file; otherwise it refers to the `.rmd`. The same records travel through CLI, MCP, HTTP and editor surfaces.
 
-In the JSON result, `status: clean` means no errors or warnings. `ok: true` means no errors and can still carry warnings. An info record may explain a deliberate choice, such as missing observations or experimental styling. The output path can identify a repairable draft even when a block failed; inspect diagnostics and the command's exit status together.
+For what `status` and `ok` mean in a JSON result, see [your first report](https://richview.ai/docs/first-report).
 
 ## Find a code
 

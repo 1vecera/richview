@@ -15,7 +15,7 @@ body.docs-preview .rv-keep > * {
 	margin-left: 0;
 	margin-right: 0;
 }
-body.docs-preview .rv-report__footer { display: none; }
+body.docs-preview:not(.docs-preview--footer) :is(.rv-report__footer, .rv-footer) { display: none; }
 /* The frame is shown at about a third of its size: the loading chart keeps a readable size. */
 body.docs-preview .rv-chart__frame::before { transform: scale(2); }
 /* docs-preview-end */
@@ -202,6 +202,13 @@ body.docs-page summary::marker {
 }
 .docs-search [data-docs-search-results]:not(:has(li)) {
 	padding: 0.75rem 0.9rem;
+}
+/* When nothing matches, one line says so above the guides the search offers instead. */
+.docs-search [data-docs-search-results] .docs-search__note {
+	padding: 0.5rem 0.9rem 0.35rem;
+	color: var(--soft);
+	font-size: 0.85rem;
+	line-height: 1.4;
 }
 body.docs-page .docs-search [data-docs-search-results] a {
 	display: block;
@@ -504,11 +511,31 @@ body.docs-page .rv-report__lede {
 	font-style: normal;
 	text-wrap: pretty;
 }
-/* The home page of the docs is the one place that sets its title as large as the landing does. */
+/* The home page of the docs opens with what RichView is. Its title is the size of a page's, so the
+   sentence under it, which says what the product is and for whom, is read first, and the agent
+   prompt and the top of the first report stay inside the first screen. */
+.docs-layout.docs-layout--doors .rv-report__header {
+	margin-bottom: 1.25rem;
+}
 .docs-layout.docs-layout--doors .rv-report__title {
 	max-width: none;
-	font-size: clamp(2.9rem, 1.4rem + 4.6vw, 4.9rem);
-	line-height: 0.96;
+	margin-bottom: 0.6rem;
+	font-size: clamp(2.4rem, 1.4rem + 2.6vw, 3.5rem);
+	line-height: 1;
+}
+.docs-layout.docs-layout--doors .rv-report__lede {
+	max-width: 46rem;
+	color: var(--ink);
+	font: 400 clamp(1.05rem, 0.95rem + 0.6vw, 1.3rem) / 1.4 var(--font-ui);
+}
+.docs-layout.docs-layout--doors .docs-actions {
+	margin-top: 1.1rem;
+}
+.docs-layout.docs-layout--doors .rv-report__body > p:first-child {
+	margin-bottom: 0.7rem;
+}
+.docs-layout.docs-layout--doors .rv-report__body > h2 {
+	margin-top: 2.25rem;
 }
 body.docs-page .rv-report__body {
 	max-width: none;
@@ -605,6 +632,10 @@ body.docs-page .rv-report__body hr {
 }
 body.docs-page .rv-report__body :where(img, svg) {
 	max-width: 100%;
+}
+/* A table's icon after a bar's figure hangs in a note that takes no room, so 100% of it is 0. */
+body.docs-page .rv-report__body svg.rv-table__icon {
+	max-width: none;
 }
 body.docs-page .rv-report__body img {
 	height: auto;
@@ -824,17 +855,6 @@ body.docs-page .rv-report__body .rv-table-scroll td code {
 	white-space: normal;
 	overflow-wrap: normal;
 	font-weight: 400;
-}
-body.docs-page .rv-report__footer {
-	max-width: var(--docs-measure);
-	margin: 2.5rem 0 0;
-	padding: 0;
-	border: 0;
-	color: var(--faint);
-	font: 400 0.8125rem / 1.5 var(--font-ui);
-}
-body.docs-page .rv-report__footer a {
-	color: var(--soft);
 }
 
 /* ------------------------------------------------------------------ pills */
@@ -1271,17 +1291,12 @@ body.docs-page .docs-chart-card__link:focus-visible {
 	height: 100%;
 	object-fit: contain;
 }
-.docs-thumbnail > img,
-.docs-report-preview__viewport img {
+.docs-thumbnail > img {
 	display: block;
 	width: 100%;
 	height: 100%;
 	object-fit: cover;
 	object-position: top left;
-}
-.docs-report-preview__viewport > a {
-	display: block;
-	height: 100%;
 }
 /* The typography sample is the one live frame: shown once the docs script has scaled it. */
 .docs-thumbnail iframe {
@@ -1844,6 +1859,29 @@ body.docs-page .docs-feedback__form:not([hidden]) {
 	body.docs-page {
 		font-size: 1rem;
 	}
+	/* The home's two buttons share a row on a phone, so the prompt and the first report come
+	   sooner. */
+	.docs-layout.docs-layout--doors .docs-actions {
+		gap: 0.5rem;
+	}
+	.docs-layout.docs-layout--doors .docs-button {
+		padding: 0.45rem 0.7rem;
+		font-size: 0.8rem;
+	}
+	.docs-layout.docs-layout--doors .rv-report__lede {
+		font-size: 1rem;
+	}
+	.docs-layout.docs-layout--doors .rv-report__body > p:first-child {
+		margin-bottom: 0.5rem;
+		font-size: 0.95rem;
+	}
+	.docs-layout.docs-layout--doors .rv-report__body pre {
+		padding: 0.75rem 1rem;
+		font-size: 0.7rem;
+	}
+	.docs-layout.docs-layout--doors .rv-report__body > h2 {
+		margin-top: 1.75rem;
+	}
 	body.docs-page .rv-report__body {
 		font-size: 1rem;
 	}
@@ -1996,4 +2034,223 @@ body.docs-page .docs-feedback__form:not([hidden]) {
 		color: var(--soft);
 		font: 600 0.75rem / 1.4 var(--font-ui);
 	}
+}
+
+/* ------------------------------------------------------------------ the result frame, and the Tables family */
+
+/* A result frame (`result table` in a docs page) shows one block twice: live on top, and the text
+   that makes it under it, folded when it is long. Its markup comes from one fence, so the two
+   cannot differ. A frame marked `wide` uses the column the way the galleries do. */
+body.docs-page .rv-report__body > :is(.docs-result--wide, .docs-wide, .docs-anatomy, .docs-table-styles, .docs-table-grid) {
+	max-width: none;
+}
+.docs-result {
+	margin: 1.5rem 0 2.5rem;
+}
+.docs-result__live > :first-child {
+	margin-top: 0;
+}
+.docs-result__live > .rv-table {
+	margin-bottom: 0;
+}
+.docs-result__live > .rv-table + p {
+	margin-top: 0.75rem;
+}
+.docs-result__source {
+	margin-top: 0.75rem;
+}
+body.docs-page .rv-report__body .docs-result .docs-code {
+	max-width: none;
+	margin: 0.5rem 0 0.75rem;
+}
+.docs-result__fold > summary {
+	display: flex;
+	align-items: center;
+	gap: 0.6rem;
+	padding: 0.6rem 0;
+	border-top: 1px solid var(--rule);
+	color: var(--soft);
+	font: 500 0.875rem / 1.4 var(--font-ui);
+}
+.docs-result__fold > summary::before {
+	content: "";
+	flex: none;
+	width: 0.4rem;
+	height: 0.4rem;
+	border-right: 1.5px solid currentColor;
+	border-bottom: 1.5px solid currentColor;
+	transform: rotate(-45deg);
+	transition: transform 160ms var(--ease-out);
+}
+.docs-result__fold[open] > summary::before {
+	transform: rotate(45deg);
+}
+.docs-result__fold > summary:hover {
+	color: var(--ink);
+}
+.docs-result__lines {
+	font: 400 0.78rem / 1.4 var(--font-mono);
+}
+body.docs-page .rv-report__body .docs-result__play {
+	display: inline-block;
+	margin: 0 0 0.25rem;
+	font: 500 0.875rem / 1.4 var(--font-ui);
+}
+
+/* The anatomy: a real render with its callouts drawn over it, and a key in text under it. */
+.docs-anatomy {
+	margin: 1.75rem 0 2rem;
+}
+.docs-anatomy {
+	overflow-x: auto;
+}
+.docs-anatomy img {
+	display: block;
+	width: 100%;
+	min-width: 44rem;
+	height: auto;
+	border: 1px solid var(--rule);
+	border-radius: var(--r-panel);
+	background: var(--paper-2);
+}
+
+/* The first-report guide's picture of a finished report: one real first screen at the column's
+   width, with the sentence that names it under it. */
+.docs-finished {
+	margin: 1.5rem 0 2.25rem;
+}
+.docs-finished img {
+	display: block;
+	width: 100%;
+	height: auto;
+	border: 1px solid var(--rule);
+	border-radius: var(--r-panel);
+	background: var(--paper-2);
+}
+.docs-finished figcaption {
+	margin-top: 0.5rem;
+	color: var(--soft);
+	font: 500 0.8125rem / 1.4 var(--font-ui);
+}
+
+/* The closing table in three styles: the same source, three crops of its real render. */
+.docs-table-styles {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 1rem;
+	margin: 1.5rem 0 2.5rem;
+}
+.docs-table-styles figure {
+	margin: 0;
+}
+.docs-table-styles img {
+	display: block;
+	width: 100%;
+	height: auto;
+	border: 1px solid var(--rule);
+	border-radius: var(--r-panel);
+}
+.docs-table-styles figcaption {
+	margin-top: 0.4rem;
+	color: var(--soft);
+	font: 500 0.8125rem / 1.4 var(--font-ui);
+}
+@media (max-width: 699px) {
+	.docs-table-styles {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+/* The Tables gallery: a row for each example, what the reader learns beside a crop of the real
+   table at the size its numbers read. The crop is a picture drawn at twice its size, laid out at
+   its own: on a phone it scrolls inside its frame rather than shrinking out of reach. */
+.docs-table-grid {
+	margin: 2rem 0 3.5rem;
+	border-top: 1px solid var(--rule);
+}
+.docs-table-card {
+	border-bottom: 1px solid var(--rule);
+}
+body.docs-page .docs-table-card__link {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 43rem);
+	gap: 2.5rem;
+	align-items: start;
+	padding: 1.75rem 0.5rem;
+	color: var(--soft);
+	text-decoration: none;
+	transition: background-color 160ms var(--ease-out);
+}
+body.docs-page .docs-table-card__link:hover {
+	background: var(--panel);
+	color: var(--soft);
+}
+body.docs-page .docs-table-card__link:focus-visible {
+	outline-offset: -3px;
+	border-radius: 0;
+}
+body.docs-page .rv-report__body .docs-table-card h3 {
+	max-width: none;
+	margin: 0;
+	color: var(--ink-strong);
+	font: 600 1.35rem / 1.15 var(--font-display);
+	letter-spacing: -0.025em;
+	text-wrap: balance;
+	transition: color 160ms var(--ease-out);
+}
+body.docs-page .rv-report__body .docs-table-card__link:hover h3 {
+	color: var(--blue-ink);
+}
+body.docs-page .rv-report__body .docs-table-card p {
+	max-width: 32rem;
+	margin: 0.6rem 0 0;
+	font-size: 0.95rem;
+	line-height: 1.5;
+}
+body.docs-page .rv-report__body .docs-table-card p.docs-table-card__open {
+	margin-top: 1rem;
+	color: var(--blue-ink);
+	font: 600 0.875rem / 1.4 var(--font-ui);
+}
+.docs-table-card__picture {
+	display: flex;
+	justify-content: center;
+	overflow-x: auto;
+	border: 1px solid var(--rule);
+	border-radius: var(--r-panel);
+	background: var(--paper);
+}
+body.docs-page .docs-table-card__picture img {
+	display: block;
+	flex: none;
+	max-width: 100%;
+	height: auto;
+}
+@media (max-width: 899px) {
+	body.docs-page .docs-table-card__link {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 1.1rem;
+	}
+	.docs-table-card__picture {
+		justify-content: flex-start;
+	}
+	body.docs-page .docs-table-card__picture img {
+		max-width: none;
+	}
+}
+
+/* The Tables overview opens with its table: its two actions sit close under the sentence and the
+   table close under them, so the table starts inside the first screen. */
+.docs-layout--wide:has(.rv-report__body > .docs-actions:first-child) .rv-report__header {
+	margin-bottom: 1.1rem;
+}
+.docs-layout--wide .rv-report__body > .docs-actions:first-child {
+	margin-top: 0;
+	margin-bottom: 1.25rem;
+}
+.docs-layout--wide .rv-report__body > .docs-actions:first-child + .docs-wide .docs-result {
+	margin-top: 0;
+}
+.docs-layout--wide .rv-report__body > .docs-actions:first-child + .docs-wide > .rv-columns:first-child {
+	margin-top: 0;
 }

@@ -568,8 +568,17 @@ try {
       }));
       assert.deepEqual(above, [], `${name} ${route} has an overline or overlapping text above a heading`);
       if (route.startsWith('/docs/examples/')) {
-        await settledCharts(page, 1);
-        assert.equal(await page.locator('figure[data-rv-chart] canvas.rv-chart__canvas').count(), 1, `${name} ${route} mounts its time-series example under the site policy`);
+        // A chart example mounts its one time-series chart. A table example is a page whose source holds
+        // no chart block: it shows its table with rows, and no chart is waited for.
+        const source = join(root, 'docs/public/examples', route.split('/')[3], 'page.md');
+        const tableExample = existsSync(source) && !/^```(?:result )?chart\b/m.test(readFileSync(source, 'utf8'));
+        if (tableExample) {
+          assert.ok(await page.locator('.rv-table table tbody tr').count() >= 1, `${name} ${route} shows its table example with rows`);
+          assert.equal(await page.locator('figure[data-rv-chart]').count(), 0, `${name} ${route} is a table example and holds no chart`);
+        } else {
+          await settledCharts(page, 1);
+          assert.equal(await page.locator('figure[data-rv-chart] canvas.rv-chart__canvas').count(), 1, `${name} ${route} mounts its time-series example under the site policy`);
+        }
       }
       if (route === '/showcase/openai-vs-anthropic/') {
         // The report frame fills its pane: the closed comparison pane takes no room (STY-60).
@@ -770,7 +779,7 @@ try {
         notes: [...document.querySelectorAll('.proof__note')].map(text),
         excerpts: [...document.querySelectorAll('.proof__excerpt')].map(text),
         pips: [...document.querySelectorAll('.pip-slot')].map(slot => ({ pip: (slot as HTMLElement).dataset.pip, clip: (slot as HTMLElement).dataset.clip, hidden: slot.getAttribute('aria-hidden'), still: slot.querySelector('img')?.getAttribute('src'), in: slot.closest('.sheet--source, .brand__file, .close__sheet')?.className.split(' ')[0] })),
-        brand: (slot => slot && { file: text(slot.querySelector('.brand__file pre code'))?.startsWith('# Your Company Name Inc.'), page: slot.querySelector('.brand__page img')?.getAttribute('src'), before: !!(slot.compareDocumentPosition(document.querySelector('.voices__label')!) & Node.DOCUMENT_POSITION_FOLLOWING) })(document.querySelector('.brand-slot[data-brand]')),
+        brand: (slot => slot && { file: text(slot.querySelector('.brand__file pre code'))?.startsWith('# Tidewell Health:'), page: slot.querySelector('.brand__page img')?.getAttribute('src'), before: !!(slot.compareDocumentPosition(document.querySelector('.voices__label')!) & Node.DOCUMENT_POSITION_FOLLOWING) })(document.querySelector('.brand-slot[data-brand]')),
         lede: text(document.querySelector('.voices__head p')),
         rowLabel: text(document.querySelector('.voices__label')),
         eco: [...document.querySelectorAll('#ecosystem .eco__card h3')].map(heading => ({
@@ -799,7 +808,7 @@ try {
         chartCount: document.querySelector('.element--charts [data-chart-count]')?.textContent ?? null,
         chartsLink: document.querySelector('.element--charts > p a')?.getAttribute('href') ?? null,
         chartsLinkText: text(document.querySelector('.element--charts > p a')),
-        specimens: { lines: document.querySelectorAll('.spec-chart--wide polyline').length, rows: document.querySelectorAll('.spec-table tbody tr').length, colours: document.querySelectorAll('.spec-colour li').length },
+        specimens: { lines: document.querySelectorAll('.spec-chart--wide polyline').length, rows: document.querySelectorAll('.spec-table tbody tr').length, bars: document.querySelectorAll('.spec-table td.spec-table__bar').length, marks: document.querySelectorAll('.spec-table td b').length, band: document.querySelectorAll('.spec-table tr.spec-table__band').length, colours: document.querySelectorAll('.spec-colour li').length },
         elementsMore: (link => link && { text: text(link), href: link.getAttribute('href') })(document.querySelector('.best__more a')),
         close: { note: text(document.querySelector('.close__note')), open: text(document.querySelector('.close__open')), updates: text(document.querySelector('.updates__label')), formInside: !!document.querySelector('.updates #interest-form'), fields: [...document.querySelectorAll<HTMLInputElement>('#interest-form input:not([tabindex="-1"])')].map(input => input.type), terms: !!document.querySelector('.updates__terms a[href="/privacy"]') },
         removed: ['#how', '#why', '#flagship', '.signup', '.workflow', '.why'].filter(selector => document.querySelector(selector)),
@@ -889,7 +898,8 @@ try {
     }
     // The best elements are named, each with a specimen from the example's data (Daniel, 9 Nov), not a report in a frame.
     assert.deepEqual(story.elements, ['Charts', 'Metrics', 'Callouts', 'Tables', 'Images', 'Typography', 'Colour', 'And more']);
-    assert.deepEqual(story.specimens, { lines: 4, rows: 4, colours: 5 });
+    // The Tables card shows what a table does today (DRAFT-54): a bar behind each gain, one bold mark and one band of two rows.
+    assert.deepEqual(story.specimens, { lines: 4, rows: 4, bars: 4, marks: 1, band: 2, colours: 5 });
     // The home page says RichView draws with its own charting library and how many chart types it has (Daniel, 16 Nov).
     // The number is the registry's, written in by the build and never typed (DEL-18): the docs' home states the same
     // one, and it is the chart gallery's list plus the flow chart and the pivot table, which sit under their elements.
@@ -909,7 +919,7 @@ try {
     assert.deepEqual(story.close, { note: "Of course, you won't be doing any of this: it's for your agent.", open: 'RichView is open source and MIT licensed.', updates: installEnabled ? 'Get release updates.' : 'Coming soon.', formInside: true, fields: ['email'], terms: true });
     assert.deepEqual(story.removed, [], 'the how, why, flagship and sign-up sections are gone');
     assert.deepEqual(story.header, siteMode.header);
-    assert.deepEqual(story.headerDestinations, ['/docs/install', '/docs/'], 'Docs opens installation and Gallery opens reports');
+    assert.deepEqual(story.headerDestinations, ['/docs/', '/docs/#reports'], 'Docs opens the docs home and Gallery opens the reports on it');
     assert.equal(story.frames, 0, 'the best elements are named, not a report in a frame');
     // Homepage section titles and the workflow labels sit above their content, including on tablets.
     for (const width of [390, 960, 1280]) {
@@ -948,6 +958,34 @@ try {
         assert.ok(text.size >= 9, `the Charts card writes "${text.text}" at ${text.size.toFixed(1)}px at ${width}px`);
         assert.ok(text.left >= -0.5 && text.right >= -0.5, `"${text.text}" leaves the Charts card's chart at ${width}px (${text.left.toFixed(1)}px, ${text.right.toFixed(1)}px)`);
       }
+    }
+    // The Charts card's chart is live (DRAFT-57): as the reader nears the card the public chart package draws the same rows
+    // over the drawing, with no action buttons, without moving the card, and pointing at it gives the product's readout.
+    {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      const card = page.locator('.element--charts');
+      const before = (await card.boundingBox())!.height;
+      await card.scrollIntoViewIfNeeded();
+      await page.waitForSelector('.element--charts .element__spec[data-live] .spec-chart__live canvas', { timeout: 60_000 });
+      const live = await page.evaluate(() => {
+        const holder = document.querySelector<HTMLElement>('.spec-chart__live')!;
+        const drawing = document.querySelector<SVGSVGElement>('.spec-chart--wide')!;
+        return {
+          buttons: holder.querySelectorAll('.rv-chart__actions, .rv-chart__action').length,
+          hidden: holder.getAttribute('aria-hidden'),
+          drawing: getComputedStyle(drawing).visibility,
+          overflow: holder.getBoundingClientRect().bottom - drawing.getBoundingClientRect().bottom,
+        };
+      });
+      assert.deepEqual({ buttons: live.buttons, hidden: live.hidden, drawing: live.drawing }, { buttons: 0, hidden: null, drawing: 'hidden' }, 'the live chart replaces the drawing with no action buttons');
+      assert.ok(live.overflow <= 1, `the live chart stands ${live.overflow.toFixed(1)}px below the drawing it replaces`);
+      assert.equal((await card.boundingBox())!.height, before, 'the live chart does not move the card');
+      const frame = (await page.locator('.spec-chart__live .rv-chart__frame').boundingBox())!;
+      await page.mouse.move(frame.x + frame.width * 0.6, frame.y + frame.height * 0.45);
+      await page.waitForSelector('.spec-chart__live .rv-chart__readout:not([hidden])', { timeout: 10_000 });
+      const readout = await page.locator('.spec-chart__live .rv-chart__readout').textContent();
+      assert.ok(/Asia|Africa|Americas|Europe/.test(readout ?? ''), `the readout names a region: ${readout}`);
+      await page.mouse.move(0, 0);
     }
     // Pages of the styles row stand still and show no scroll bar: each frame is wider than its page by more than its own bar.
     await page.locator('#styles').scrollIntoViewIfNeeded();

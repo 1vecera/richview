@@ -269,3 +269,54 @@ test("the test binaries of a cargo test run are read from its Running lines", ()
 		"/target/debug/deps/richview-00112233445566ff",
 	]);
 });
+
+test("fast plans the News parity sequence for a change the Publish server or the renderer can carry into it, and for nothing else", async t => {
+	mkdirSync("tmp", { recursive: true });
+	const cwd = mkdtempSync(join(process.cwd(), "tmp/fast-parity-"));
+	t.after(() => rmSync(cwd, { recursive: true, force: true }));
+	const put = (file: string, source: string) => {
+		mkdirSync(dirname(join(cwd, file)), { recursive: true });
+		writeFileSync(join(cwd, file), source);
+	};
+	// The real edges: the Publish server and the builder build against core; the site crate is not among their dependencies.
+	const crates: [string, string, string[]][] = [
+		["richview-core", "crates/richview-core", []],
+		["richview-publish-server", "crates/richview-publish-server", ["richview-core"]],
+		["richview-publish", "crates/richview-publish", ["richview-core", "richview-publish-server"]],
+		["richview-site", "crates/richview-site", ["richview-core"]],
+	];
+	put("Cargo.toml", `[workspace]\nresolver = "3"\nmembers = [${crates.map(([, dir]) => `"${dir}"`).join(", ")}]\n`);
+	for (const [name, dir, deps] of crates) {
+		const deplines = deps.map(dep => `${dep} = { path = "../${dep}" }`).join("\n");
+		put(`${dir}/Cargo.toml`, `[package]\nname = "${name}"\nversion = "0.0.0"\nedition = "2024"\n${deps.length ? `[dependencies]\n${deplines}\n` : ""}`);
+		put(`${dir}/src/lib.rs`, "pub fn value() -> u8 { 1 }\n");
+	}
+	put("crates/richview-publish-server/src/routes.rs", "pub fn embed_style() -> &'static str { \".rv-report__footer\" }\n");
+	put("cloudflare/publish/adapter.ts", "export const adapter = 1;\n");
+	put("publications/news/site.yaml", "title: News\n");
+	const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "-c", "commit.gpgsign=false", ...args], { cwd, encoding: "utf8", stdio: "pipe" }).trim();
+	git("init", "-q"); git("add", "."); git("commit", "-qm", "Base");
+	const base = git("rev-parse", "HEAD");
+	const planFor = async (file: string, source: string) => {
+		put(file, source);
+		const lines: string[] = [];
+		const log = t.mock.method(console, "log", (...args: unknown[]) => lines.push(args.join(" ")));
+		try { assert.equal(await fastGate({ cwd, target: join(cwd, "protocol-cache"), base, plan: true }), 0); } finally { log.mock.restore(); }
+		git("checkout", "-q", "--", ".");
+		return lines.join("\n");
+	};
+	// The 7 December miss: one selector added to the embed hide rule in the Publish server's routes passed fast and failed the next full's parity step.
+	const routes = await planFor("crates/richview-publish-server/src/routes.rs", "pub fn embed_style() -> &'static str { \".rv-report__footer,.rv-footer\" }\n");
+	assert.match(routes, /publish parity \(the publish-tests step[^)]*\): richview-publish-server and richview-publish affected/, routes);
+	// A renderer change reaches it through the crates that build against core.
+	const core = await planFor("crates/richview-core/src/lib.rs", "pub fn value() -> u8 { 2 }\n");
+	assert.match(core, /publish parity .*: richview-publish-server and richview-publish affected/, core);
+	// A Worker change runs the Worker tests inside the sequence, not a second time as the Worker suite.
+	const worker = await planFor("cloudflare/publish/adapter.ts", "export const adapter = 2;\n");
+	assert.match(worker, /publish parity .*: cloudflare\/publish\/adapter\.ts changed/, worker);
+	assert.ok(!worker.includes("tools: publish-worker"), worker);
+	const news = await planFor("publications/news/site.yaml", "title: News 2\n");
+	assert.match(news, /publish parity .*: publications\/news\/site\.yaml changed/, news);
+	const site = await planFor("crates/richview-site/src/lib.rs", "pub fn value() -> u8 { 2 }\n");
+	assert.ok(!site.includes("publish parity"), site);
+});

@@ -3,6 +3,7 @@
 //! FEA-SF-43, ARC-43). Every page wears the site header and footer (FEA-SF-28).
 use crate::{Result, chrome};
 mod commands;
+mod frames;
 mod previews;
 mod public;
 mod readings;
@@ -33,17 +34,17 @@ use std::{
 /// The task guides, in the sidebar's order, which the pager follows: file stem under `docs/`,
 /// label.
 const GUIDES: &[(&str, &str)] = &[
-    ("index", "Report gallery"),
+    ("index", "Docs"),
     ("elements", "Elements gallery"),
     ("playground", "Playground guide"),
-    ("install", "Install"),
-    ("updating", "Update the CLI"),
+    ("install", "Install and update"),
     ("first-report", "Your first report"),
     ("cli", "Command line"),
-    ("mcp", "MCP"),
+    ("mcp", "Connect your agent"),
     ("vscode", "VS Code"),
     ("styles", "Styles & your brand"),
     ("backgrounds", "Backgrounds"),
+    ("footers", "Footers"),
     ("export", "Export HTML & PDF"),
     ("publishing", "Publish: walkthrough"),
     ("online-editor", "Edit a report online"),
@@ -53,7 +54,13 @@ const GUIDES: &[(&str, &str)] = &[
     ("style-yaml", "Style YAML reference"),
     ("authoring", "Rich Markdown"),
     ("blocks", "Blocks & media"),
-    ("tables", "Dense tables"),
+    ("tables", "Tables"),
+    ("tables-build", "Build a table"),
+    ("tables-structure", "Structure"),
+    ("tables-numbers", "Numbers"),
+    ("tables-emphasis", "Emphasis"),
+    ("tables-readers", "Readers and phone"),
+    ("sketches", "Sketches"),
     ("chart-reference", "Charts & interaction"),
     ("data", "Data & connectors"),
     ("storage", "Asset storage"),
@@ -231,6 +238,32 @@ const TIME_SERIES: [&str; 3] = [
     "de-power-15min",
 ];
 
+/// The example tables of the Tables family, each a folder under `docs/public/examples/` with its
+/// copyable `report.rmd`, its `data/`, the page's text in `page.md` and the pictures the
+/// overview's cards use. The page and the overview both show the report's own table, so the
+/// source a reader copies is the table they saw.
+const TABLE_EXAMPLES: [&str; 3] = [
+    "twenty-economies",
+    "premier-league-2023-24",
+    "growth-by-region",
+];
+
+/// The report the overview's anatomy picture is taken from: a real table, with no page of its own.
+const TABLE_ANATOMY: &str = "anatomy";
+
+/// The folders of `docs/public/examples/` that hold a report and its data and no page of their
+/// own: what the overview's anatomy and the feature pages' tables read, and their readers download.
+const TABLE_DATA: [&str; 4] = [TABLE_ANATOMY, "sp500-monthly", "big-tech", "table-scopes"];
+
+/// The feature pages of the Tables family, which follow the overview.
+const TABLE_PAGES: [&str; 5] = [
+    "tables-build",
+    "tables-structure",
+    "tables-numbers",
+    "tables-emphasis",
+    "tables-readers",
+];
+
 /// The elements a report is made of, as the elements gallery overviews them: the heading's
 /// anchor on that page and the label. The sidebar lists them under the gallery: charts and
 /// flow charts open their own pages, the others move the reader within the page.
@@ -279,13 +312,13 @@ pub fn chart_count(root: &Path) -> Result<usize> {
 /// The sidebar's groups of guides; the galleries and the playground have their own entries.
 const HOW_TO: &[&str] = &[
     "install",
-    "updating",
     "first-report",
     "cli",
     "mcp",
     "vscode",
     "styles",
     "backgrounds",
+    "footers",
     "export",
     "publishing",
     "online-editor",
@@ -297,6 +330,7 @@ const NITTY_GRITTY: &[&str] = &[
     "authoring",
     "blocks",
     "tables",
+    "sketches",
     "chart-reference",
     "data",
     "storage",
@@ -369,8 +403,10 @@ pub fn stage(root: &Path, dist: &Path, public: &Path, flags: BuildFlags) -> Resu
                 "{{agent-prompt}}",
                 chrome::agent_prompt(flags.install_enabled),
             );
-        source = source.replace("{{make-own}}", if flags.install_enabled { "[Install RichView](https://richview.ai/docs/install), then [make your first report](https://richview.ai/docs/first-report). Your agent writes the source; you review the story." } else { "[Try the playground](https://richview.ai/playground) now. The hosted native installer is not available yet." });
         richview_app::reference::validate_cli_examples(&source)?;
+        if stem == "tables" {
+            source = table_examples_in(root, &source)?;
+        }
         let mut source = if stem == "tools" {
             richview_app::reference::tools_guide(&source)?
         } else if stem == "style-yaml" {
@@ -427,11 +463,26 @@ pub fn stage(root: &Path, dist: &Path, public: &Path, flags: BuildFlags) -> Resu
                 options.data.insert(key, value);
             }
             render_page_with_options(&source, stem, Place::Guide(stem), &charts, &options, flags)?
+        } else if stem == "tables" || TABLE_PAGES.contains(&stem) {
+            let options = tables_options(root)?;
+            render_page_with_options(&source, stem, Place::Guide(stem), &charts, &options, flags)?
+        } else if stem == "first-report" {
+            let options = example_options(root, START_DATA.into_iter())?;
+            render_page_with_options(&source, stem, Place::Guide(stem), &charts, &options, flags)?
         } else {
             render_page(&source, stem, Place::Guide(stem), &charts, flags)?
         };
         fs::write(docs.join(format!("{stem}.html")), html)?;
-        fs::write(docs.join(format!("{stem}.md")), source)?;
+        // Agents read the Markdown twin: a result frame there is its source alone.
+        let twin = frames::plain(&source)?;
+        fs::write(
+            docs.join(format!("{stem}.md")),
+            if stem == "tables" || TABLE_PAGES.contains(&stem) {
+                previews::table_twin(&twin)
+            } else {
+                twin
+            },
+        )?;
     }
     fs::copy(
         root.join("packages/charts-js/schema/chart.v1.schema.json"),
@@ -440,6 +491,8 @@ pub fn stage(root: &Path, dist: &Path, public: &Path, flags: BuildFlags) -> Resu
     reference::stage(root, &docs, &charts, flags)?;
     stage_gallery(root, public, &docs, &charts, flags)?;
     stage_time_series(root, &docs, &charts, flags)?;
+    stage_table_examples(root, &docs, &charts, flags)?;
+    stage_start_examples(root, &docs)?;
     let sql = docs.join("examples/sql");
     for name in [
         "report.rmd",
@@ -784,56 +837,31 @@ fn grammar_label(grammar: richview_core::StyleGrammar) -> String {
         Grammar::BrandLogo => "Report-relative image file".into(),
         Grammar::Step => "`xsmall`, `small`, `medium`, `large` or `xlarge`".into(),
         Grammar::Preset => "Preset name".into(),
+        Grammar::Footer => "A mapping of `name`, `link`, `size`, `address`, `contact`, `sections` and `legal`, or one word, small or big".into(),
     }
 }
 
-/// Each report on the Reports page: a picture of its first chart, drawn by the build from the
-/// report, which opens the live report like the button under it. The two block tours embed their
-/// complete export, which no picture can stand for.
+/// The live reports a docs page embeds, each named by a `{{report:name}}` line: the two block
+/// tours embed their complete export and the slides example its deck, which no picture can stand
+/// for. A report shown as a picture is a card of the docs home's grid, not a frame.
 fn report_frames(html: &str) -> String {
     let mut html = html.to_owned();
-    let picture = |name: &str, title: &str, live: &str| {
-        format!(
-            "<div class=\"docs-report-preview__viewport\"><a href=\"{live}\">{}</a></div>",
-            previews::picture_img(
-                &previews::picture_src(
-                    &format!("report-{name}"),
-                    previews::style(name),
-                    previews::PAGE
-                ),
-                title,
-                previews::PAGE
-            )
-        )
-    };
-    // The flagship opens on its showcase page, where the reader can switch its style.
-    let url = previews::FLAGSHIP_URL;
-    html = html.replace(
-        &format!("<p>{{{{report:{}}}}}</p>", previews::FLAGSHIP),
-        &format!(
-            "<div class=\"docs-report-preview\">{}<div class=\"docs-actions\"><a class=\"docs-button\" href=\"{url}\">Open live report</a><a class=\"docs-button docs-button--secondary\" href=\"{url}report.rmd\">Rich Markdown source</a><a href=\"{url}ledger/sources.csv\">Sources</a></div></div>",
-            picture(previews::FLAGSHIP, previews::FLAGSHIP_TITLE, url)
-        ),
-    );
-    for &(name, _) in REPORTS {
+    for &(name, _) in REPORTS
+        .iter()
+        .filter(|(name, _)| live_report_preview(name) || *name == SLIDES_REPORT)
+    {
         let marker = format!("<p>{{{{report:{name}}}}}</p>");
         let url = format!("/docs/gallery/{name}");
         let source_file = gallery_source(name);
         let live = format!("{url}/Rendered/{}", site_route(gallery_page(name)));
-        let preview = if live_report_preview(name) {
-            format!(
-                "<iframe loading=\"lazy\" title=\"Live report: {name}\" src=\"{live}\" sandbox=\"allow-scripts allow-downloads\"></iframe>"
-            )
-        } else if name == SLIDES_REPORT {
+        let preview = if name == SLIDES_REPORT {
             format!(
                 "<div class=\"docs-report-preview__viewport docs-report-preview__viewport--slides\"><iframe loading=\"lazy\" title=\"Live slides: {name}\" src=\"{live}\" sandbox=\"allow-scripts allow-downloads\"></iframe></div>"
             )
         } else {
-            let title = previews::REPORT_CARDS
-                .iter()
-                .find(|(card, _, _)| *card == name)
-                .map_or(name, |(_, title, _)| title);
-            picture(name, title, &live)
+            format!(
+                "<iframe loading=\"lazy\" title=\"Live report: {name}\" src=\"{live}\" sandbox=\"allow-scripts allow-downloads\"></iframe>"
+            )
         };
         let (open, source_label) = if name == SLIDES_REPORT {
             ("Open the live deck", "Rich Slides source")
@@ -1335,6 +1363,24 @@ fn interactions(root: &Path, docs: &Path, options: &mut RenderOptions) -> Result
     ))
 }
 
+/// `with` where the report's small footer stands. A docs page ends with the site's footer, so the
+/// report's own "Made with RichView" line would be a second one; the pager and the feedback take
+/// its place, or the end of the article when the report has none.
+fn in_place_of_report_footer(html: &str, with: &str) -> String {
+    let open = "<footer class=\"rv-footer rv-footer--small\">";
+    let close = "</footer>";
+    if let Some(start) = html.find(open)
+        && let Some(len) = html[start..].find(close)
+    {
+        return format!(
+            "{}{with}{}",
+            &html[..start],
+            &html[start + len + close.len()..]
+        );
+    }
+    html.replacen("</article>", &format!("{with}</article>"), 1)
+}
+
 /// The report without its own bar (FEA-RP-03 as amended), for a docs page that wraps the report
 /// under the site's header.
 fn without_brand_bar(html: &str) -> String {
@@ -1600,6 +1646,158 @@ fn stage_time_series(
     Ok(())
 }
 
+/// A result frame for the table of `docs/public/examples/<name>/report.rmd`: the report's own
+/// fence and its source note, so the page's live table and the source beside it are the text a
+/// reader downloads.
+fn example_frame(root: &Path, name: &str, options: &str) -> Result<String> {
+    let report = fs::read_to_string(root.join(format!("docs/public/examples/{name}/report.rmd")))?;
+    let (body, note) = frames::first_fence(&report, "table")
+        .ok_or_else(|| format!("the example {name} needs a table block"))?;
+    let mut text = format!("```result table {options}\n{body}\n```\n");
+    if let Some(note) = note {
+        text.push_str(&format!("\n{note}\n"));
+    }
+    Ok(text)
+}
+
+/// A page's `{{table:<name>}}` paragraphs, each replaced by that example's result frame.
+fn table_examples_in(root: &Path, source: &str) -> Result<String> {
+    let mut text = String::with_capacity(source.len());
+    for line in source.split_inclusive('\n') {
+        let name = line
+            .trim_end()
+            .strip_prefix("{{table:")
+            .and_then(|rest| rest.strip_suffix("}}"));
+        match name {
+            Some(name) if TABLE_EXAMPLES.contains(&name) => {
+                text.push_str(&example_frame(root, name, "wide source=closed")?);
+            }
+            Some(name) => return Err(format!("{{{{table:{name}}}}} names no table example").into()),
+            None => text.push_str(line),
+        }
+    }
+    Ok(text)
+}
+
+/// The files of one folder of an example, by extension, in name order.
+fn example_files(folder: &Path, extension: &str) -> Result<Vec<PathBuf>> {
+    let mut files = Vec::new();
+    if folder.is_dir() {
+        for entry in fs::read_dir(folder)? {
+            let path = entry?.path();
+            if path.is_file() && path.extension().is_some_and(|found| found == extension) {
+                files.push(path);
+            }
+        }
+    }
+    files.sort();
+    Ok(files)
+}
+
+/// The options of the Tables overview: the data its live tables name, registered under the
+/// paths their reports use.
+fn tables_options(root: &Path) -> Result<RenderOptions> {
+    example_options(root, TABLE_EXAMPLES.into_iter().chain(TABLE_DATA))
+}
+
+/// The options of a guide whose live frames read the data of these example folders, registered
+/// under the paths their reports use.
+fn example_options<'a>(root: &Path, names: impl Iterator<Item = &'a str>) -> Result<RenderOptions> {
+    let mut options = documentation_options();
+    for name in names {
+        let folder = root.join("docs/public/examples").join(name).join("data");
+        for path in example_files(&folder, "csv")? {
+            let file = path
+                .file_name()
+                .and_then(|file| file.to_str())
+                .ok_or("a table example's data file needs a name")?;
+            let key = format!("data/{file}");
+            options
+                .report_folder
+                .as_mut()
+                .ok_or("the documentation options name a report folder")?
+                .files
+                .push(key.clone());
+            options.data.insert(key, fs::read_to_string(&path)?);
+        }
+    }
+    Ok(options)
+}
+
+/// Copy an example's report, its pictures and its data files into `folder` and return the
+/// report's text.
+fn copy_example(from: &Path, folder: &Path) -> Result<String> {
+    fs::create_dir_all(folder.join("data"))?;
+    let report = fs::read_to_string(from.join("report.rmd"))?;
+    fs::write(folder.join("report.rmd"), &report)?;
+    for path in example_files(from, "png")? {
+        fs::copy(
+            &path,
+            folder.join(path.file_name().ok_or("a picture needs a name")?),
+        )?;
+    }
+    for path in example_files(&from.join("data"), "csv")? {
+        fs::copy(
+            &path,
+            folder
+                .join("data")
+                .join(path.file_name().ok_or("data needs a name")?),
+        )?;
+    }
+    Ok(report)
+}
+
+/// The example folders whose data the first-report guide's live frames read: the starter that
+/// `richview init` writes and the NASA report.
+const START_DATA: [&str; 2] = ["first-report", "nasa-temp"];
+
+/// The examples the first-report guide lets a reader download, beside the picture it shows of
+/// the finished report: a folder under `docs/public/examples/`, staged at the address the guide
+/// links.
+const START_EXAMPLES: [&str; 1] = ["nasa-temp"];
+
+fn stage_start_examples(root: &Path, docs: &Path) -> Result<()> {
+    for name in START_EXAMPLES {
+        copy_example(
+            &root.join("docs/public/examples").join(name),
+            &docs.join("examples").join(name),
+        )?;
+    }
+    Ok(())
+}
+
+/// Stage the table examples: each report beside its data and pictures as a download, and the
+/// example's page, whose live table and source both come from the report's one table block.
+fn stage_table_examples(
+    root: &Path,
+    docs: &Path,
+    charts: &[ChartPage],
+    flags: BuildFlags,
+) -> Result<()> {
+    for name in TABLE_EXAMPLES.into_iter().chain(TABLE_DATA) {
+        let from = root.join("docs/public/examples").join(name);
+        let folder = docs.join("examples").join(name);
+        let report = copy_example(&from, &folder)?;
+        let file = folder.join("report.rmd");
+        if !TABLE_EXAMPLES.contains(&name) {
+            continue;
+        }
+        let page = fs::read_to_string(from.join("page.md"))?
+            .replace("{{table}}", &example_frame(root, name, "wide")?);
+        let (_, options) = richview_app::resolver::resolve_document_options_policy(
+            &report,
+            &file,
+            &[],
+            false,
+            false,
+        )?;
+        let html =
+            render_page_with_options(&page, name, Place::Example(name), charts, &options, flags)?;
+        fs::write(folder.join("index.html"), html)?;
+    }
+    Ok(())
+}
+
 /// The row of style links and the frame they fill: the page's example rendered by the site
 /// runtime in the chosen builtin style (FEA-SF-43). Without scripts the row stays hidden.
 fn style_frame(chart: &str) -> String {
@@ -1635,6 +1833,26 @@ fn background_frame() -> String {
     let first = previews::BACKGROUNDS[0].0;
     format!(
         "<div class=\"docs-styles docs-styles--backgrounds\"><p class=\"docs-styles__label\">The same report on each background</p><nav class=\"docs-styles__links\" aria-label=\"Background\">{links}</nav><iframe class=\"docs-styles__frame\" title=\"A short report on the chosen background\" sandbox=\"allow-scripts allow-downloads\" src=\"/docs/previews/backgrounds/{first}\"></iframe></div>"
+    )
+}
+
+/// The footers guide's switch: one short report with each footer, the first shown. The links carry
+/// `data-style-link`, so the docs runtime swaps the frame as it does for the styles.
+fn footer_frame() -> String {
+    let links: String = previews::FOOTERS
+        .iter()
+        .enumerate()
+        .map(|(index, (file, label, ..))| {
+            let current = if index == 0 { " aria-current=\"true\"" } else { "" };
+            format!(
+                "<a href=\"/docs/previews/footers/{file}\" data-preview-src=\"/docs/previews/footers/{file}\" data-style-link=\"footer-{file}\"{current}>{}</a>",
+                escape(label)
+            )
+        })
+        .collect();
+    let first = previews::FOOTERS[0].0;
+    format!(
+        "<div class=\"docs-styles docs-styles--footers\"><p class=\"docs-styles__label\">The same report with each footer</p><nav class=\"docs-styles__links\" aria-label=\"Footer\">{links}</nav><iframe class=\"docs-styles__frame\" title=\"A short report with the chosen footer\" sandbox=\"allow-scripts allow-downloads\" src=\"/docs/previews/footers/{first}\"></iframe></div>"
     )
 }
 
@@ -1694,10 +1912,10 @@ fn render_page(
     render_page_with_options(source, name, place, charts, &options, flags)
 }
 
-/// A docs page keeps its own contents column and has no reading bar, so the rendered report
-/// inside it turns its reading aids off (FEA-RP-63, FEA-RP-64).
+/// A docs page keeps its own contents column, so the rendered report inside it turns its table of
+/// contents off (FEA-RP-63).
 fn without_reading_aids(source: &str) -> String {
-    const OFF: &str = "toc: false\nprogress: false\n";
+    const OFF: &str = "toc: false\n";
     match source.strip_prefix("---\n") {
         Some(rest) => format!("---\n{OFF}{rest}"),
         None => format!("---\n{OFF}---\n\n{source}"),
@@ -1738,12 +1956,14 @@ fn render_page_with_options(
     flags: BuildFlags,
 ) -> Result<String> {
     let source = without_reading_aids(&public::source(source, flags)?);
+    let (source, result_frames) = frames::expand(&source)?;
     let source = source.as_str();
     let options = &docs_page_options(place, options);
     let rendered = richview_core::document::render(source, options)
         .map_err(|errors| format!("Documentation {name} failed: {errors:?}"))?;
     ensure_clean(name, &rendered.diagnostics)?;
     let (decorated, mut toc) = decorate(source, &rendered.html)?;
+    let decorated = frames::finish(&decorated, &result_frames)?;
     let decorated = replace_chart_demo_marker(source, &decorated, place)?;
     if place == Place::Gallery {
         toc.push_str("<details><summary>Chart types</summary>");
@@ -1778,7 +1998,15 @@ fn render_page_with_options(
     let decorated = decorated
         .replace("<p>{{typography}}</p>", &typography_switch())
         .replace("<p>{{background-comparison}}</p>", &background_frame())
-        .replace("<p>{{elements}}</p>", &previews::elements_grid());
+        .replace("<p>{{footer-comparison}}</p>", &footer_frame())
+        .replace("<p>{{elements}}</p>", &previews::elements_grid())
+        .replace("<p>{{table-actions}}</p>", &previews::table_actions())
+        .replace("<p>{{table-gallery}}</p>", &previews::table_gallery())
+        .replace("<p>{{table-anatomy}}</p>", &previews::table_anatomy())
+        .replace("<p>{{finished-report}}</p>", &previews::finished_report())
+        .replace("<p>{{table-styles}}</p>", &previews::table_styles())
+        .replace("<p>{{docs-wide}}</p>", "<div class=\"docs-wide\">")
+        .replace("<p>{{/docs-wide}}</p>", "</div>");
     if place == Place::Guide("elements") {
         for (anchor, label) in ELEMENTS {
             if !toc.contains(&format!("href=\"#{anchor}\"")) {
@@ -1813,6 +2041,8 @@ fn render_page_with_options(
         "class=\"docs-featured-grid docs-elements-grid\"",
         "class=\"docs-report-grid\"",
         "class=\"docs-styles docs-styles--type\"",
+        "class=\"docs-wide\"",
+        "docs-result--wide",
     ]
     .iter()
     .any(|class| decorated.contains(class));
@@ -1833,8 +2063,8 @@ fn render_page_with_options(
     );
     let actions = match place {
         Place::Report(name) => format!("<div class=\"docs-actions\"><a class=\"docs-button\" href=\"/docs/gallery/{name}/{}\">View source <span aria-hidden=\"true\">↗</span></a></div>", gallery_source(name)),
-        Place::Guide("index") if !flags.install_enabled => "<div class=\"docs-actions\"><a class=\"docs-button\" href=\"/playground\">Try in your browser <span aria-hidden=\"true\">↗</span></a><a class=\"docs-button docs-button--secondary\" href=\"/docs/first-report\">Read the first-report guide</a></div>".to_string(),
-        Place::Guide("index") => "<div class=\"docs-actions\"><a class=\"docs-button\" href=\"/docs/first-report\">Make your first report <span aria-hidden=\"true\">→</span></a><a class=\"docs-button docs-button--secondary\" href=\"/playground\">Try in your browser <span aria-hidden=\"true\">↗</span></a></div>".to_string(),
+        Place::Guide("index") if !flags.install_enabled => "<div class=\"docs-actions\"><a class=\"docs-button\" href=\"/playground\">Try it in your browser <span aria-hidden=\"true\">↗</span></a><a class=\"docs-button docs-button--secondary\" href=\"/docs/first-report\">Read the first-report guide</a></div>".to_string(),
+        Place::Guide("index") => "<div class=\"docs-actions\"><a class=\"docs-button\" href=\"/docs/first-report\">Make your first report <span aria-hidden=\"true\">→</span></a><a class=\"docs-button docs-button--secondary\" href=\"/playground\">Try it in your browser <span aria-hidden=\"true\">↗</span></a></div>".to_string(),
         _ => String::new(),
     };
     // The site's header is the page's header: the report's own bar would be a second one.
@@ -1856,21 +2086,12 @@ fn render_page_with_options(
             "<main class=\"rv-report__body\" id=\"guide-content\" tabindex=\"-1\">",
             1,
         );
+    let mut foot = String::new();
     if let Place::Guide(stem) = place {
-        html = html.replacen(
-            "<footer class=\"rv-report__footer\">",
-            &format!("{}<footer class=\"rv-report__footer\">", pager(stem)),
-            1,
-        );
+        foot.push_str(&pager(stem));
     }
-    html = html.replacen(
-        "<footer class=\"rv-report__footer\">",
-        &format!(
-            "{}<footer class=\"rv-report__footer\">",
-            feedback(place, flags, name)
-        ),
-        1,
-    );
+    foot.push_str(&feedback(place, flags, name));
+    html = in_place_of_report_footer(&html, &foot);
     if let Place::ChartType(chart) | Place::Featured(chart) = place {
         html = html.replacen(
             "<h2 id=\"source\">Source</h2>",
@@ -2150,6 +2371,11 @@ fn strip_report_policy(html: &str) -> String {
 }
 
 fn sidebar(place: Place, charts: &[ChartPage], flags: BuildFlags) -> String {
+    // A table example belongs to the Tables guide, which the sidebar marks.
+    let place = match place {
+        Place::Example(name) if TABLE_EXAMPLES.contains(&name) => Place::Guide("tables"),
+        other => other,
+    };
     let link = |url: &str, label: &str, current: bool| {
         format!(
             "<a href=\"{url}\"{}>{}</a>",
@@ -2161,14 +2387,15 @@ fn sidebar(place: Place, charts: &[ChartPage], flags: BuildFlags) -> String {
             escape(label)
         )
     };
-    let mut html = String::from(
-        "<nav class=\"docs-nav\" aria-label=\"Documentation\"><p class=\"docs-nav__group\">Gallery</p>",
-    );
+    // The docs home stands above the groups under the name the header link and the page use; the
+    // reports it shows are its children, so a report's page marks it too.
+    let mut html = String::from("<nav class=\"docs-nav\" aria-label=\"Documentation\">");
     html.push_str(&link(
         "/docs/",
-        "Reports",
+        "Docs",
         matches!(place, Place::Guide("index") | Place::Report(_)),
     ));
+    html.push_str("<p class=\"docs-nav__group\">Gallery</p>");
     // A flow chart's or a pivot table's page belongs to its element, not to the chart gallery.
     let own_element = match place {
         Place::ChartType(chart) => element_of(chart),
@@ -2267,7 +2494,20 @@ fn sidebar(place: Place, charts: &[ChartPage], flags: BuildFlags) -> String {
     html.push_str("</div></details></div>");
     guides(&mut html, REFERENCES);
     html.push_str("<p class=\"docs-nav__group\">Nitty-gritty</p>");
-    guides(&mut html, NITTY_GRITTY);
+    for (stem, label) in GUIDES
+        .iter()
+        .filter(|(stem, _)| NITTY_GRITTY.contains(stem))
+    {
+        html.push_str(&link(&guide_url(stem), label, place == Place::Guide(stem)));
+        // The Tables family's pages stand under its overview.
+        if *stem == "tables" {
+            html.push_str("<div class=\"docs-nav__sub\">");
+            for (page, label) in GUIDES.iter().filter(|(page, _)| TABLE_PAGES.contains(page)) {
+                html.push_str(&link(&guide_url(page), label, place == Place::Guide(page)));
+            }
+            html.push_str("</div>");
+        }
+    }
     html.push_str("<p class=\"docs-nav__group\">RichView Charts</p>");
     guides(&mut html, CHARTS);
     html.push_str("</nav>");
@@ -2341,6 +2581,69 @@ fn highlight(code: &str, language: &str) -> String {
     richview_core::highlight_html(code, HighlightLanguage::from_name(language))
 }
 
+/// Whether a `text` block is the agent prompt, which opens "Install RichView" while the installer is
+/// on and "If RichView is installed" while it is off (`chrome::agent_prompt`).
+fn is_agent_prompt(code: &str) -> bool {
+    code.starts_with("Install RichView") || code.starts_with("If RichView is installed")
+}
+
+/// Whether a `text` block shows a diagnostic: its first line is a level and a code, after an
+/// optional `file:line`, as the command line prints it.
+fn is_diagnostic(code: &str) -> bool {
+    let first = code.lines().next().unwrap_or_default();
+    let line = first
+        .split_once(' ')
+        .filter(|(place, _)| {
+            place
+                .rsplit_once(':')
+                .is_some_and(|(_, row)| !row.is_empty() && row.bytes().all(|b| b.is_ascii_digit()))
+        })
+        .map_or(first, |(_, rest)| rest);
+    ["error ", "warning ", "info "]
+        .iter()
+        .any(|level| line.starts_with(level))
+}
+
+/// The caption over a code block: what the reader is looking at, by its language and, for `text`,
+/// by what it holds. A diagnostic is told apart before the indentation rule, because the command
+/// line indents its `fix:` line and a report folder is also drawn with indented lines; a report
+/// shown as text, because it fails its check, opens with front matter.
+fn code_label<'a>(language: &'a str, hint: Option<&str>, code: &str) -> &'a str {
+    match language {
+        "sh" | "bash" => "Shell",
+        "powershell" => "PowerShell",
+        "rmd" => "Rich Markdown",
+        "rslide" => "Rich Slides",
+        "yaml" => "YAML",
+        "json" => "JSON",
+        "text" if hint == Some("output") => "Output",
+        "text" if hint == Some("prompt") => "Prompt",
+        "text" if is_diagnostic(code) => "Diagnostic",
+        "text" if code.starts_with("---\n") => "Rich Markdown",
+        "text" if code.contains("\n  ") => "Report folder",
+        "text" if is_agent_prompt(code) => "Agent prompt",
+        "text" => "Configuration",
+        _ => language,
+    }
+}
+
+/// Where the next fence of a language is drawn in `html`: its first `opening` outside a `code`
+/// block's figure. A `code` block draws its own `<pre>` in the same language and keeps its text.
+fn fence_opening(html: &str, opening: &str) -> Option<usize> {
+    let mut from = 0;
+    while let Some(at) = html[from..].find(opening) {
+        let start = from + at;
+        let in_code_block = html[..start]
+            .rfind("<figure class=\"rv-code")
+            .is_some_and(|figure| !html[figure..start].contains("</figure>"));
+        if !in_code_block {
+            return Some(start);
+        }
+        from = start + opening.len();
+    }
+    None
+}
+
 /// Wrap code samples, mark inline commands and link the page's second-level headings.
 fn decorate(source: &str, rendered: &str) -> Result<(String, String)> {
     let markdown = source
@@ -2349,15 +2652,17 @@ fn decorate(source: &str, rendered: &str) -> Result<(String, String)> {
         .map_or(source, |(_, body)| body);
     let mut html = rendered.to_owned();
     let mut block: Option<(String, String)> = None;
+    let mut hint: Option<String> = None;
     let mut heading: Option<String> = None;
     let mut toc = String::new();
     for event in Parser::new_ext(markdown, richview_core::document::MARKDOWN_OPTIONS) {
         match event {
             Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info))) => {
-                block = Some((
-                    info.split_whitespace().next().unwrap_or("text").to_owned(),
-                    String::new(),
-                ));
+                let mut words = info.split_whitespace();
+                block = Some((words.next().unwrap_or("text").to_owned(), String::new()));
+                // A `text` fence says what it holds in a second word: what a command printed, or a
+                // sentence to hand an agent. The first word stays the language the checks read.
+                hint = words.next().map(str::to_owned);
             }
             Event::Text(text) => {
                 if let Some((_, code)) = &mut block {
@@ -2376,26 +2681,14 @@ fn decorate(source: &str, rendered: &str) -> Result<(String, String)> {
                         continue;
                     }
                     let opening = format!("<pre><code class=\"language-{language}\">");
-                    let start = html
-                        .find(&opening)
+                    let start = fence_opening(&html, &opening)
                         .ok_or_else(|| format!("Missing documentation code block: {language}"))?;
                     let end = start
                         + html[start..]
                             .find("</code></pre>")
                             .ok_or("Unclosed documentation code block")?
                         + "</code></pre>".len();
-                    let label = match language.as_str() {
-                        "sh" | "bash" => "Shell",
-                        "powershell" => "PowerShell",
-                        "rmd" => "Rich Markdown",
-                        "rslide" => "Rich Slides",
-                        "yaml" => "YAML",
-                        "json" => "JSON",
-                        "text" if code.contains("\n  ") => "Report folder",
-                        "text" if code.starts_with("Install RichView") => "Agent prompt",
-                        "text" => "Configuration",
-                        _ => &language,
-                    };
+                    let label = code_label(&language, hint.as_deref(), &code);
                     let prose = language == "text" && label == "Agent prompt";
                     let code = highlight(&code, &language);
                     // A command's lines are elements, so a wrapped piece hangs under its line.
@@ -2866,11 +3159,11 @@ mod tests {
     fn docs_pages_turn_the_reports_reading_aids_off() {
         assert_eq!(
             without_reading_aids("---\ntitle: A\n---\n\nBody\n"),
-            "---\ntoc: false\nprogress: false\ntitle: A\n---\n\nBody\n"
+            "---\ntoc: false\ntitle: A\n---\n\nBody\n"
         );
         assert_eq!(
             without_reading_aids("Body\n"),
-            "---\ntoc: false\nprogress: false\n---\n\nBody\n"
+            "---\ntoc: false\n---\n\nBody\n"
         );
     }
 
@@ -2894,10 +3187,6 @@ mod tests {
             previews::FLAGSHIP_COVER
         )));
         assert!(root.join(previews::FLAGSHIP_COVER).is_file());
-        let html = report_frames("<p>{{report:openai-vs-anthropic}}</p>");
-        assert!(html.contains("href=\"/showcase/openai-vs-anthropic/\">Open live report</a>"));
-        assert!(html.contains("<a href=\"/showcase/openai-vs-anthropic/\"><img src=\"/docs/previews/report-openai-vs-anthropic/sleek-page.png\" alt=\"The Most Expensive Race Ever Run\" width=\"1000\" height=\"750\""));
-        assert!(!html.contains("{{report:"));
     }
 
     #[test]
@@ -3036,6 +3325,10 @@ mod tests {
         let reference = fs::read_to_string(docs.join("reference.html")).unwrap();
         assert!(reference.contains("<h2 id=\"charts\""));
         let first = fs::read_to_string(docs.join("first-report.md")).unwrap();
+        // The guide marks what a command printed and the sentence for an agent in their captions.
+        let first_page = fs::read_to_string(docs.join("first-report.html")).unwrap();
+        assert!(first_page.contains("<figcaption><span>Output</span>"));
+        assert!(first_page.contains("<figcaption><span>Prompt</span>"));
         let install = fs::read_to_string(docs.join("install.md")).unwrap();
         if !repository_public {
             assert!(!first.contains("github.com"));
@@ -3052,11 +3345,18 @@ mod tests {
             !enabled
         );
         let extension = fs::read_to_string(docs.join("vscode.md")).unwrap();
-        assert!(extension.contains("not on the Visual Studio Marketplace yet"));
+        assert!(extension.contains("is not on the Visual Studio Marketplace."));
 
         let index = fs::read_to_string(docs.join("index.html")).unwrap();
         assert!(!index.contains("{{report:"));
-        assert!(index.contains("/docs/gallery/longer-lives/Rendered/report\""));
+        // Each report is on the docs home once, as a card of the grid that opens its page.
+        assert_eq!(
+            index
+                .matches("href=\"/docs/gallery/longer-lives/\"")
+                .count(),
+            1
+        );
+        assert!(!index.contains("docs-report-preview"));
         assert!(index.contains("docs-layout--doors\""));
         let gallery = fs::read_to_string(docs.join("charts.html")).unwrap();
         let layout = gallery
@@ -3642,6 +3942,290 @@ mod tests {
         assert_eq!(rendered.html.matches("data-rv-payload>").count(), 2);
         // Each cue is a paragraph of its own, which the page turns into the cue line.
         assert_eq!(rendered.html.matches(&format!("<p>{CUE}")).count(), 2);
+    }
+
+    #[test]
+    fn every_table_example_report_renders_without_a_diagnostic_of_its_own() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for name in TABLE_EXAMPLES.into_iter().chain(TABLE_DATA) {
+            let folder = root.join("docs/public/examples").join(name);
+            let file = folder.join("report.rmd");
+            let report = fs::read_to_string(&file).unwrap();
+            let (_, options) = richview_app::resolver::resolve_document_options_policy(
+                &report,
+                &file,
+                &[],
+                false,
+                false,
+            )
+            .unwrap();
+            let rendered = richview_core::document::render(&report, &options).unwrap();
+            let own = &rendered.diagnostics;
+            assert!(own.is_empty(), "{name}: {own:?}");
+            assert!(
+                folder.join("thumbnail.png").is_file() || !TABLE_EXAMPLES.contains(&name),
+                "{name}: the overview's card needs its picture"
+            );
+        }
+    }
+
+    #[test]
+    fn the_first_report_guide_links_a_download_and_a_picture_that_are_staged() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let scratch = root.join("tmp");
+        fs::create_dir_all(&scratch).unwrap();
+        let output = tempfile::tempdir_in(scratch).unwrap();
+        stage_start_examples(&root, output.path()).unwrap();
+        let guide = fs::read_to_string(root.join("docs/public/first-report.md")).unwrap();
+        let folder = output.path().join("examples/nasa-temp");
+        for address in [
+            "https://richview.ai/docs/examples/nasa-temp/report.rmd",
+            "https://richview.ai/docs/examples/nasa-temp/data/annual.csv",
+        ] {
+            assert!(guide.contains(address), "the guide links {address}");
+            let staged = address.strip_prefix("https://richview.ai/docs/examples/nasa-temp/");
+            assert!(folder.join(staged.unwrap()).is_file(), "{address}");
+        }
+        let picture = folder.join("finished-report.png");
+        assert!(picture.is_file(), "the picture the guide shows");
+        let html = previews::finished_report();
+        assert!(html.contains("/docs/examples/nasa-temp/finished-report.png"));
+    }
+
+    #[test]
+    fn table_examples_ship_their_report_data_and_a_page_with_the_one_table() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let scratch = root.join("tmp");
+        fs::create_dir_all(&scratch).unwrap();
+        let output = tempfile::tempdir_in(scratch).unwrap();
+        stage_table_examples(&root, output.path(), &[], BuildFlags::default()).unwrap();
+        for name in TABLE_EXAMPLES {
+            let folder = output.path().join("examples").join(name);
+            let report = fs::read_to_string(folder.join("report.rmd")).unwrap();
+            assert_eq!(
+                report,
+                fs::read_to_string(root.join(format!("docs/public/examples/{name}/report.rmd")))
+                    .unwrap()
+            );
+            let document = richview_core::document::parse(&report).unwrap();
+            for data in richview_app::resolver::linked_paths(&document) {
+                assert!(folder.join(&data).is_file(), "{name}: {data} is not staged");
+            }
+            assert!(folder.join("thumbnail.png").is_file(), "{name}");
+            let html = fs::read_to_string(folder.join("index.html")).unwrap();
+            assert_eq!(html.matches("<table").count(), 1, "{name}: one live table");
+            assert!(html.contains("class=\"docs-result"), "{name}");
+            assert!(html.contains("docs-layout docs-layout--wide"), "{name}");
+            assert!(html.contains(&format!("href=\"/docs/examples/{name}/report.rmd\"")));
+            assert!(!html.contains("{{"), "{name}: a marker is left");
+        }
+        for name in TABLE_DATA {
+            let folder = output.path().join("examples").join(name);
+            assert!(folder.join("report.rmd").is_file(), "{name}");
+            assert!(
+                !folder.join("index.html").exists(),
+                "{name} has no page of its own"
+            );
+            let report = fs::read_to_string(folder.join("report.rmd")).unwrap();
+            let document = richview_core::document::parse(&report).unwrap();
+            for data in richview_app::resolver::linked_paths(&document) {
+                assert!(folder.join(&data).is_file(), "{name}: {data} is not staged");
+            }
+        }
+        assert!(output.path().join("examples/anatomy/anatomy.png").is_file());
+        // A table example marks the Tables guide in the sidebar, not the chart gallery.
+        let bar = sidebar(
+            Place::Example(TABLE_EXAMPLES[0]),
+            &[],
+            BuildFlags::default(),
+        );
+        assert!(bar.contains("href=\"/docs/tables\" aria-current=\"page\""));
+        assert_eq!(bar.matches("aria-current").count(), 1);
+    }
+
+    #[test]
+    fn the_tables_overview_opens_on_its_table_and_carries_every_part_of_the_family() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let source = fs::read_to_string(root.join("docs/public/tables.md")).unwrap();
+        let source = table_examples_in(&root, &source).unwrap();
+        assert!(!source.contains("{{table:"));
+        let html = render_page_with_options(
+            &source,
+            "tables",
+            Place::Guide("tables"),
+            &[],
+            &tables_options(&root).unwrap(),
+            BuildFlags::default(),
+        )
+        .unwrap();
+        assert!(!html.contains("{{"), "a marker is left");
+        assert!(html.contains("docs-layout docs-layout--wide"));
+        let first_table = html.find("<table").unwrap();
+        let first_heading = html.find("<h2").unwrap();
+        assert!(
+            first_table < first_heading,
+            "the table comes before any section"
+        );
+        for card in previews::TABLE_CARDS {
+            let name = card.name;
+            assert!(
+                html.contains(&format!("href=\"/docs/examples/{name}/\"")),
+                "{name}"
+            );
+            assert!(TABLE_EXAMPLES.contains(&name));
+            // Each card says what the reader learns, and nothing of what the table holds.
+            assert!(html.contains(&escape(card.learn)), "{name}");
+        }
+        for part in [
+            "docs-anatomy",
+            "docs-table-styles",
+            "docs-table-grid",
+            "docs-table-card__picture",
+            "docs-result__fold",
+        ] {
+            assert!(html.contains(part), "{part}");
+        }
+        // The page keeps today's sections reachable under their old anchors.
+        for anchor in [
+            "the-whole-table",
+            "a-line-under-the-title",
+            "sorting-within-sections-or-across-them",
+            "a-number-format-for-each-row",
+        ] {
+            assert!(html.contains(&format!("id=\"{anchor}\"")), "{anchor}");
+        }
+        // What moved to a feature page is no longer on this one.
+        for anchor in ["column-groups", "sparklines", "pivot-tables-from-long-data"] {
+            assert!(!html.contains(&format!("id=\"{anchor}\"")), "{anchor}");
+        }
+        // The first screen's two ways on are the docs home's buttons, and come before the table.
+        let actions = html.find("class=\"docs-actions\"").expect("two actions");
+        assert!(actions < first_table, "the actions come first");
+        assert!(html.contains("class=\"docs-button\" href=\"#gallery\""));
+        assert!(
+            html.contains(
+                "docs-button docs-button--secondary\" href=\"#what-every-part-is-called\""
+            )
+        );
+        let twin = previews::table_twin(&frames::plain(&source).unwrap());
+        assert!(!twin.contains("{{"), "the twin keeps no marker");
+        assert!(twin.contains("https://richview.ai/docs/examples/growth-by-region/"));
+    }
+
+    #[test]
+    fn each_gallery_picture_is_drawn_twice_as_large_as_its_card_lays_it_out() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for card in previews::TABLE_CARDS {
+            let path = root
+                .join("docs/public/examples")
+                .join(card.name)
+                .join("thumbnail.png");
+            let bytes = fs::read(&path).unwrap();
+            // A PNG's header chunk holds its width and height at bytes 16 to 24.
+            let size = |at: usize| u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap());
+            assert_eq!(
+                (size(16), size(20)),
+                (card.width * 2, card.height * 2),
+                "{}",
+                card.name
+            );
+        }
+    }
+
+    #[test]
+    fn a_text_block_that_prints_a_diagnostic_is_labelled_one() {
+        for code in [
+            "error table.pivot-duplicate: a pivot cell gets more than one row\nfix: set an aggregate",
+            "report.rmd:21 error report.asset.missing: Asset 'data/missing.csv' is absent\nInvalid, 3 rich blocks",
+            "warning table.sections-fold: max_rows does not fold",
+        ] {
+            assert!(is_diagnostic(code), "{code}");
+        }
+        for code in [
+            "Install RichView, then make a report.",
+            "title: error budget\ndata: none",
+            "",
+        ] {
+            assert!(!is_diagnostic(code), "{code}");
+        }
+    }
+
+    #[test]
+    fn a_diagnostic_with_an_indented_fix_line_is_not_taken_for_a_report_folder() {
+        let printed = "report.rmd:14 error table.pivot-duplicate: pivot cell gets more than one row\n  fix: Set pivot.aggregate\nChecked 0 charts: issues";
+        assert_eq!(code_label("text", None, printed), "Diagnostic");
+        let failing = "---\ntitle: Growth\n---\n\n```table\ndata:\n  inline: []\n```";
+        assert_eq!(code_label("text", None, failing), "Rich Markdown");
+        let folder = "orders/\n  report.rmd\n  data/\n    orders.csv";
+        assert_eq!(code_label("text", None, folder), "Report folder");
+        assert_eq!(
+            code_label("text", None, "Install RichView, then make a report."),
+            "Agent prompt"
+        );
+        assert_eq!(
+            code_label("text", None, "title: Orders\ndata: none"),
+            "Configuration"
+        );
+        // What a command printed and a sentence to hand an agent say so in their fence (`text output`).
+        assert_eq!(
+            code_label("text", Some("output"), "Checked 1 chart: clean"),
+            "Output"
+        );
+        assert_eq!(
+            code_label("text", Some("prompt"), "Make a report."),
+            "Prompt"
+        );
+    }
+
+    #[test]
+    fn a_fence_after_a_code_block_of_its_language_leaves_the_code_block_its_text() {
+        let page = "---\ntitle: Authoring\n---\n\n```code\ntitle: report.rmd\nlang: rmd\ntext: |\n  # West region orders\n```\n\nThen a fence.\n\n```rmd\n$$a + b$$\n```\n";
+        let html = render_page(
+            page,
+            "authoring",
+            Place::Guide("authoring"),
+            &[],
+            BuildFlags::default(),
+        )
+        .unwrap();
+        let block = html.find("class=\"rv-code").expect("the code block");
+        let fence = html.find("class=\"docs-code\"").expect("the fence");
+        assert!(block < fence, "the fence is wrapped where it stands");
+        assert!(
+            html[block..fence].contains("West region orders"),
+            "the code block keeps its text"
+        );
+        assert!(
+            html[fence..].contains("a + b"),
+            "the fence shows its formula"
+        );
+        assert_eq!(html.matches("a + b").count(), 1);
+    }
+
+    #[test]
+    fn a_result_frame_shows_a_chart_live_over_the_source_it_is_drawn_from() {
+        let page = "---\ntitle: Bar chart\nstyles: [scientific]\n---\n\nUse a bar chart.\n\n```result chart playground=/examples/charts/bar/report.rmd\ntype: bar\ntitle: Waits\ndata:\n  inline:\n    - { checkpoint: A, minutes: 31 }\n    - { checkpoint: B, minutes: 14 }\nencoding: { x: checkpoint, y: minutes }\n```\n\nAfter.\n";
+        let html = render_page(
+            page,
+            "authoring",
+            Place::Guide("authoring"),
+            &[],
+            BuildFlags::default(),
+        )
+        .unwrap();
+        let live = html.find("data-rv-payload>").expect("the chart is drawn");
+        let source = html
+            .find("class=\"docs-code\"")
+            .expect("its source follows");
+        assert!(live < source, "the result comes first");
+        assert_eq!(html.matches("class=\"docs-result\"").count(), 1);
+        assert!(
+            html.contains("data-copy-code"),
+            "the source has its Copy button"
+        );
+        assert!(html.contains("href=\"/playground?src=/examples/charts/bar/report.rmd\""));
+        assert!(!html.contains("{{result"), "no marker is left");
+        assert!(html.contains("After."));
     }
 
     #[test]

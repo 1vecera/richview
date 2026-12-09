@@ -3,7 +3,8 @@ import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, appendFileSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { homedir } from "node:os";
-import { loadDescriptor, parseDescriptor, type DescriptorInput } from "./descriptor.mts";
+import { checkKeptOffline, latestAnswer } from "./baseline.mts";
+import { loadDescriptor, parseDescriptor, type DescriptorInput, type KeptAfterFailedCheck } from "./descriptor.mts";
 import { parseSteps } from "./journal.mts";
 
 export const releaseRoot = (repo: string) => join(repo, "tmp/team/launch/d16/launch");
@@ -24,7 +25,18 @@ export function recordCeiling(d: DescriptorInput, ledger = join(homedir(), "tmp/
 		note: `Standing instruction of 3 Dec 2026 for the promoted full. ${d.candidate} ${d.final}, ${d.full}, up to USD ${ceilingUsd} total for the Windows build and checks.`, via: "full-promotion"}) + "\n");
 }
 
-export function promotedDescriptor(repo: string, full: string, evidence: string, refs = gitRefs(repo)) {
+/**
+ * Daniel's keep for a site deploy that its journal never recorded as verified (no `ok-42-verify`): the board's answer to `richview-ai-keep-or-rollback-<candidate number>`,
+ * option "keep", as the descriptor will name it. Whether the deploy's failure is one a keep covers, and whether the Worker live is that deploy's, are checked by checkKeptOffline
+ * (here, once the descriptor is built, and again by the site's checks) and by the dry run.
+ */
+function keptAnswer(previous: {number: number; candidate: string; name: string}, ledger?: string): KeptAfterFailedCheck {
+	const ask = `richview-ai-keep-or-rollback-${previous.number}`, answer = latestAnswer(ask, ledger);
+	if (answer?.option !== "keep") throw Error(`The previous release is incomplete (ok-42-verify): ${previous.candidate}'s site deploy in ${previous.name} was never recorded as verified. Record Daniel's answer ${ask} with the option "keep" in the board's ledger to prepare on it, or reconcile that release's site part first.${answer ? ` His latest answer is "${answer.option}".` : ""}`);
+	return {ask, option: answer.option, label: answer.label};
+}
+
+export function promotedDescriptor(repo: string, full: string, evidence: string, refs = gitRefs(repo), ledger?: string) {
 	if (!/^full-\d{8}T\d{6}Z-[0-9a-f]{10}$/.test(full)) throw Error("An exact full receipt is required");
 	const receipt = json(join(evidence, "receipts", full + ".json")), note = json(join(evidence, "receipts", full + ".promotion.json"));
 	const {commit: final, prod: old} = receipt;
@@ -43,8 +55,10 @@ export function promotedDescriptor(repo: string, full: string, evidence: string,
 	const previous = descriptors.find(d => d.final === old && existsSync(join(d.journal, "steps.tsv")));
 	if (!previous) throw Error("Missing the release descriptor for the current prod base");
 	const steps = parseSteps(read(join(previous.journal, "steps.tsv")));
-	for (const key of ["ok-42-verify", "ok-33-windows", "ok-reopen-signup-after-privacy"])
+	for (const key of ["ok-33-windows", "ok-reopen-signup-after-privacy"])
 		if (steps.get(key) !== "yes") throw Error(`The previous release is incomplete (${key}). Reconcile its part baselines first.`);
+	// A site deploy that was never verified is the baseline only as one Daniel kept (lib/baseline.mts): his answer is named in the descriptor, and the checks refuse without it.
+	const kept = steps.get("ok-42-verify") === "yes" ? undefined : keptAnswer(previous, ledger);
 	const seen = json(join(previous.journal, "worker-history-observed.json")), attempt = json(join(previous.journal, "worker-attempt.json"));
 	const name = "release-" + (Number(releases[0].slice(8)) + 1), dir = join(root, name);
 	const candidates = [...refs.keys()].filter(k => /^candidate\/[1-9]\d*$/.test(k)).sort((a,b) => Number(b.slice(10))-Number(a.slice(10)));
@@ -64,8 +78,11 @@ export function promotedDescriptor(repo: string, full: string, evidence: string,
 			siteDeploy: relative(repo, join(previous.dir, "site-deploy-"+previous.number, "deploy.json"))},
 		hosted: {stack: previous.hosted.stack, volume: previous.hosted.volume}, hosts: previous.hosts, pins: {...previous.pins, dockerRelease: previous.name},
 	};
+	if (kept) raw.worker.keptAfterFailedCheck = kept;
 	const file = join(dir, "release.json");
 	parseDescriptor(raw, file);
+	// Refuse at preparation, before anything is spent, when the kept baseline's paper half does not hold (the same code the site's checks run).
+	if (kept) checkKeptOffline({desc: raw, releaseDir: dir, repo, ledger});
 	const staging = mkdtempSync(join(root, ".prepare-"));
 	try {
 		for (const path of [previous.pins.controllerHashes, "previous/host-on.tsv", "lenovo-bin/docker"]) {

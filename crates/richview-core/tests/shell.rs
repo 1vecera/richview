@@ -280,11 +280,11 @@ fn a_screen_report_with_its_runtime_carries_its_own_bar_naming_the_report() {
 }
 
 #[test]
-fn a_report_ends_with_the_colophon_under_the_footer() {
+fn a_report_ends_with_the_colophon_in_its_small_footer() {
     let page = html("# T");
     // The whole phrase is the link, so its accessible name says where it leads.
     assert!(page.contains(
-        "<footer class=\"rv-report__footer\"><p class=\"rv-report__colophon\"><a href=\"https://richview.ai\">Made with RichView</a></p></footer>"
+        "<footer class=\"rv-footer rv-footer--small\"><div class=\"rv-footer__line\"><p class=\"rv-footer__mark\"><a href=\"https://richview.ai\">Made with RichView</a></p></div></footer>"
     ));
     assert!(page.contains("<h1 class=\"rv-report__title\">Untitled report</h1>"));
 }

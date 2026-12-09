@@ -1,0 +1,25 @@
+---
+title: Big tech, a year of results
+description: Seven large companies, each in its latest fiscal year, from their filings with the SEC.
+styles: [scientific]
+---
+
+## Seven companies
+
+```table
+title: Big tech, a year of results
+description: Each company's latest fiscal year, and its revenue in each of its last eight reported quarters.
+data:
+  csv: data/big-tech.csv
+wide: true
+columns:
+  - {key: company, label: Company, stub: true}
+  - {key: year_end, label: Fiscal year ends}
+  - {key: revenue, label: Revenue, unit: $, format: number_compact, digits: 3}
+  - {key: net_income, label: Net income, unit: $, format: number_compact, digits: 3}
+  - {key: margin, label: Margin, unit: "%", decimals: 1}
+  - {key: trend, label: Last 8 quarters, spark: {from: [q1, q2, q3, q4, q5, q6, q7, q8], dots: [last]}}
+total: [revenue, net_income]
+```
+
+*Source: each company's 10-K and 10-Q filings with the SEC, through EDGAR company facts, retrieved 8 December 2026. Net income is the amount attributable to the company's shareholders. A fourth quarter is the fiscal year less its first nine months.*

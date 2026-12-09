@@ -15,6 +15,7 @@
 //! say whose sign-in it is: that is shown at the terminal, which asks to confirm it before
 //! anything is kept, because anything on this computer that has seen the address this run opened
 //! can answer it with a sign-in of its own.
+use crate::output::errln;
 use crate::{
     access::{CliAuthRequest, cli_challenge},
     ops::Failure,
@@ -234,7 +235,7 @@ async fn callback(
                 // can bring a code that is not ours back to this port. That ends nothing: the
                 // answer is refused, and the run waits for the person's own.
                 shared.claimed.store(false, Ordering::SeqCst);
-                eprintln!(
+                errln!(
                     "richview: a sign-in the browser brought back was refused ({}); still waiting. Press Ctrl-C to stop and start again.",
                     failure.message().trim_end_matches('.')
                 );
@@ -344,14 +345,14 @@ async fn sign_in_within(
     });
     let shown_server = url.origin().ascii_serialization();
     if open {
-        eprintln!("Opening {shown_server} in your browser to sign in.");
-        eprintln!("If it does not open, use this address:");
+        errln!("Opening {shown_server} in your browser to sign in.");
+        errln!("If it does not open, use this address:");
     } else {
-        eprintln!("Open this address in your browser to sign in to {shown_server}:");
+        errln!("Open this address in your browser to sign in to {shown_server}:");
     }
-    eprintln!("{page}");
+    errln!("{page}");
     // What the page shows too, so that a request somebody else's program made cannot pass for this.
-    eprintln!(
+    errln!(
         "Press Allow only if the page shows the code {}.",
         request.check_code()
     );

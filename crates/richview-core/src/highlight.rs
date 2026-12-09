@@ -229,6 +229,18 @@ fn inline(text: &str, out: &mut Out) {
     let flush = |out: &mut Out, from: usize, to: usize| out.plain(&text[from..to]);
     while i < bytes.len() {
         let rest = &text[i..];
+        // A formula is TeX, not Markdown: its backslashes and underscores are not escapes or
+        // emphasis. The dollars are punctuation and what stands between them is one value.
+        if let Some(len) = math_len(rest) {
+            let mark = if rest.starts_with("$$") { 2 } else { 1 };
+            flush(out, plain_start, i);
+            out.span("punc", &rest[..mark]);
+            out.span("str", &rest[mark..len - mark]);
+            out.span("punc", &rest[len - mark..len]);
+            i += len;
+            plain_start = i;
+            continue;
+        }
         let matched = if rest.starts_with('\\') && rest.len() > 1 {
             let len = 1 + rest[1..].chars().next().map_or(0, char::len_utf8);
             Some(("esc", len))
@@ -276,6 +288,30 @@ fn inline(text: &str, out: &mut Out) {
         }
     }
     flush(out, plain_start, text.len());
+}
+
+/// The length of a formula at the start of `text`: `$$…$$`, or `$…$` whose content touches both
+/// dollars and whose closing dollar no digit follows, so an amount such as `$5` stays prose.
+fn math_len(text: &str) -> Option<usize> {
+    if let Some(after) = text.strip_prefix("$$") {
+        return after.find("$$").filter(|end| *end > 0).map(|end| end + 4);
+    }
+    let after = text.strip_prefix('$')?;
+    if after.starts_with(char::is_whitespace) {
+        return None;
+    }
+    let mut from = 0;
+    while let Some(at) = after[from..].find('$') {
+        let end = from + at;
+        if !after[..end].ends_with('\\') {
+            let closes = end > 0
+                && !after[..end].ends_with(char::is_whitespace)
+                && !after[end + 1..].starts_with(|c: char| c.is_ascii_digit());
+            return closes.then_some(end + 2);
+        }
+        from = end + 1;
+    }
+    None
 }
 
 /// Line-oriented YAML highlighting with block-scalar tracking.
@@ -638,6 +674,16 @@ mod tests {
         ] {
             assert_eq!(text_of(&highlight_html(source, language)), source);
         }
+    }
+
+    #[test]
+    fn a_formula_is_one_value_between_its_dollars_and_an_amount_stays_prose() {
+        let source = "Mean $\\bar{x}_i$ and $$\\mathbf{y} = \\mathbf{W}\\,\\mathbf{x}_{1}$$\nIt cost $5 and $7 more, or \\$9.\n";
+        let html = highlight_html(source, HighlightLanguage::RichMarkdown);
+        assert_eq!(text_of(&html), source);
+        assert!(html.contains("<span class=\"hl-punc\">$</span><span class=\"hl-str\">\\bar{x}_i</span><span class=\"hl-punc\">$</span>"));
+        assert!(html.contains("<span class=\"hl-punc\">$$</span><span class=\"hl-str\">\\mathbf{y} = \\mathbf{W}\\,\\mathbf{x}_{1}</span><span class=\"hl-punc\">$$</span>"));
+        assert!(html.contains("It cost $5 and $7 more, or <span class=\"hl-esc\">\\$</span>9."));
     }
 
     #[test]

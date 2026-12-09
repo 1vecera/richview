@@ -43,7 +43,9 @@ const ROW: f64 = (STAGE_HEIGHT - STAGE_WIDTH * (PAD_TOP + PAD_BOTTOM)) / 24.0;
 /// What a chart's own title, legend and axis lettering take of its slot, in CSS pixels.
 const CHART_CHROME: f64 = 52.0;
 
-/// The head's rows (1 to 4) and the foot's (23 and 24); content takes the rest.
+/// The head's rows (1 to 4) and the foot's (23 and 24); content takes the rest. Every slide has a
+/// foot, a published deck's running foot: the deck's title at the left, the slide's source after
+/// it, and at the right who published the deck and the count.
 const HEAD_ROWS: usize = 4;
 const FOOT_ROWS: usize = 2;
 /// The words a text slot reads up to, in a slot under half the stage's width and in a wider one.
@@ -52,8 +54,24 @@ const WORDS_WIDE: usize = 80;
 /// The most rows a table shows, and the longest title, before a slide holds more than it shows well.
 const MOST_ROWS: usize = 10;
 const MOST_TITLE: usize = 90;
+/// The foot as the stylesheet sets it, in shares of the stage's width: every text at the note
+/// size, 1.2%; the deck's title no wider than 24% of the foot and the publisher no wider than 20%;
+/// 3.2 of that size between the title and the source and between the source and the publisher,
+/// and 1.6 between the publisher and the count. A letter is about 0.52 of its size in the builtin
+/// faces (0.46 to 0.55 measured), so the estimate errs toward fewer letters on a line.
+const NOTE_TEXT: f64 = 0.012;
+const FOOT_GAP: f64 = 3.2;
+const COUNT_GAP: f64 = 1.6;
+const NAME_SHARE: f64 = 0.24;
+const PUBLISHER_SHARE: f64 = 0.20;
+const LETTER: f64 = 0.52;
+/// The publisher a deck names when neither a style file nor its setup names one: RichView, linked
+/// home, as the colophon of a report is (FEA-RP-06); `colophon: hide` leaves the foot without one.
+pub(crate) const RICHVIEW: &str = "<a href=\"https://richview.ai\">RichView</a>";
+/// The lines of a source the foot's two rows show well; a longer one hangs into the stage's margin.
+const SOURCE_LINES: usize = 2;
 
-const SETUP_KEYS: [&str; 7] = [
+const SETUP_KEYS: [&str; 8] = [
     "format",
     "title",
     "description",
@@ -61,6 +79,7 @@ const SETUP_KEYS: [&str; 7] = [
     "slug",
     "lang",
     "styles",
+    "footer",
 ];
 const FURNITURE: [&str; 4] = ["title", "subtitle", "source", "footer"];
 const SLOTS: [&str; 9] = [
@@ -1170,6 +1189,36 @@ pub(crate) fn parse(source: &str) -> Result<Document, Vec<Diagnostic>> {
             .at(1, "slides"),
         );
     }
+    // The setup's `footer` is a report's `footer` (DRAFT-47): it stays in the setup and joins the
+    // style cascade as a report's frontmatter does, and the deck reads its `name` and `link` as
+    // the publisher its foot names. A line of text names nothing there, so it is said and skipped.
+    if let Some(map) = frontmatter.as_object_mut()
+        && let Some(text) = map
+            .get("footer")
+            .and_then(Value::as_str)
+            .map(|text| text.trim().to_owned())
+            .filter(|text| !matches!(text.as_str(), "small" | "big"))
+    {
+        map.remove("footer");
+        let shown = if text.chars().count() > 40 {
+            format!("{}…", text.chars().take(40).collect::<String>())
+        } else {
+            text
+        };
+        diagnostics.push(
+            Diagnostic::new(
+                "warning",
+                "style.schema",
+                format!(
+                    "A deck's `footer` names its publisher under `name`, with `link` for its address; the line `{shown}` is skipped"
+                ),
+                "frontmatter.footer",
+            )
+            .expected("a mapping with `name` and `link`".to_owned())
+            .fix("Write the publisher's name under `footer:` as `name:`, and its address as `link:`.")
+            .at(lines.get("footer").copied().unwrap_or(1), "frontmatter"),
+        );
+    }
     // The deck's title is the first slide's when the setup has none, so it names the page and a
     // published link.
     if let Some(map) = frontmatter.as_object_mut()
@@ -1219,16 +1268,11 @@ impl Slide {
         self.title.is_some() || self.subtitle.is_some()
     }
 
-    fn has_foot(&self) -> bool {
-        self.source.is_some() || self.footer.is_some()
-    }
-
-    /// The rows of the content region on the stage's 24: it starts under the head and ends over
-    /// the foot, and takes their rows when the slide has none.
+    /// The rows of the content region on the stage's 24: it starts under the head, and takes its
+    /// rows when the slide has none, and ends over the foot every slide has.
     fn content_rows(&self) -> usize {
         let first = if self.has_head() { HEAD_ROWS + 1 } else { 1 };
-        let last = if self.has_foot() { 24 - FOOT_ROWS } else { 24 };
-        last + 1 - first
+        24 - FOOT_ROWS + 1 - first
     }
 
     /// The parts of 24 each track takes: the author's cut, or equal shares.
@@ -1303,8 +1347,11 @@ pub(crate) struct Compose<'a> {
     pub lang: &'a str,
     /// The rich-block placeholder prefix; a block is `{prefix}{index}-->`.
     pub prefix: &'a str,
-    /// The closing credit, set on the last slide; empty when the style has none.
-    pub colophon: &'a str,
+    /// Who published the deck, as inline HTML at the right of every slide's foot: the `footer`
+    /// name of a style file or the setup, else RichView; empty when the style hides the colophon.
+    pub publisher: &'a str,
+    /// The deck's title, at the left of every foot but the cover's.
+    pub name: &'a str,
 }
 
 impl Deck {
@@ -1352,6 +1399,20 @@ impl Deck {
         out
     }
 
+    /// The slide each block stands on, by the block's index: the slide's number and whether it has
+    /// a `source`, which is the source note of every chart and table it holds (FEA-RP-71).
+    pub(crate) fn block_slides(&self) -> BTreeMap<usize, (usize, bool)> {
+        let mut out = BTreeMap::new();
+        for (index, slide) in self.slides.iter().enumerate() {
+            for piece in &slide.pieces {
+                if let Content::Block(at) = piece.content {
+                    out.insert(at, (index + 1, slide.source.is_some()));
+                }
+            }
+        }
+        out
+    }
+
     /// The box each chart has on its slide, as `(block index, width, height)` in CSS pixels at the
     /// stage's reference width. A screen's chart takes its real room from the runtime; paper has
     /// no runtime to ask.
@@ -1389,23 +1450,19 @@ impl Deck {
         // Figures and tables are counted apart, in the order written; a slide holds its own style
         // scope, so Paper's captions read their number from the slot, not from a counter.
         let (mut figures, mut tables) = (0, 0);
+        let name = escape(compose.name);
         for (index, slide) in self.slides.iter().enumerate() {
             let number = index + 1;
             let path = format!("slides[{number}]");
             let kind = slide.kind(index, blocks);
             let _ = write!(
                 out,
-                "<section class=\"rv-slide rv-slide--{kind} rv-slide--{}{}{}{}\" data-rv-slide=\"{number}\" aria-roledescription=\"slide\" aria-label=\"Slide {number} of {total}\"><div class=\"rv-slide__stage\"><div class=\"rv-slide__body\">",
+                "<section class=\"rv-slide rv-slide--{kind} rv-slide--{}{}{}\" data-rv-slide=\"{number}\" aria-roledescription=\"slide\" aria-label=\"Slide {number} of {total}\"><div class=\"rv-slide__stage\"><div class=\"rv-slide__body\">",
                 slide.layout.name(),
                 if slide.has_head() {
                     ""
                 } else {
                     " rv-slide--nohead"
-                },
-                if slide.has_foot() {
-                    ""
-                } else {
-                    " rv-slide--nofoot"
                 },
                 if number == total {
                     " rv-slide--last"
@@ -1423,16 +1480,7 @@ impl Deck {
                     &format!("s{number}t{scope}"),
                     found,
                 );
-                // One paragraph is the line; anything the Markdown made of it is shown as written.
-                let one = html.trim();
-                match one
-                    .strip_prefix("<p")
-                    .and_then(|rest| rest.split_once('>'))
-                    .and_then(|(_, rest)| rest.strip_suffix("</p>"))
-                {
-                    Some(inner) if !inner.contains("<p") => inner.to_owned(),
-                    _ => escape(&text.text),
-                }
+                one_line(&html, text)
             };
             if slide.has_head() {
                 out.push_str("<header class=\"rv-slide__head\">");
@@ -1571,25 +1619,60 @@ impl Deck {
                 }
                 out.push_str("</div>");
             }
-            if slide.has_foot() {
-                out.push_str("<footer class=\"rv-slide__foot\">");
-                if let Some(source) = &slide.source {
-                    let html = inline(source, "source", found);
-                    let _ = write!(out, "<p class=\"rv-slide__source\">{html}</p>");
-                }
-                if let Some(footer) = &slide.footer {
-                    let html = inline(footer, "footer", found);
-                    let _ = write!(out, "<p class=\"rv-slide__note\">{html}</p>");
-                }
-                out.push_str("</footer>");
+            // The foot, as a published deck's: the deck's title at the left, the slide's source
+            // after it, and at the right who published the deck, then the count. The cover sets
+            // the title large above it, so its foot does not repeat it. A slide's own `footer`
+            // stands in the publisher's place on that slide.
+            let _ = write!(
+                out,
+                "<footer class=\"rv-slide__foot\" style=\"--rv-count-digits:{}\">",
+                2 * total.to_string().len()
+            );
+            let source = slide
+                .source
+                .as_ref()
+                .map(|source| (source, inline(source, "source", found)));
+            let deck = (kind != "cover" && !name.is_empty()).then_some(name.as_str());
+            let publisher = match &slide.footer {
+                Some(footer) => Some(inline(footer, "footer", found)),
+                None => (!compose.publisher.is_empty()).then(|| compose.publisher.to_owned()),
+            };
+            let count = format!("{number} / {total}");
+            if let Some(deck) = deck {
+                let _ = write!(out, "<p class=\"rv-slide__deck\">{deck}</p>");
             }
-            if number == total && !compose.colophon.is_empty() {
-                let _ = write!(
-                    out,
-                    "<div class=\"rv-slide__colophon\">{}</div>",
-                    compose.colophon
+            if let Some((text, html)) = &source {
+                let _ = write!(out, "<p class=\"rv-slide__source\">{html}</p>");
+                // Its foot shows two lines of it well. A longer one still renders whole, hanging
+                // into the stage's margin, and its author is told to shorten it.
+                let chars = letters(html);
+                let limit = source_letters(
+                    deck.map_or(0, letters),
+                    publisher.as_deref().map_or(0, letters),
+                    2 * total.to_string().len() + 2,
                 );
+                if chars > limit {
+                    density(
+                        found,
+                        (number, "source"),
+                        text.line,
+                        format!(
+                            "has a source of {chars} characters; its foot shows about {limit} in two lines"
+                        ),
+                        (chars, limit),
+                    );
+                }
             }
+            if let Some(html) = publisher {
+                let _ = write!(out, "<p class=\"rv-slide__publisher\">{html}</p>");
+            }
+            // The count ends the foot, so it stands where the stage puts the foot and takes the
+            // ink of the slide it is on. A phone's cards use the runtime's, which stays in view.
+            let _ = write!(
+                out,
+                "<span class=\"rv-slide__count\" aria-hidden=\"true\">{count}</span>"
+            );
+            out.push_str("</footer>");
             out.push_str("</div></div></section>");
         }
         out
@@ -1617,6 +1700,20 @@ fn markdown_of(
     crate::markdown::markdown_html(&text.text, compose.options, &context, found)
 }
 
+/// A furniture text's HTML as one line: one paragraph is the line; anything else the Markdown
+/// made of it is shown as written.
+fn one_line(html: &str, text: &Text) -> String {
+    match html
+        .trim()
+        .strip_prefix("<p")
+        .and_then(|rest| rest.split_once('>'))
+        .and_then(|(_, rest)| rest.strip_suffix("</p>"))
+    {
+        Some(inner) if !inner.contains("<p") => inner.to_owned(),
+        _ => escape(&text.text),
+    }
+}
+
 /// A `slides.density` finding: what a slide holds beyond what its slot shows well.
 fn density(
     found: &mut Vec<Diagnostic>,
@@ -1635,6 +1732,29 @@ fn density(
     finding.tag = Some("slides".into());
     finding.details = Some(json!({"slide": number, "slot": slot, "count": count, "limit": limit}));
     found.push(finding);
+}
+
+/// How many letters a piece of inline HTML shows.
+fn letters(html: &str) -> usize {
+    unescape(&strip_tags(html, "")).chars().count()
+}
+
+/// About how many letters of a source two lines of its foot show, beside the letters of the deck's
+/// title, the publisher and the count that stand with it on the line (none when absent), at the
+/// stage's reference width.
+fn source_letters(name: usize, publisher: usize, count: usize) -> usize {
+    let wide = STAGE_WIDTH * (1.0 - 2.0 * PAD_SIDE);
+    let size = STAGE_WIDTH * NOTE_TEXT;
+    let span = |letters: usize| letters as f64 * LETTER * size;
+    let mut taken = span(count) + FOOT_GAP * size;
+    if publisher > 0 {
+        taken += span(publisher).min(PUBLISHER_SHARE * wide) + COUNT_GAP * size;
+    }
+    if name > 0 {
+        taken += span(name).min(NAME_SHARE * wide) + FOOT_GAP * size;
+    }
+    let per_line = ((wide - taken) / (LETTER * size)).max(0.0);
+    SOURCE_LINES * per_line.floor() as usize
 }
 
 /// The index just past the tag that starts `html`: its first `>` outside a quoted attribute.
@@ -2029,15 +2149,15 @@ mod tests {
         let gap = STAGE_WIDTH * GAP;
         assert!((left + right + gap - STAGE_WIDTH * 0.9).abs() < 0.01);
         assert!((right / left - 15.0 / 9.0).abs() < 0.2);
-        // A head and a foot leave 18 rows; none leaves 24.
+        // Every slide has its foot (rows 23 and 24), so a head leaves 18 rows and no head 22.
         assert!((height - 18.0 * ROW).abs() < 0.01);
         assert_eq!(
             slide(Layout::One, vec![], vec![], false, false).content_rows(),
-            24
+            22
         );
         assert_eq!(
             slide(Layout::One, vec![], vec![], true, false).content_rows(),
-            20
+            18
         );
         // A slot across both columns is as wide as both and the gutter between them.
         let top = slide(Layout::TopPair, vec![], vec![], true, true);

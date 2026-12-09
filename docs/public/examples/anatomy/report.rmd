@@ -1,0 +1,30 @@
+---
+title: The parts of a table
+description: Eight economies in four regions, with every part of a table in use.
+styles: [scientific]
+---
+
+## Eight economies
+
+```table
+title: Eight economies, 2024
+description: GDP per person at purchasing power parity, and how each economy has moved and lives.
+data:
+  csv: data/eight-economies.csv
+sections: region
+filter: true
+columns:
+  - {key: region, label: Region}
+  - {key: country, label: Country, stub: true}
+  - {key: gdp_2024, label: GDP per person, group: Income, unit: $, decimals: 0, heat: true, heat_style: bar}
+  - {key: trend, label: 2019 to 2024, group: Income, spark: {from: [gdp_2019, gdp_2020, gdp_2021, gdp_2022, gdp_2023, gdp_2024], dots: [last]}}
+  - {key: growth, label: GDP growth, group: Economy, unit: "%", decimals: 1, sign: always, arrows: true}
+  - {key: infl, label: Inflation, group: Economy, unit: "%", decimals: 1}
+  - {key: pop, label: Population, group: People, format: number_compact, digits: 3}
+  - {key: life, label: Life expectancy, group: People, decimals: 1, heat: true, heat_style: text}
+mark:
+  - {best: max, scale: column, columns: [infl], icon: warning, label: highest inflation}
+total: [pop]
+```
+
+*Source: World Bank, World Development Indicators, retrieved 8 December 2026 (last updated 11 November 2026).*

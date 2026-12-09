@@ -279,16 +279,24 @@ pub fn report_background_layer(frontmatter: &Value) -> Option<String> {
     serde_json::to_string(&json!({ "background": background })).ok()
 }
 
-/// Move the frontmatter background layer's findings from `styles[index]` to
-/// `frontmatter.background`, where the author wrote it.
-pub(crate) fn place_report_background(diagnostics: &mut [Diagnostic], index: usize) {
+/// The report's own footer: the frontmatter's `footer`, as one inline style layer for the end of
+/// the cascade, so the report's fields replace the same fields of its styles. It goes through the
+/// style vocabulary and the footer's bounds like a style file's.
+pub(crate) fn report_footer_layer(frontmatter: &Value) -> Option<String> {
+    let footer = frontmatter.get("footer")?;
+    serde_json::to_string(&json!({ "footer": footer })).ok()
+}
+
+/// Move a frontmatter layer's findings (`background`, `footer`) from `styles[index]` to
+/// `frontmatter.<key>`, where the author wrote it.
+pub(crate) fn place_report_layer(diagnostics: &mut [Diagnostic], index: usize, key: &str) {
     let root = format!("styles[{index}]");
     for diagnostic in diagnostics {
         if let Some(rest) = diagnostic.path.strip_prefix(&root)
             && (rest.is_empty() || rest.starts_with('.'))
         {
-            let rest = rest.strip_prefix(".background").unwrap_or(rest);
-            diagnostic.path = format!("frontmatter.background{rest}");
+            let rest = rest.strip_prefix(&format!(".{key}")).unwrap_or(rest);
+            diagnostic.path = format!("frontmatter.{key}{rest}");
             diagnostic.line = None;
             diagnostic.column = None;
             diagnostic.file = None;

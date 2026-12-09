@@ -132,13 +132,13 @@ fn a_deck_is_one_slide_a_screen_in_the_order_written() {
         slides(html),
         [
             // The first slide with furniture only is the cover.
-            "rv-slide rv-slide--cover rv-slide--bare rv-slide--nofoot",
+            "rv-slide rv-slide--cover rv-slide--bare",
             // One number alone is the hero.
             "rv-slide rv-slide--hero rv-slide--one rv-slide--nohead",
             "rv-slide rv-slide--figures rv-slide--left-right",
-            "rv-slide rv-slide--numbers rv-slide--left-middle-right rv-slide--nofoot",
+            "rv-slide rv-slide--numbers rv-slide--left-middle-right",
             // Furniture only, after the first slide: a section.
-            "rv-slide rv-slide--section rv-slide--bare rv-slide--nofoot rv-slide--last",
+            "rv-slide rv-slide--section rv-slide--bare rv-slide--last",
         ]
     );
     for n in 1..=5 {
@@ -151,12 +151,21 @@ fn a_deck_is_one_slide_a_screen_in_the_order_written() {
     }
     assert_eq!(report.metadata["_richview"]["slides"], 5);
     assert_eq!(report.metadata["title"], "September review");
-    // A deck has no report header, no contents and no report footer: the colophon closes the
-    // last slide, and the page keeps its title as a heading the stage hides.
+    // A deck has no report header, no contents and no report footer: every slide's foot names
+    // the publisher, and the page keeps its title as a heading the stage hides.
     assert!(!html.contains("<header class=\"rv-report__header"));
     assert!(!html.contains("<nav class=\"rv-toc"));
     assert!(html.contains("<h1 class=\"rv-slides__title\">September review</h1>"));
     assert!(!report.html[..report.html.find("<main").unwrap()].contains("<footer"));
+    // Every slide has a foot: its count, `N / total`, stands in it for the stage.
+    for n in 1..=5 {
+        assert!(
+            slide(html, n).contains(&format!(
+                "<span class=\"rv-slide__count\" aria-hidden=\"true\">{n} / 5</span></footer>"
+            )),
+            "slide {n} counts itself in its foot"
+        );
+    }
     // A clean deck says nothing.
     assert_eq!(codes(&report), Vec::<&str>::new());
 }
@@ -184,11 +193,12 @@ fn a_slide_places_each_slot_on_the_grid_and_its_regions_come_in_one_order() {
     assert!(figures.contains("rv-slot--chart rv-slide__figure rv-slide__figure--chart"));
     assert!(figures.contains("data-rv-chart"));
     assert!(figures.contains("<p class=\"rv-slide__source\">Synthetic rows</p>"));
-    // A slide with no head or foot gives its slot all 24 rows and has neither element.
+    // A slide with no head has no header element, and the stylesheet gives its slot the 22 rows
+    // above the foot; the foot is always there (FEA-RP-71).
     let hero = slide(&report.html, 2);
     assert!(
         !hero.contains("<header") && hero.contains("<footer"),
-        "its source is the foot"
+        "no head, but a foot"
     );
     assert!(hero.contains("rv-slot--metric rv-slide__number"));
     let bare = render(
@@ -196,8 +206,203 @@ fn a_slide_places_each_slot_on_the_grid_and_its_regions_come_in_one_order() {
         Output::Report,
     );
     let alone = slide(&bare.html, 1);
-    assert!(!alone.contains("<header") && !alone.contains("<footer"));
+    assert!(!alone.contains("<header") && alone.contains("<footer"));
     assert!(alone.contains("--rv-y:24fr") && alone.contains("--rv-gr:1 / 2"));
+}
+
+/// A slide's foot, from `<footer` to `</footer>`.
+fn foot(html: &str, number: usize) -> &str {
+    let slide = slide(html, number);
+    let start = slide.find("<footer").expect("the slide has a foot");
+    &slide[start..slide.find("</footer>").unwrap() + "</footer>".len()]
+}
+
+#[test]
+fn every_slide_has_a_foot_that_names_the_deck_and_counts_the_slide() {
+    // A published deck's running foot (Daniel, 8 December 2026): the deck's title at the left, the
+    // slide's source after it, and at the right who published the deck, then the count.
+    let report = render(DECK, Output::Report);
+    let richview =
+        "<p class=\"rv-slide__publisher\"><a href=\"https://richview.ai\">RichView</a></p>";
+    assert_eq!(
+        foot(&report.html, 3),
+        format!(
+            "<footer class=\"rv-slide__foot\" style=\"--rv-count-digits:2\"><p class=\"rv-slide__deck\">September review</p>\
+             <p class=\"rv-slide__source\">Synthetic rows</p>{richview}\
+             <span class=\"rv-slide__count\" aria-hidden=\"true\">3 / 5</span></footer>"
+        )
+    );
+    // A slide with nothing to cite still names the deck and its publisher and counts itself.
+    assert_eq!(
+        foot(&report.html, 4),
+        format!(
+            "<footer class=\"rv-slide__foot\" style=\"--rv-count-digits:2\"><p class=\"rv-slide__deck\">September review</p>{richview}\
+             <span class=\"rv-slide__count\" aria-hidden=\"true\">4 / 5</span></footer>"
+        )
+    );
+    // The cover sets the title large above its foot, so the foot does not repeat it.
+    assert_eq!(
+        foot(&report.html, 1),
+        format!(
+            "<footer class=\"rv-slide__foot\" style=\"--rv-count-digits:2\">{richview}<span class=\"rv-slide__count\" aria-hidden=\"true\">1 / 5</span></footer>"
+        )
+    );
+    // The last slide's foot is every slide's: RichView is the publisher, not a closing credit.
+    assert_eq!(
+        foot(&report.html, 5),
+        foot(&report.html, 4).replace("4 / 5", "5 / 5")
+    );
+    assert!(!report.html.contains("Made with RichView"));
+    assert!(!report.html.contains("rv-slide__credit"));
+    assert!(
+        !report.html.contains("<footer class=\"rv-report__footer"),
+        "a deck has no report footer"
+    );
+    // The publisher is the colophon's mark: a style that hides it leaves the foot without one.
+    let hidden = richview_core::document::render(
+        DECK,
+        &RenderOptions {
+            styles: vec!["sleek".into(), "colophon: hide".into()],
+            report_folder: Some(folder()),
+            ..RenderOptions::default()
+        },
+    )
+    .unwrap_or_else(|errors| panic!("the deck renders with colophon: hide: {errors:?}"));
+    assert_eq!(
+        foot(&hidden.html, 4),
+        "<footer class=\"rv-slide__foot\" style=\"--rv-count-digits:2\"><p class=\"rv-slide__deck\">September review</p>\
+         <span class=\"rv-slide__count\" aria-hidden=\"true\">4 / 5</span></footer>"
+    );
+    assert!(!hidden.html.contains("RichView</a>"));
+    // Each slide has one count: the runtime's counter is for the card column only.
+    assert_eq!(
+        report
+            .html
+            .matches("<span class=\"rv-slide__count\"")
+            .count(),
+        5
+    );
+}
+
+#[test]
+fn the_stage_needs_seven_hundred_by_four_hundred_and_a_deck_has_no_progress_bar() {
+    // A window of 700 x 400 or more is a stage whatever its shape (half of a laptop screen is);
+    // below it a phone's card column stays. A click moves the stage, so its two buttons show
+    // once as a hint and are shown after that only to the keyboard, and a deck has no progress
+    // bar: no element, and none of the reading aids' rules for one.
+    let html = render(DECK, Output::Report).html;
+    assert!(html.contains("@media print, (min-width: 700px) and (min-height: 400px)"));
+    assert!(
+        !html.contains("min-aspect-ratio: 1/1"),
+        "no window shape is turned to the column"
+    );
+    assert!(html.contains(".rv-slide__foot > .rv-slide__count"));
+    assert!(
+        html.contains(".rv-slides__ui--hint .rv-slides__nav { opacity: 1; transition: none; }")
+    );
+    assert!(html.contains(".rv-slides__nav:focus-visible { opacity: 1 !important;"));
+    assert!(
+        !html.contains(".rv-slides__nav:hover"),
+        "no hover brings the buttons back"
+    );
+    assert!(!html.contains("rv-progress"), "a deck has no progress bar");
+}
+
+#[test]
+fn a_publisher_named_under_footer_takes_richviews_place_in_every_foot() {
+    // The setup's `footer` is a report's (DRAFT-47): its `name`, linked with `link`, is who
+    // published the deck, at the right of every foot. A slide's own `footer` stands there instead.
+    let source = "format: rslide/1\ntitle: Quarterly\nfooter:\n  name: North & West\n  link: https://northwind.example/\n---\ntitle: One\n---\ntitle: Two\nfooter: Draft, not for circulation\n---\ntitle: Three\nsource: A source\n";
+    let report = render(source, Output::Report);
+    assert_eq!(codes(&report), Vec::<&str>::new());
+    let named = "<p class=\"rv-slide__publisher\"><a href=\"https://northwind.example/\" rel=\"noopener noreferrer\">North &amp; West</a></p>";
+    assert!(
+        foot(&report.html, 1).contains(named),
+        "{}",
+        foot(&report.html, 1)
+    );
+    assert_eq!(
+        foot(&report.html, 3),
+        format!(
+            "<footer class=\"rv-slide__foot\" style=\"--rv-count-digits:2\"><p class=\"rv-slide__deck\">Quarterly</p>\
+             <p class=\"rv-slide__source\">A source</p>{named}\
+             <span class=\"rv-slide__count\" aria-hidden=\"true\">3 / 3</span></footer>"
+        )
+    );
+    assert!(
+        foot(&report.html, 2)
+            .contains("<p class=\"rv-slide__publisher\">Draft, not for circulation</p>")
+    );
+    assert!(!foot(&report.html, 2).contains("North"));
+    // A named publisher is the deck's: RichView stands nowhere in it.
+    assert!(!report.html.contains("RichView</a>"));
+    // A house style names it for every deck as for every report, and a deck's setup replaces the
+    // style's name; a deck shows no other field of the footer.
+    let house = "footer:\n  name: Contoso Research\n  link: https://contoso.example/\n  address: [1 Main Street]\n  legal: All rights reserved.\n";
+    let styled = render_in(
+        "format: rslide/1\ntitle: Quarterly\n---\ntitle: One\n---\ntitle: Two\n",
+        house,
+    );
+    assert!(
+        foot(&styled.html, 2).contains(">Contoso Research</a></p>"),
+        "{}",
+        foot(&styled.html, 2)
+    );
+    assert!(!styled.html.contains("1 Main Street") && !styled.html.contains("All rights"));
+    let both = render_in(
+        "format: rslide/1\ntitle: Quarterly\nfooter:\n  name: North & West\n---\ntitle: One\n---\ntitle: Two\n",
+        house,
+    );
+    assert!(foot(&both.html, 2).contains("North &amp; West"));
+    assert!(!both.html.contains("Contoso Research"));
+    // The name is text: markup in it is shown as written, never run.
+    let marked = render(
+        "format: rslide/1\ntitle: Q\nfooter:\n  name: \"<b>Acme</b>\"\n---\ntitle: One\n---\ntitle: Two\n",
+        Output::Report,
+    );
+    assert!(foot(&marked.html, 2).contains("&lt;b&gt;Acme&lt;/b&gt;"));
+    // A link that is not an http, https, mailto or tel address is refused at its field, and the
+    // name stays unlinked.
+    let unsafe_link = render(
+        "format: rslide/1\ntitle: Q\nfooter:\n  name: Acme\n  link: javascript:alert(1)\n---\ntitle: One\n---\ntitle: Two\n",
+        Output::Report,
+    );
+    assert_eq!(
+        found(&unsafe_link, "security.link").path,
+        "frontmatter.footer.link"
+    );
+    assert!(foot(&unsafe_link.html, 2).contains("<p class=\"rv-slide__publisher\">Acme</p>"));
+    // Without a title or a footer the foot names RichView and counts, and invents no title.
+    let bare = render("format: rslide/1\n---\ntext: Hello\n", Output::Report);
+    assert_eq!(
+        foot(&bare.html, 1),
+        "<footer class=\"rv-slide__foot\" style=\"--rv-count-digits:2\"><p class=\"rv-slide__publisher\"><a href=\"https://richview.ai\">RichView</a></p><span class=\"rv-slide__count\" aria-hidden=\"true\">1 / 1</span></footer>"
+    );
+}
+
+#[test]
+fn a_line_of_text_as_a_decks_footer_is_named_with_the_key_to_write() {
+    // A deck's `footer` was once a line of Markdown; a line names no publisher, so it is said at
+    // its line, with the mapping to write, and the foot keeps RichView.
+    let report = render(
+        "format: rslide/1\ntitle: Quarterly\nfooter: \"[Acme](https://acme.example) · Q3\"\n---\ntitle: One\n---\ntitle: Two\n",
+        Output::Report,
+    );
+    let finding = found(&report, "style.schema");
+    assert_eq!(
+        (finding.level.as_str(), finding.path.as_str(), finding.line),
+        ("warning", "frontmatter.footer", Some(3))
+    );
+    assert!(
+        finding
+            .fix
+            .as_deref()
+            .is_some_and(|fix| fix.contains("`name:`")),
+        "{:?}",
+        finding.fix
+    );
+    assert!(foot(&report.html, 2).contains(">RichView</a></p>"));
+    assert!(!report.html.contains("Acme"));
 }
 
 #[test]
@@ -352,6 +557,96 @@ fn a_slide_that_holds_too_much_is_named_with_its_line() {
     );
     // Nothing is dropped: the slot still renders its words.
     assert!(slide(&report.html, 2).matches("word").count() >= 100);
+}
+
+#[test]
+fn a_slides_source_is_the_source_note_of_the_charts_and_tables_it_holds() {
+    // FEA-RP-71 puts a slide's source note in its foot, and INT-13 asks every chart and table for
+    // one: `check` warns `block.source` only for a chart or table on a slide without a `source`.
+    let source = "format: rslide/1\ntitle: Notes\n---\ntitle: One chart\nchart:\n  type: bar\n  title: Sales\n  data: { inline: [{ name: A, n: 1 }, { name: B, n: 2 }] }\n  encoding: { x: name, y: n }\nsource: Synthetic rows\n---\ntitle: Two charts, one source\nleft:\n  chart:\n    type: bar\n    title: Left\n    data: { inline: [{ name: A, n: 1 }] }\n    encoding: { x: name, y: n }\nright:\n  table:\n    title: Right\n    data: { inline: [{ name: A, n: 1 }] }\nsource: Synthetic rows\n---\ntitle: No source\ntable:\n  title: Bare\n  data: { inline: [{ name: A, n: 1 }] }\n";
+    let options = RenderOptions {
+        report_folder: Some(folder()),
+        ..RenderOptions::default()
+    };
+    let report = richview_core::document::check(source, &options)
+        .unwrap_or_else(|errors| panic!("the deck checks: {errors:?}"));
+    let missing: Vec<&Diagnostic> = report
+        .diagnostics
+        .iter()
+        .filter(|d| d.code == "block.source")
+        .collect();
+    assert_eq!(
+        missing.len(),
+        1,
+        "only the table on the slide without a source: {missing:?}"
+    );
+    let table = missing[0];
+    assert_eq!(table.level, "warning");
+    assert_eq!(table.line, Some(26), "the line of the block on its slide");
+    assert_eq!(
+        table.path, "slides[3].source",
+        "the key to add, on its slide"
+    );
+    assert!(
+        table
+            .fix
+            .as_deref()
+            .is_some_and(|fix| fix.contains("`source`")),
+        "the fix names the slide's key: {:?}",
+        table.fix
+    );
+}
+
+#[test]
+fn a_source_longer_than_two_lines_of_its_foot_is_named_with_its_line() {
+    // The foot's two rows show two lines of a source at the note size beside the deck's title,
+    // the publisher and the count; a longer one warns `slides.density`, and still renders whole.
+    let cite = |letters: usize| {
+        let words = "NASA GISS Surface Temperature Analysis v4, annual land-ocean index, ";
+        words.repeat(letters / words.len() + 1)[..letters]
+            .trim_end()
+            .to_owned()
+    };
+    let deck = |setup: &str, middle: &str, last: &str| {
+        format!(
+            "format: rslide/1\ntitle: The warmest years on record\n{setup}---\ntitle: One\ntext: A slide.\nsource: {middle}\n---\ntitle: Two\ntext: The last slide.\nsource: {last}\n"
+        )
+    };
+    let density = |report: &RenderedReport| -> Vec<(String, Option<usize>)> {
+        report
+            .diagnostics
+            .iter()
+            .filter(|d| d.code == "slides.density")
+            .map(|d| (d.path.clone(), d.line))
+            .collect()
+    };
+    // The demo deck's longest source, 111 letters, is well inside two lines anywhere, and 150
+    // letters are two lines on every slide, the last one too: it holds what every slide does.
+    let quiet = render(&deck("", &cite(111), &cite(150)), Output::Report);
+    assert_eq!(density(&quiet), Vec::<(String, Option<usize>)>::new());
+    // A publisher with a long name takes its room from the source, up to a quarter of the foot.
+    let named = render(
+        &deck(
+            "footer:\n  name: Northwind and West Strategic Advisory Partners\n",
+            &cite(111),
+            &cite(150),
+        ),
+        Output::Report,
+    );
+    assert_eq!(density(&named), [("slides[2].source".to_owned(), Some(12))]);
+    let finding = found(&named, "slides.density");
+    assert!(
+        finding
+            .message
+            .starts_with("Slide 2 has a source of 150 characters"),
+        "{}",
+        finding.message
+    );
+    // 260 letters are more than two lines on any slide.
+    let long = render(&deck("", &cite(260), &cite(20)), Output::Report);
+    assert_eq!(density(&long), [("slides[1].source".to_owned(), Some(6))]);
+    // Nothing is cut: the source renders whole.
+    assert!(foot(&long.html, 1).contains(&cite(260)));
 }
 
 #[test]

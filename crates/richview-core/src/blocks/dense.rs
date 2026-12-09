@@ -757,6 +757,178 @@ pub(super) struct Mark {
     pub bold: bool,
     pub italic: bool,
     pub background: bool,
+    /// Whether the author wrote `emphasis`; only a rule left at its default takes a tint of its
+    /// own accord (`settle`).
+    pub authored: bool,
+    /// Which of the style's tints its background takes; rules that carry one label share it.
+    pub slot: usize,
+}
+
+/// How a `mark` or `highlight` rule sets its cells, as its `emphasis` says: `bold`, `italic`,
+/// `background` or a list of them, and `bold` where it says nothing, the least ink that carries
+/// emphasis. The last value says whether the author wrote it.
+fn emphasis(rule: &Value) -> (bool, bool, bool, bool) {
+    let named: Vec<&str> = match rule.get("emphasis") {
+        Some(Value::String(one)) => vec![one.as_str()],
+        Some(Value::Array(many)) => many.iter().filter_map(Value::as_str).collect(),
+        _ => vec!["bold"],
+    };
+    (
+        named.contains(&"bold"),
+        named.contains(&"italic"),
+        named.contains(&"background"),
+        rule.get("emphasis").is_some(),
+    )
+}
+
+/// The look of one rule in the table and in the key: bold, italic, a tint and an icon.
+type Look<'a> = (bool, bool, bool, Option<&'a str>);
+
+/// The rules, by index, whose label looks, without a tint, as another label does: weight alone
+/// cannot tell them apart. A label looks as its first rule does.
+fn alike(rules: &[(Option<&str>, Look)]) -> Vec<usize> {
+    let mut looks: Vec<(&str, Look)> = Vec::new();
+    for (label, look) in rules {
+        if let Some(label) = label
+            && !looks.iter().any(|(seen, _)| seen == label)
+        {
+            looks.push((label, *look));
+        }
+    }
+    let crowded =
+        |look: &Look| !look.2 && looks.iter().filter(|(_, other)| other == look).count() > 1;
+    rules
+        .iter()
+        .enumerate()
+        .filter(|(_, (label, _))| {
+            label.is_some_and(|label| {
+                looks
+                    .iter()
+                    .any(|(seen, look)| *seen == label && crowded(look))
+            })
+        })
+        .map(|(index, _)| index)
+        .collect()
+}
+
+/// Settles how each rule looks and the tint each takes (FEA-RP-69, as DRAFT-54 proposes).
+/// Emphasis takes the least ink that carries it, so a rule left at its default is bold, and it
+/// takes a tint in place of the weight only where weight cannot carry it: when two or more labels
+/// of marks, or of bands, would look alike, which neither the table nor its key could tell apart,
+/// and when a mark lies on a cell of a bold band, where its weight would not show. What the author
+/// wrote stands. Then each rule that draws a tint is given its slot, one for each label.
+pub(super) fn settle(
+    marks: &mut [Mark],
+    bands: &mut [Band],
+    marked: &[Vec<Vec<usize>>],
+    by_row: &[Option<usize>],
+    by_column: &[Option<usize>],
+) {
+    let tint = |bold: &mut bool, background: &mut bool| {
+        *bold = false;
+        *background = true;
+    };
+    let crowded = alike(
+        &marks
+            .iter()
+            .map(|m| {
+                (
+                    Some(m.label.as_str()),
+                    (m.bold, m.italic, m.background, m.icon.as_deref()),
+                )
+            })
+            .collect::<Vec<_>>(),
+    );
+    for index in crowded {
+        let mark = &mut marks[index];
+        if !mark.authored {
+            tint(&mut mark.bold, &mut mark.background);
+        }
+    }
+    let crowded = alike(
+        &bands
+            .iter()
+            .map(|b| (b.label.as_deref(), (b.bold, b.italic, b.background, None)))
+            .collect::<Vec<_>>(),
+    );
+    for index in crowded {
+        let band = &mut bands[index];
+        if !band.authored {
+            tint(&mut band.bold, &mut band.background);
+        }
+    }
+    let bold = |band: Option<usize>| band.is_some_and(|b| bands[b].bold);
+    for (r, row) in marked.iter().enumerate() {
+        for (k, rules) in row.iter().enumerate() {
+            if !(bold(by_row[r]) || bold(by_column[k])) {
+                continue;
+            }
+            for &m in rules {
+                let mark = &mut marks[m];
+                if !mark.authored && !mark.background {
+                    tint(&mut mark.bold, &mut mark.background);
+                }
+            }
+        }
+    }
+    let slots = tint_slots(
+        &marks
+            .iter()
+            .map(|m| (Some(m.label.as_str()), m.background))
+            .collect::<Vec<_>>(),
+    );
+    for (mark, slot) in marks.iter_mut().zip(slots) {
+        mark.slot = slot;
+    }
+    let slots = tint_slots(
+        &bands
+            .iter()
+            .map(|b| (b.label.as_deref(), b.label.is_some() && b.background))
+            .collect::<Vec<_>>(),
+    );
+    for (band, slot) in bands.iter_mut().zip(slots) {
+        band.slot = slot;
+    }
+}
+
+/// The tint each rule takes, from the labels the rules carry: one slot for each label, in the
+/// order the labels first appear, so rules with different labels look different in the table and
+/// in the key, and the first looks as a lone rule always has. A rule that is not told apart,
+/// which `counts` says (one without a label, or one that draws no tint), takes the first tint
+/// and no slot of its own. Past the tints a style has, the slots start over.
+fn tint_slots(rules: &[(Option<&str>, bool)]) -> Vec<usize> {
+    let mut seen: Vec<Option<&str>> = Vec::new();
+    rules
+        .iter()
+        .map(|(label, counts)| {
+            if !counts {
+                return 0;
+            }
+            let at = seen.iter().position(|s| s == label).unwrap_or_else(|| {
+                seen.push(*label);
+                seen.len() - 1
+            });
+            at % crate::heat::TINTS
+        })
+        .collect()
+}
+
+/// The class a rule's tint adds to what carries it, after `prefix` (`ms` for a mark, `hs` for a
+/// band): none for the first tint, which the style's own `--rv-mark` and `--rv-hl` hold.
+pub(super) fn tint_class(prefix: &str, slot: usize) -> String {
+    if slot == 0 {
+        String::new()
+    } else {
+        format!(" rv-table__{prefix}{slot}")
+    }
+}
+
+/// The classes of a banded column's cells or a banded row: the band, and its tint.
+pub(super) fn band_class(slot: Option<usize>) -> String {
+    match slot {
+        Some(slot) => format!(" rv-table__hl{}", tint_class("hs", slot)),
+        None => String::new(),
+    }
 }
 
 /// The scopes a heat or mark rule compares within: one of `table`, `group`, `column`, `row` and
@@ -894,20 +1066,18 @@ pub(super) fn marks(
             .as_str()
             .map(str::to_owned)
             .unwrap_or_else(|| default_label(rule["best"].as_str(), &scale));
-        let emphasis = match rule.get("emphasis") {
-            Some(Value::String(one)) => vec![one.as_str()],
-            Some(Value::Array(many)) => many.iter().filter_map(Value::as_str).collect(),
-            _ => vec!["bold", "background"],
-        };
+        let (bold, italic, background, authored) = emphasis(rule);
         rules.push(Mark {
             label,
             icon: rule["icon"]
                 .as_str()
                 .filter(|i| ICONS.contains(i))
                 .map(str::to_owned),
-            bold: emphasis.contains(&"bold"),
-            italic: emphasis.contains(&"italic"),
-            background: emphasis.contains(&"background"),
+            bold,
+            italic,
+            background,
+            authored,
+            slot: 0,
         });
     }
     (marked, rules)
@@ -970,27 +1140,37 @@ fn capitalised(text: &str) -> String {
         .unwrap_or_default()
 }
 
-/// One `highlight` rule: a band behind whole columns or whole rows, and what it is called.
+/// One `highlight` rule: whole columns or whole rows set apart, how (`emphasis`), and what it is
+/// called. A rule with `background` lays a band behind them.
 pub(super) struct Band {
     pub label: Option<String>,
+    pub bold: bool,
+    pub italic: bool,
+    pub background: bool,
+    /// Whether the author wrote `emphasis` (`settle`).
+    pub authored: bool,
+    /// Which of the style's tints the band takes; rules that carry one label share it.
+    pub slot: usize,
 }
 
-/// The columns and rows each `highlight` rule bands: `columns` names columns, `group` a column
-/// group's label, `where` the rows it matches and `section` a section's value.
+/// The `highlight` rule that sets apart each column and each row, none where no rule names it,
+/// and the rules. `columns` names columns, `group` a column group's label, `where` the rows it
+/// matches and `section` a section's value; where rules overlap, the first one shows.
 pub(super) fn bands(
     table: &Value,
     columns: &[Column],
     rows: &[&Value],
     section_key: Option<&str>,
-) -> (Vec<bool>, Vec<bool>, Vec<Band>) {
-    let mut by_column = vec![false; columns.len()];
-    let mut by_row = vec![false; rows.len()];
+) -> (Vec<Option<usize>>, Vec<Option<usize>>, Vec<Band>) {
+    let mut by_column = vec![None; columns.len()];
+    let mut by_row = vec![None; rows.len()];
     let mut rules = Vec::new();
-    for rule in table
+    for (index, rule) in table
         .get("highlight")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
+        .enumerate()
     {
         let named = strings(&rule["columns"]);
         let group = rule["group"].as_str();
@@ -998,7 +1178,7 @@ pub(super) fn bands(
             if c.role != Role::Section
                 && (named.contains(&c.key) || group.is_some_and(|g| c.group.iter().any(|x| x == g)))
             {
-                by_column[k] = true;
+                by_column[k].get_or_insert(index);
             }
         }
         let wanted = rule["where"].as_object();
@@ -1009,14 +1189,42 @@ pub(super) fn bands(
                 _ => false,
             };
             if in_section || wanted.is_some_and(|w| matches_row(row, w)) {
-                by_row[r] = true;
+                by_row[r].get_or_insert(index);
             }
         }
+        let (bold, italic, background, authored) = emphasis(rule);
         rules.push(Band {
             label: rule["label"].as_str().map(str::to_owned),
+            bold,
+            italic,
+            background,
+            authored,
+            slot: 0,
         });
     }
     (by_column, by_row, rules)
+}
+
+/// The tint of the band the rule `band` lays, when it lays one.
+pub(super) fn band_tint(rules: &[Band], band: Option<usize>) -> Option<usize> {
+    band.map(|index| &rules[index])
+        .filter(|rule| rule.background)
+        .map(|rule| rule.slot)
+}
+
+/// The classes that set the text of the cells the rule `band` names: its weight and its slant.
+pub(super) fn band_text(rules: &[Band], band: Option<usize>) -> String {
+    let Some(rule) = band.map(|index| &rules[index]) else {
+        return String::new();
+    };
+    let mut out = String::new();
+    if rule.bold {
+        out.push_str(" rv-table__em--bold");
+    }
+    if rule.italic {
+        out.push_str(" rv-table__em--italic");
+    }
+    out
 }
 
 /// What a heat column's shade, bar or colour means, in words: "a stronger shade is higher, in each row".
@@ -1089,6 +1297,9 @@ pub(super) fn legend(table: &Value, columns: &[Column], marks: &[Mark], bands: &
                 class.push_str(name);
             }
         }
+        if mark.background {
+            class.push_str(&tint_class("ms", mark.slot));
+        }
         let inner = match &mark.icon {
             Some(name) => icon(name, "rv-table__icon--mark", ""),
             None if mark.bold || mark.italic => "Ab".into(),
@@ -1104,10 +1315,41 @@ pub(super) fn legend(table: &Value, columns: &[Column], marks: &[Mark], bands: &
             escape(&mark.label)
         ));
     }
+    let mut named: Vec<&str> = Vec::new();
     for band in bands {
-        if let Some(label) = &band.label {
+        // A rule that sets nothing apart has nothing to show in the key.
+        let lettered = band.bold || band.italic;
+        if let Some(label) = &band.label
+            && (lettered || band.background)
+        {
+            // Rules that carry one label are one entry, as marks' are.
+            if named.contains(&label.as_str()) {
+                continue;
+            }
+            named.push(label);
+            // The chip looks as the cells do: Ab in their weight or slant, on the band's tint
+            // where it lays one, or the tint alone.
+            let mut class = String::from("rv-table__chip");
+            if band.background {
+                class.push_str(" rv-table__band-chip");
+            }
+            if !lettered {
+                class.push_str(" rv-table__swatch");
+            }
+            for (on, name) in [
+                (band.bold, " rv-table__em--bold"),
+                (band.italic, " rv-table__em--italic"),
+            ] {
+                if on {
+                    class.push_str(name);
+                }
+            }
+            if band.background {
+                class.push_str(&tint_class("hs", band.slot));
+            }
             items.push(format!(
-                "<span class=\"rv-table__key\"><span class=\"rv-table__chip rv-table__band-chip rv-table__swatch\" aria-hidden=\"true\"></span> <span class=\"rv-table__key-text\">{}</span></span>",
+                "<span class=\"rv-table__key\"><span class=\"{class}\" aria-hidden=\"true\">{}</span> <span class=\"rv-table__key-text\">{}</span></span>",
+                if lettered { "Ab" } else { "" },
                 escape(label)
             ));
         }
@@ -1121,7 +1363,7 @@ pub(super) fn legend(table: &Value, columns: &[Column], marks: &[Mark], bands: &
 /// The heading rows above the column headings: one for each level of column groups, each group
 /// one heading over its columns, the columns outside a group under an empty corner. The
 /// section column, out of sight until a reader flattens the sections, keeps its own corner.
-pub(super) fn group_rows(columns: &[Column], banded: &[bool]) -> Vec<String> {
+pub(super) fn group_rows(columns: &[Column], banded: &[Option<usize>]) -> Vec<String> {
     let levels = columns.iter().map(|c| c.group.len()).max().unwrap_or(0);
     (0..levels)
         .map(|level| {
@@ -1152,10 +1394,10 @@ pub(super) fn group_rows(columns: &[Column], banded: &[bool]) -> Vec<String> {
                     String::new()
                 };
                 // A band behind whole columns runs up through a group heading they fill alone.
-                let hl = if banded[k..end].iter().all(|b| *b) {
-                    " rv-table__hl"
+                let hl = if banded[k..end].iter().all(Option::is_some) {
+                    band_class(banded[k])
                 } else {
-                    ""
+                    String::new()
                 };
                 match prefix {
                     Some(p) => out.push_str(&format!(
@@ -1166,7 +1408,7 @@ pub(super) fn group_rows(columns: &[Column], banded: &[bool]) -> Vec<String> {
                     // columns in line.
                     None => {
                         for (j, c) in columns[k..end].iter().enumerate() {
-                            let hl = if banded[k + j] { " rv-table__hl" } else { "" };
+                            let hl = band_class(banded[k + j]);
                             let place = if outer_stub(columns, c) {
                                 " rv-table__outer"
                             } else if c.stub {

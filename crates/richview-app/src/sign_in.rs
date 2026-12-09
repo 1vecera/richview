@@ -5,6 +5,7 @@
 //! confirms it on any device, and the command line collects a token. Or by hand: the person
 //! pastes a CLI token, and the server says whose it is. Whichever way, the token is kept for that
 //! server alone (ARC-23, FEA-SF-12), is never printed and is never part of a message or an address.
+use crate::output::{err, errln};
 use crate::{credentials, ops::Failure, publish_destination::HOSTED};
 use std::io::{BufRead, IsTerminal, Read, Write};
 
@@ -369,11 +370,11 @@ fn hidden_line() -> Result<String, Failure> {
 
 /// Asks for a token on the terminal without showing it. `None` when the person only pressed Enter.
 pub(crate) fn ask_token(server: &str) -> Result<Option<String>, Failure> {
-    eprintln!(
+    errln!(
         "{} and paste it here; it is not shown. Enter alone cancels.",
         token_source(server)
     );
-    eprint!("CLI token: ");
+    err!("CLI token: ");
     std::io::stderr()
         .flush()
         .map_err(|e| Failure::host(e.to_string()))?;
@@ -816,9 +817,9 @@ async fn with_code(server: &str, open: bool, refresh: bool) -> Result<Option<Gra
     let mut every = started["interval"].as_u64().unwrap_or(3).clamp(1, 30);
     let mut page = url.join("/cli").map_err(|e| Failure::host(e.to_string()))?;
     page.set_query(Some(&format!("code={user_code}")));
-    eprintln!("Confirm this code in your browser to sign in: {user_code}");
-    eprintln!("{page}");
-    eprintln!(
+    errln!("Confirm this code in your browser to sign in: {user_code}");
+    errln!("{page}");
+    errln!(
         "Waiting for you there; the code lasts {} minutes.",
         lasts / 60
     );
@@ -956,7 +957,7 @@ pub(crate) fn signed_in_line(server: &str, account: Option<&str>) -> String {
 /// where the server offers that and with a pasted token otherwise, then carry on. `None` when
 /// the person cancelled.
 pub(crate) async fn offer(server: &str) -> Result<Option<String>, Failure> {
-    eprintln!("This computer is not signed in to {server}.");
+    errln!("This computer is not signed in to {server}.");
     let way = Way {
         expect: Expected::default(),
         device: false,
@@ -964,14 +965,14 @@ pub(crate) async fn offer(server: &str) -> Result<Option<String>, Failure> {
         terminal: true,
     };
     if let Some(signed_in) = in_browser(server, way).await? {
-        eprintln!("{}", signed_in_line(server, signed_in.account.as_deref()));
+        errln!("{}", signed_in_line(server, signed_in.account.as_deref()));
         return Ok(Some(signed_in.token));
     }
     let Some(token) = ask_token(server)? else {
         return Ok(None);
     };
     let signed_in = keep_token(server, &token, &Expected::default()).await?;
-    eprintln!("{}", signed_in_line(server, signed_in.account.as_deref()));
+    errln!("{}", signed_in_line(server, signed_in.account.as_deref()));
     Ok(Some(signed_in.token))
 }
 

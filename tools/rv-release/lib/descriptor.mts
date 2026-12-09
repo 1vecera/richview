@@ -9,7 +9,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 export type Previous = {release: string; journal: string; retainedFull: string; siteDeploy: string; updateSnapshot?: string};
 /** What a part replaces when it differs from the release: the commit, its candidate name and the release that deployed it. */
 export type PartBase = {old: string; oldCandidate: string; previous: Pick<Previous, "release" | "journal"> & Partial<Previous>};
-/** A previous deployment that Daniel kept although its live check failed: his answer on the board, named by its ask, option and exact label. */
+/** A previous deployment that Daniel kept although its live route check or its 42-verify failed (lib/baseline.mts): his answer on the board, named by its ask, option and exact label. */
 export type KeptAfterFailedCheck = {ask: string; option: string; label: string};
 export type DescriptorInput = {
 	schema: number; preparation?: "promoted-full"; name: string; tag: string; previousTag: string; binaryVersion: string;

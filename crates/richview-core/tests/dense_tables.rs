@@ -355,23 +355,20 @@ fn the_best_values_of_any_scope_take_the_emphasis_the_author_chose() {
     );
     assert!(!b.contains("<td class=\"num rv-table__mark rv-table__em--background"));
     assert!(b.contains("rv-table__chip rv-table__em--italic"));
-    // The lowest in each column, bold and tinted by default.
+    // The lowest in each column, in bold by default and with no tint (DRAFT-54).
     let low = render(
         "```table\ntitle: Low\ndata:\n  inline:\n    - {n: a, x: 1, y: 6}\n    - {n: b, x: 5, y: 2}\nmark:\n  - {best: min, scale: column}\n```\n",
     );
     let b = body(&low);
-    assert_eq!(
-        b.matches("rv-table__mark rv-table__em--background rv-table__em--bold")
-            .count(),
-        2
-    );
+    assert_eq!(b.matches("rv-table__mark rv-table__em--bold\"").count(), 2);
+    assert!(!b.contains("rv-table__em--background"), "{b}");
     assert!(b.contains("lowest in each column"));
 }
 
 #[test]
 fn a_band_runs_behind_whole_columns_and_rows() {
     let r = render(
-        "```table\ntitle: Bands\ndata:\n  inline:\n    - {n: a, x: 1, y: 6, z: 2}\n    - {n: b, x: 5, y: 2, z: 3}\ncolumns:\n  - {key: n}\n  - {key: x, group: P}\n  - {key: y, group: Q}\n  - {key: z, group: Q}\nhighlight:\n  - {columns: [x], label: the candidate}\n  - {where: {n: b}}\n```\n",
+        "```table\ntitle: Bands\ndata:\n  inline:\n    - {n: a, x: 1, y: 6, z: 2}\n    - {n: b, x: 5, y: 2, z: 3}\ncolumns:\n  - {key: n}\n  - {key: x, group: P}\n  - {key: y, group: Q}\n  - {key: z, group: Q}\nhighlight:\n  - {columns: [x], emphasis: background, label: the candidate}\n  - {where: {n: b}, emphasis: background}\n```\n",
     );
     let b = body(&r);
     // The group heading P holds only x, so the band runs up through it; Q holds two columns.
@@ -455,4 +452,492 @@ fn heat_can_show_as_a_bar_or_coloured_numbers_and_the_key_can_go() {
     assert!(text.html.contains("--rv-heat-text-up:"));
     assert!(body(&table("legend: full\n")).contains("rv-table__ramp"));
     assert!(!body(&table("legend: none\n")).contains("rv-table__legend"));
+}
+
+/// The value of a custom property the page's CSS declares, as the text up to its `;`.
+fn token(html: &str, name: &str) -> String {
+    let at = html
+        .find(&format!("{name}:"))
+        .unwrap_or_else(|| panic!("{name} is declared"))
+        + name.len()
+        + 1;
+    html[at..at + html[at..].find(';').unwrap()].to_owned()
+}
+
+/// Every tint a table's rules can take, in one style: the first and the three after it.
+fn tints(html: &str, name: &str) -> Vec<String> {
+    let mut all = vec![token(html, &format!("--rv-{name}"))];
+    all.extend((1..4).map(|n| token(html, &format!("--rv-{name}-{n}"))));
+    all
+}
+
+const SCORES: &str = "data:\n  inline:\n    - {team: Ajax, pts: 91, zone: top}\n    - {team: Brno, pts: 40, zone: mid}\n    - {team: Cork, pts: 9, zone: bottom}\n";
+
+/// Three teams with points and goal difference, and the zone each finished in.
+const LEAGUE: &str = "data:\n  inline:\n    - {team: Ajax, pts: 91, gd: 62, zone: top}\n    - {team: Brno, pts: 40, gd: -11, zone: mid}\n    - {team: Cork, pts: 9, gd: -40, zone: bottom}\n";
+
+/// The part of a folded table's markup that sets its column widths: the `colgroup` and the
+/// table's minimum width.
+fn layout(html: &str) -> String {
+    let cols = &html[html.find("<colgroup>").unwrap()..html.find("</colgroup>").unwrap()];
+    let at = html.find("style=\"min-width:").unwrap();
+    let min = &html[at..at + html[at + 7..].find('"').unwrap() + 8];
+    format!("{cols}{min}")
+}
+
+#[test]
+fn a_data_bar_stays_behind_its_number_and_asks_its_column_for_no_width() {
+    let rows: String = (1..=6)
+        .map(|n| format!("    - {{team: T{n}, pts: {}}}\n", n * 15))
+        .collect();
+    let table = |style: &str| {
+        render(&format!(
+            "```table\ntitle: Bars\nmax_rows: 3\ndata:\n  inline:\n{rows}columns:\n  - {{key: team}}\n  - {{key: pts, unit: $, heat: true, heat_style: {style}}}\n```\n"
+        ))
+    };
+    let (bar, shade) = (table("bar"), table("background"));
+    // The bar is one layer behind the figure, as a spreadsheet draws it (FEA-RP-69): no room is
+    // kept beside the number, so the column is as wide as a shaded one and the table no wider.
+    assert!(!bar.html.contains("--rv-bar-num"), "{}", body(&bar));
+    assert!(!bar.html.contains("min-inline-size:calc(var(--rv-bar"));
+    assert_eq!(layout(body(&bar)), layout(body(&shade)));
+}
+
+#[test]
+fn a_data_bar_keeps_the_height_of_one_line_where_a_wrapped_stub_makes_its_cell_taller() {
+    let r = render(&format!(
+        "```table\ntitle: Bars\n{SCORES}columns:\n  - {{key: team}}\n  - {{key: pts, unit: $, heat: true, heat_style: bar}}\n```\n"
+    ));
+    let css = &r.html;
+    // The bar is the height of the cell's content, as it has always been, and never more than a
+    // line and a fifth: a one-line row can be a pixel or two taller than its text when a
+    // neighbour's icon sets the row's height, and keeps its whole bar, while a cell a wrapped
+    // stub made taller keeps a bar on the line the figure is on. A browser without the `lh` unit
+    // drops the second declaration and keeps the first.
+    assert!(css.contains(
+        "background-origin:content-box;background-clip:content-box;background-size:100% 100%;background-size:100% min(100%,1.2lh)}"
+    ));
+}
+
+#[test]
+fn a_data_bar_keeps_the_ink_at_seven_to_one_in_every_bundled_style() {
+    use richview_chart::color;
+    /// A colour at `alpha` over the page, blended the way a browser does, in sRGB.
+    fn over(top: color::Oklch, alpha: f64, page: color::Oklch) -> color::Oklch {
+        let (t, p) = (top.srgb(), page.srgb());
+        let [r, g, b] =
+            [0, 1, 2].map(|i| ((alpha * t[i] + (1.0 - alpha) * p[i]) * 255.0).round() as u8);
+        color::parse(&format!("#{r:02x}{g:02x}{b:02x}")).unwrap()
+    }
+    let mut short = Vec::new();
+    for style in [
+        "scientific",
+        "air",
+        "sleek",
+        "brutalist",
+        "hand-drawn",
+        "midnight",
+        "ledger",
+        "meadow",
+        "signal",
+        "chalk",
+    ] {
+        let r = render(&format!(
+            "---\ntitle: Bars\nstyles: [{style}]\n---\n\n```table\ntitle: Bars\n{SCORES}columns:\n  - {{key: team}}\n  - {{key: pts, heat: diverging, heat_style: bar}}\n```\n"
+        ));
+        assert!(
+            r.html.contains("var(--rv-heat-up) 62%,transparent"),
+            "{style}"
+        );
+        let tone = |name: &str| color::parse(&token(&r.html, name)).unwrap();
+        let (ink, page) = (tone("--rv-ink"), tone("--rv-bg"));
+        // The strongest shade holds the card's 7:1 against the ink, and so does the bar, which is
+        // that shade at 62 % over the page. Where the page itself falls short the page is the limit.
+        let floor = 7.0_f64.min(color::contrast(ink, page));
+        for name in ["--rv-heat-up", "--rv-heat-down"] {
+            let shade = tone(name);
+            for (what, ratio) in [
+                ("strongest shade", color::contrast(ink, shade)),
+                ("bar", color::contrast(ink, over(shade, 0.62, page))),
+            ] {
+                if ratio < floor - 0.02 {
+                    short.push(format!("{style} {name} {what}: {ratio:.2}"));
+                }
+            }
+        }
+    }
+    assert!(short.is_empty(), "{short:?}");
+}
+
+#[test]
+fn a_band_runs_behind_a_data_bar_and_a_coloured_number_as_behind_any_cell() {
+    let r = render(&format!(
+        "```table\ntitle: Bars\n{SCORES}columns:\n  - {{key: team}}\n  - {{key: pts, heat: true, heat_style: bar}}\nhighlight:\n  - {{where: {{zone: top}}, emphasis: background, label: top}}\n```\n"
+    ));
+    let css = &r.html;
+    // The bar and the band are two layers of one cell, the bar over the band.
+    assert!(css.contains("tr.rv-table__hl-row>td.rv-heat--bar:not(.rv-table__em--background){background-image:var(--rv-bar-image),linear-gradient(var(--rv-hl),var(--rv-hl))"));
+    assert!(css.contains("tr.rv-table__hl-row>td.rv-heat--text:not(.rv-table__em--background){background-image:linear-gradient(var(--rv-hl),var(--rv-hl))"));
+    let b = body(&r);
+    assert!(
+        b.contains("<tr class=\"rv-table__hl-row\"><th")
+            || b.contains("<tr class=\"rv-table__hl-row\"><td")
+    );
+}
+
+#[test]
+fn rules_with_different_labels_take_different_tints_in_the_table_and_in_the_key() {
+    let r = render(&format!(
+        "```table\ntitle: Zones\n{SCORES}columns:\n  - {{key: team}}\n  - {{key: pts}}\nhighlight:\n  - {{where: {{zone: top}}, label: Champions League}}\n  - {{where: {{zone: bottom}}, label: relegated}}\n  - {{where: {{zone: mid}}, label: relegated}}\n```\n"
+    ));
+    let b = body(&r);
+    // The first rule looks as a lone rule always has; the second takes the next tint; the third
+    // carries the second's label and so its tint.
+    assert_eq!(
+        b.matches("<tr class=\"rv-table__hl-row\">").count(),
+        1,
+        "{b}"
+    );
+    assert_eq!(
+        b.matches("<tr class=\"rv-table__hl-row rv-table__hs1\">")
+            .count(),
+        2,
+        "{b}"
+    );
+    // Two swatches in the key, told apart, the first without a tint class.
+    assert!(
+        b.contains("rv-table__band-chip rv-table__swatch\" aria-hidden"),
+        "{b}"
+    );
+    assert_eq!(
+        b.matches("rv-table__band-chip rv-table__swatch rv-table__hs1")
+            .count(),
+        1,
+        "{b}"
+    );
+    let bands = tints(&r.html, "hl");
+    assert_ne!(bands[0], bands[1]);
+    // One rule alone, and the rules of one label, draw the one tint of every table before.
+    let lone = render(&format!(
+        "```table\ntitle: Zones\n{SCORES}columns:\n  - {{key: team}}\n  - {{key: pts}}\nhighlight:\n  - {{where: {{zone: top}}, label: a}}\n  - {{where: {{zone: mid}}, label: a}}\n```\n"
+    ));
+    assert!(!body(&lone).contains("rv-table__hs"));
+}
+
+#[test]
+fn marks_with_different_labels_take_different_tints_in_the_table_and_in_the_key() {
+    let r = render(&format!(
+        "```table\ntitle: Marks\n{SCORES}columns:\n  - {{key: team}}\n  - {{key: pts}}\nmark:\n  - {{best: max, scale: column, columns: [pts], label: most points}}\n  - {{best: min, scale: column, columns: [pts], label: fewest points}}\n  - {{where: {{team: Brno}}, icon: flag, emphasis: [], label: watch}}\n```\n"
+    ));
+    let b = body(&r);
+    // Two labels left at the default would look alike in bold, so each takes a tint instead.
+    assert!(
+        b.contains("class=\"num rv-table__mark rv-table__em--background\""),
+        "{b}"
+    );
+    assert!(
+        b.contains("class=\"num rv-table__mark rv-table__em--background rv-table__ms1\""),
+        "{b}"
+    );
+    // The chips of the key carry the tints the cells do; the rule that draws no tint takes none.
+    assert!(
+        b.contains("rv-table__chip rv-table__em--background rv-table__ms1 rv-table__swatch"),
+        "{b}"
+    );
+    assert!(!b.contains("rv-table__ms2"), "{b}");
+    let marks = tints(&r.html, "mark");
+    assert_ne!(marks[0], marks[1]);
+}
+
+#[test]
+fn every_bundled_style_gives_each_label_a_tint_the_others_can_be_told_from() {
+    use richview_chart::color;
+    for style in [
+        "scientific",
+        "air",
+        "sleek",
+        "brutalist",
+        "hand-drawn",
+        "midnight",
+        "ledger",
+        "meadow",
+        "signal",
+        "chalk",
+    ] {
+        let r = render(&format!(
+            "---\ntitle: Zones\nstyles: [{style}]\n---\n\n```table\ntitle: Zones\n{SCORES}columns:\n  - {{key: team}}\n  - {{key: pts}}\nhighlight:\n  - {{where: {{zone: top}}, label: one}}\n  - {{where: {{zone: mid}}, label: two}}\nmark:\n  - {{best: max, scale: column, columns: [pts], label: most}}\n```\n"
+        ));
+        for name in ["hl", "mark"] {
+            let all: Vec<_> = tints(&r.html, name)
+                .iter()
+                .map(|css| color::parse(css).unwrap_or_else(|| panic!("{style}: {css}")))
+                .collect();
+            for (i, a) in all.iter().enumerate() {
+                for (j, b) in all.iter().enumerate().skip(i + 1) {
+                    assert!(
+                        color::delta_e(*a, *b) > 0.015,
+                        "{style} {name}: tints {i} and {j} are {} apart",
+                        color::delta_e(*a, *b)
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_pivots_total_row_folds_its_stubs_on_a_phone_as_every_other_row_does() {
+    let r = render(&format!(
+        "```table\ntitle: Accuracy\n{LONG}pivot: {{rows: [m, d], columns: [s, k], value: v, aggregate: mean, totals: both}}\n```\n"
+    ));
+    let b = body(&r);
+    let foot = &b[b.find("<tfoot>").unwrap()..b.find("</tfoot>").unwrap()];
+    // As many cells as the headings, the outer stub one the phone hides and the inner one
+    // naming the row there.
+    assert!(foot.starts_with("<tfoot><tr><th scope=\"row\" class=\"rv-table__stub rv-table__outer\">Total</th><th scope=\"row\" class=\"rv-table__stub\" data-rv-label=\"Total\"></th><td"), "{foot}");
+    let head = &b[b.find("<thead").unwrap()..b.find("</thead>").unwrap()];
+    let last_head = &head[head.rfind("<tr>").unwrap()..];
+    assert_eq!(
+        foot.matches("<td").count() + foot.matches("<th").count(),
+        last_head.matches("<th").count(),
+        "{foot}\n{last_head}"
+    );
+    // The phone's rule puts that label above the inner stub's, and keeps the stub in view.
+    assert!(
+        r.html
+            .contains("tfoot tr,.rv-table__total tr) th.rv-table__stub[data-rv-label]::before")
+    );
+    // One stub has nothing to fold: its cell is a stub, with no outer.
+    let one = render(&format!(
+        "```table\ntitle: Accuracy\n{LONG}pivot: {{rows: [m], columns: [s], value: v, aggregate: mean, totals: rows}}\n```\n"
+    ));
+    let b = body(&one);
+    let foot = &b[b.find("<tfoot>").unwrap()..b.find("</tfoot>").unwrap()];
+    assert!(
+        foot.starts_with("<tfoot><tr><th scope=\"row\" class=\"rv-table__stub\">Total</th><td"),
+        "{foot}"
+    );
+    assert!(!foot.contains("rv-table__outer"));
+}
+
+#[test]
+fn a_pivots_total_row_shows_the_sign_of_the_cells_above_it() {
+    let pivot = render(&format!(
+        "```table\ntitle: Accuracy\n{LONG}pivot: {{rows: [m, d], columns: [s, k], value: v, aggregate: mean, totals: both, subtotals: true}}\ncolumns:\n  - {{key: v, decimals: 2, sign: always}}\n```\n"
+    ));
+    let b = body(&pivot);
+    let foot = &b[b.find("<tfoot>").unwrap()..];
+    let foot = &foot[..foot.find("</tfoot>").unwrap()];
+    // Every number of the row is positive and prints its sign, the total column's too.
+    assert_eq!(foot.matches("<td class=\"num\">+0.").count(), 5, "{foot}");
+    assert_eq!(foot.matches("<td class=\"num\">0.").count(), 0, "{foot}");
+}
+
+#[test]
+fn a_tables_own_total_row_shows_the_sign_of_the_sums_it_adds() {
+    // A sum that is positive and one that is not.
+    let plain = render(
+        "```table\ntitle: Net\ndata:\n  inline:\n    - {n: a, up: 1, down: -3}\n    - {n: b, up: 2, down: 1}\ncolumns:\n  - {key: n}\n  - {key: up, sign: always}\n  - {key: down, sign: always}\ntotal: [up, down]\n```\n",
+    );
+    let b = body(&plain);
+    let foot = &b[b.find("<tfoot>").unwrap()..b.find("</tfoot>").unwrap()];
+    assert!(foot.contains(">+3<") && foot.contains(">−2<"), "{foot}");
+}
+
+#[test]
+fn only_a_max_rows_the_author_wrote_warns_that_sections_and_subtotals_do_not_fold() {
+    let rows: String = (0..25)
+        .map(|n| format!("    - {{region: R{}, name: N{n}, y: a, v: {n}}}\n", n % 3))
+        .collect();
+    let table = |extra: &str| {
+        render(&format!(
+            "```table\ntitle: Many\ndata:\n  inline:\n{rows}sections: region\n{extra}```\n"
+        ))
+    };
+    // 25 rows in sections and no `max_rows` of the author's: nothing to warn about.
+    assert!(!codes(&table("")).contains(&"table.sections-fold"));
+    // A `max_rows` the author wrote, whatever its number, is one the table does not keep.
+    assert!(codes(&table("max_rows: 10\n")).contains(&"table.sections-fold"));
+    assert!(codes(&table("max_rows: 20\n")).contains(&"table.sections-fold"));
+    // And the same for a pivot's subtotals, whose rows are banded too.
+    let pivot = |extra: &str| {
+        render(&format!(
+            "```table\ntitle: Many\ndata:\n  inline:\n{rows}pivot: {{rows: [region, name], columns: [y], value: v, aggregate: sum, subtotals: true}}\n{extra}```\n"
+        ))
+    };
+    assert!(!codes(&pivot("")).contains(&"table.sections-fold"));
+    assert!(codes(&pivot("max_rows: 10\n")).contains(&"table.sections-fold"));
+}
+
+/// The markup of the first row whose cells hold `text`, from its `<tr` to its `</tr>`.
+fn row_of<'a>(body: &'a str, text: &str) -> &'a str {
+    let at = body
+        .find(text)
+        .unwrap_or_else(|| panic!("{text} is in the table"));
+    let start = body[..at].rfind("<tr").unwrap();
+    &body[start..at + body[at..].find("</tr>").unwrap()]
+}
+
+#[test]
+fn a_band_of_several_rows_reads_as_one_block() {
+    let r = render(&format!(
+        "```table\ntitle: Zones\n{SCORES}columns:\n  - {{key: team}}\n  - {{key: pts, heat: true, heat_style: bar}}\nhighlight:\n  - {{where: {{zone: [top, mid]}}, emphasis: background, label: in the top two}}\n```\n"
+    ));
+    let css = &r.html;
+    // A band fills its cells to their edges, in the heading and the body, behind a bar too: no
+    // strip of the page is left at the foot of a banded cell.
+    assert!(
+        !css.contains("calc(100% - 2px)"),
+        "a band stops short of its cell"
+    );
+    assert!(
+        !css.contains("calc(100% - 6px)"),
+        "a band stops short of its heading"
+    );
+    assert!(css.contains(
+        "background-size:100% 100%,100% 100%;background-size:100% min(100%,1.2lh),100% 100%}"
+    ));
+    // Between two rows of one band the rule takes the band's colour, for each of the four tints,
+    // so the band is one block; the rule after its last row is the table's own.
+    assert!(css.contains("tr.rv-table__hl-row:not(.rv-table__hs1,.rv-table__hs2,.rv-table__hs3):has(+tr.rv-table__hl-row:not(.rv-table__hs1,.rv-table__hs2,.rv-table__hs3))>*{border-bottom-color:var(--rv-hl)}"));
+    for n in 1..=3 {
+        assert!(css.contains(&format!(
+            "tr.rv-table__hl-row.rv-table__hs{n}:has(+tr.rv-table__hl-row.rv-table__hs{n})>*{{border-bottom-color:var(--rv-hl)}}"
+        )));
+    }
+    assert_eq!(
+        body(&r).matches("<tr class=\"rv-table__hl-row\">").count(),
+        2
+    );
+}
+
+#[test]
+fn an_icon_in_a_column_of_bars_stands_after_the_figure_and_never_on_the_bar() {
+    let r = render(&format!(
+        "```table\ntitle: Bars\n{LEAGUE}columns:\n  - {{key: team, stub: true}}\n  - {{key: pts, heat: true, heat_style: bar, arrows: true}}\n  - {{key: gd, arrows: true}}\nmark:\n  - {{where: {{team: Brno}}, icon: warning, emphasis: [], label: points deducted}}\n```\n"
+    ));
+    let b = body(&r);
+    let brno = row_of(b, ">Brno<");
+    let bar = &brno[brno.find("rv-heat--bar").unwrap()..];
+    let bar = &bar[..bar.find("</td>").unwrap()];
+    // The figure comes first and the arrow and the mark's icon after it, as one note mark; the
+    // bar is drawn in the content box, so nothing of the note lies on it.
+    let figure = bar
+        .find(">40<span class=\"rv-table__note\">")
+        .unwrap_or_else(|| panic!("{bar}"));
+    assert!(!bar[..figure].contains("<svg"), "{bar}");
+    assert_eq!(bar.matches("<svg").count(), 2, "{bar}");
+    assert!(bar.contains("rv-table__icon--mark"), "{bar}");
+    // A column without bars keeps its icon before the figure, as an arrow always stood.
+    let plain = &brno[brno.rfind("<td").unwrap()..];
+    assert!(
+        plain.starts_with("<td class=\"num rv-table__mark\""),
+        "{plain}"
+    );
+    assert!(
+        plain.contains("</svg>") && !plain.contains("rv-table__note"),
+        "{plain}"
+    );
+    // The note takes no room in the line, so the figure keeps its place and its column its width.
+    assert!(
+        r.html
+            .contains(".rv-table--dense .rv-table__note{display:inline-block;inline-size:0;")
+    );
+    // It hangs in the cell's end padding and the next cell's start; a column of bars that ends
+    // the table has no next cell, so it keeps room for the most icons one note holds.
+    assert!(!b.contains("rv-table--note-end"), "{b}");
+    let last = render(&format!(
+        "```table\ntitle: Bars\n{LEAGUE}columns:\n  - {{key: team, stub: true}}\n  - {{key: gd, arrows: true}}\n  - {{key: pts, heat: true, heat_style: bar, arrows: true}}\nmark:\n  - {{where: {{team: Brno}}, columns: [pts], icon: warning, emphasis: [], label: points deducted}}\n```\n"
+    ));
+    let wrapper = &body(&last)[..body(&last).find("<table").unwrap()];
+    assert!(
+        wrapper.contains(" rv-table--note-end") && wrapper.contains(" style=\"--rv-notes:2\""),
+        "{wrapper}"
+    );
+    assert!(last.html.contains(".rv-table--compact.rv-table--note-end :is(th,td):last-child{padding-inline-end:calc(.06em + .74em * var(--rv-notes,1))}"));
+}
+
+#[test]
+fn emphasis_starts_with_weight_and_takes_a_background_only_where_weight_cannot_carry_it() {
+    let chip = |class: &str| {
+        format!("<span class=\"rv-table__chip {class}\" aria-hidden=\"true\">Ab</span>")
+    };
+    // A lone mark and a lone band are bold, with no tint, and so are their keys.
+    let lone = render(&format!(
+        "```table\ntitle: Lone\n{SCORES}columns:\n  - {{key: team}}\n  - {{key: pts}}\nmark:\n  - {{best: min, scale: column, columns: [pts], label: fewest}}\nhighlight:\n  - {{where: {{zone: top}}, label: champions}}\n```\n"
+    ));
+    let b = body(&lone);
+    assert!(
+        b.contains("<td class=\"num rv-table__mark rv-table__em--bold\""),
+        "{b}"
+    );
+    assert!(
+        row_of(b, ">Ajax<").starts_with("<tr class=\"rv-table__em--bold\">"),
+        "{b}"
+    );
+    assert!(
+        !b.contains("em--background") && !b.contains("rv-table__hl"),
+        "{b}"
+    );
+    assert_eq!(b.matches(&chip("rv-table__em--bold")).count(), 2, "{b}");
+    // Two labels in bold could not be told apart, so each takes a tint of its own and keeps the
+    // regular weight; marks with different icons are told apart by them and stay bold.
+    let two = render(&format!(
+        "```table\ntitle: Two\n{LEAGUE}columns:\n  - {{key: team}}\n  - {{key: pts}}\n  - {{key: gd}}\nhighlight:\n  - {{where: {{zone: top}}, label: champions}}\n  - {{where: {{zone: bottom}}, label: relegated}}\nmark:\n  - {{best: max, scale: column, columns: [gd], label: best difference}}\n  - {{best: min, scale: column, columns: [gd], label: worst difference}}\n  - {{where: {{team: Brno}}, columns: [pts], icon: flag, label: watch}}\n  - {{where: {{team: Brno}}, columns: [gd], icon: star, label: star}}\n```\n"
+    ));
+    let b = body(&two);
+    assert!(
+        row_of(b, ">Ajax<").starts_with("<tr class=\"rv-table__hl-row\">"),
+        "{b}"
+    );
+    assert!(
+        row_of(b, ">Cork<").starts_with("<tr class=\"rv-table__hl-row rv-table__hs1\">"),
+        "{b}"
+    );
+    assert!(!b.contains("<tr class=\"rv-table__em--bold"), "{b}");
+    assert!(
+        b.contains("<td class=\"num rv-table__mark rv-table__em--background\""),
+        "{b}"
+    );
+    assert!(
+        b.contains("<td class=\"num rv-table__mark rv-table__em--background rv-table__ms1\""),
+        "{b}"
+    );
+    assert!(
+        row_of(b, ">Brno<")
+            .matches("rv-table__mark rv-table__em--bold\"")
+            .count()
+            == 2,
+        "{b}"
+    );
+    // A mark in a bold band cannot be set apart by weight, so it takes its tint.
+    let inside = render(&format!(
+        "```table\ntitle: Inside\n{SCORES}columns:\n  - {{key: team}}\n  - {{key: pts}}\nmark:\n  - {{best: max, scale: column, columns: [pts], label: most}}\nhighlight:\n  - {{where: {{zone: top}}, label: champions}}\n```\n"
+    ));
+    let ajax = row_of(body(&inside), ">Ajax<");
+    assert!(
+        ajax.starts_with("<tr class=\"rv-table__em--bold\">"),
+        "{ajax}"
+    );
+    assert!(
+        ajax.contains("<td class=\"num rv-table__mark rv-table__em--background\""),
+        "{ajax}"
+    );
+    // What the author writes stands: the stronger form on one band, bold on two labels.
+    let written = render(&format!(
+        "```table\ntitle: Written\n{SCORES}columns:\n  - {{key: team}}\n  - {{key: pts}}\nhighlight:\n  - {{where: {{zone: top}}, emphasis: background, label: champions}}\n  - {{where: {{zone: mid}}, emphasis: bold, label: middle}}\n  - {{where: {{zone: bottom}}, emphasis: bold, label: relegated}}\n```\n"
+    ));
+    let b = body(&written);
+    assert!(
+        row_of(b, ">Ajax<").starts_with("<tr class=\"rv-table__hl-row\">"),
+        "{b}"
+    );
+    assert!(
+        row_of(b, ">Brno<").starts_with("<tr class=\"rv-table__em--bold\">"),
+        "{b}"
+    );
+    assert!(
+        row_of(b, ">Cork<").starts_with("<tr class=\"rv-table__em--bold\">"),
+        "{b}"
+    );
 }

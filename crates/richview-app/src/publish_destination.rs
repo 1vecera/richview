@@ -1,4 +1,5 @@
 //! The user's explicit choice of where CLI publications go; credentials stay elsewhere.
+use crate::output::{err, errln};
 use crate::{cli::OutputFormat, ops::Failure};
 use std::{
     io::{BufRead, IsTerminal, Write},
@@ -146,7 +147,7 @@ pub(crate) fn save_private<T: serde::Serialize>(path: &Path, value: &T) -> Resul
 }
 
 fn ask(question: &str) -> Result<String, Failure> {
-    eprint!("{question}");
+    err!("{question}");
     std::io::stderr()
         .flush()
         .map_err(|e| Failure::host(e.to_string()))?;
@@ -181,7 +182,7 @@ pub(crate) fn resolve(
             "No publish destination selected. Pass --server or set RICHVIEW_SERVER, or run richview publish in a terminal to choose. {ACCESS}"
         )));
     }
-    eprintln!(
+    errln!(
         "Publish to RichView Cowork at {HOSTED}, operated by RichView? Reports and linked files will be uploaded. You can run your own RichView server instead.\nHosted reports are private to their owner by default; the operator can administer them.\n  1. RichView Cowork, hosted by RichView\n  2. My own server\n  3. Cancel"
     );
     let server = match ask("Choose [3]: ")?.as_str() {

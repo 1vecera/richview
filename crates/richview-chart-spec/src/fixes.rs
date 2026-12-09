@@ -710,10 +710,14 @@ pub const FIXES: &[(&str, &str)] = &[
         "block.unknown-tag",
         "Change the fence tag to the rich tag the message suggests, or keep the fence as code.",
     ),
+    (
+        "block.misfenced",
+        "Open the fence with the rich tag alone, with the block's fields as its YAML, or keep the fence as code.",
+    ),
     ("callout.title", "Add a `title` that names the finding."),
     (
         "block.source",
-        "Add a source note directly after the block, such as *Source: data/sales.csv.*, and name synthetic data as such.",
+        "Add a source note directly after the block, such as *Source: data/sales.csv.*, or in a deck a `source` line to its slide, and name synthetic data as such.",
     ),
     #[cfg(feature = "report-fixes")]
     (
@@ -1010,6 +1014,41 @@ pub const FIXES: &[(&str, &str)] = &[
     (
         "scrolly.state",
         "Use a control id and option value from the chart's `controls`.",
+    ),
+    #[cfg(feature = "report-fixes")]
+    (
+        "sketch.address",
+        "Name a row by its `id` and its cells from 1, as `item.3` or `item.1-4`, within the row's length.",
+    ),
+    #[cfg(feature = "report-fixes")]
+    (
+        "sketch.id-duplicate",
+        "Give each row and each brace its own `id`.",
+    ),
+    #[cfg(feature = "report-fixes")]
+    (
+        "sketch.size",
+        "Split the sketch in two, or end a long row with an ellipsis cell such as `{text: …, tone: muted}`.",
+    ),
+    #[cfg(feature = "report-fixes")]
+    (
+        "sketch.phone-fit",
+        "Show fewer cells, for example the first few and an ellipsis cell, if the sketch should fit a phone without scrolling.",
+    ),
+    #[cfg(feature = "report-fixes")]
+    (
+        "sketch.link-rows",
+        "Join two drawn cells of neighbouring rows, moving the target row right under the source row if need be.",
+    ),
+    #[cfg(feature = "report-fixes")]
+    (
+        "sketch.group-range",
+        "Write `over` as one run of one row, such as `item.1-4`, that no other brace over that row covers.",
+    ),
+    #[cfg(feature = "report-fixes")]
+    (
+        "sketch.shade-value",
+        "Write a number in every cell of a `shade` row, or `~` for an empty place, or make the row a `box` row.",
     ),
     (
         "chart.print-height",

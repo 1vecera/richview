@@ -15,7 +15,7 @@ const INK_FLOOR: f64 = 7.05;
 
 /// The rules of heat cells. The shade is the strongest one at the cell's share, over whatever the
 /// cell stands on; paper keeps it.
-pub(crate) const HEAT_CSS: &str = ".rv-report__body td.rv-heat{background-color:color-mix(in oklch,var(--rv-heat-up) var(--rv-heat,0%),transparent);-webkit-print-color-adjust:exact;print-color-adjust:exact}\n.rv-report__body td.rv-heat--neg{background-color:color-mix(in oklch,var(--rv-heat-down) var(--rv-heat,0%),transparent)}\n.rv-report__body td.rv-heat.rv-heat--bar{--rv-bar:color-mix(in oklch,var(--rv-heat-up) 62%,transparent);background-color:transparent;background-image:linear-gradient(90deg,transparent var(--rv-bar-from,0%),var(--rv-bar) var(--rv-bar-from,0%) var(--rv-bar-to,0%),transparent var(--rv-bar-to,0%));background-repeat:no-repeat;background-origin:content-box;background-clip:content-box;background-size:100% 100%}\n.rv-report__body td.rv-heat--neg.rv-heat--bar{--rv-bar:color-mix(in oklch,var(--rv-heat-down) 62%,transparent)}\n.rv-report__body td.rv-heat.rv-heat--text{background-color:transparent;background-image:none;color:color-mix(in oklch,var(--rv-heat-text-up) var(--rv-heat,0%),var(--rv-heat-ink-up,var(--rv-ink)))}\n.rv-report__body td.rv-heat--neg.rv-heat--text{color:color-mix(in oklch,var(--rv-heat-text-down) var(--rv-heat,0%),var(--rv-heat-ink-down,var(--rv-ink)))}\n";
+pub(crate) const HEAT_CSS: &str = ".rv-report__body td.rv-heat{background-color:color-mix(in oklch,var(--rv-heat-up) var(--rv-heat,0%),transparent);-webkit-print-color-adjust:exact;print-color-adjust:exact}\n.rv-report__body td.rv-heat--neg{background-color:color-mix(in oklch,var(--rv-heat-down) var(--rv-heat,0%),transparent)}\n.rv-report__body td.rv-heat.rv-heat--bar{--rv-bar:color-mix(in oklch,var(--rv-heat-up) 62%,transparent);--rv-bar-image:linear-gradient(90deg,transparent var(--rv-bar-from,0%),var(--rv-bar) var(--rv-bar-from,0%) var(--rv-bar-to,0%),transparent var(--rv-bar-to,0%));background-color:transparent;background-image:var(--rv-bar-image);background-repeat:no-repeat;background-origin:content-box;background-clip:content-box;background-size:100% 100%;background-size:100% min(100%,1.2lh)}\n.rv-report__body td.rv-heat--neg.rv-heat--bar{--rv-bar:color-mix(in oklch,var(--rv-heat-down) 62%,transparent)}\n.rv-report__body td.rv-heat.rv-heat--text{background-color:transparent;background-image:none;color:color-mix(in oklch,var(--rv-heat-text-up) var(--rv-heat,0%),var(--rv-heat-ink-up,var(--rv-ink)))}\n.rv-report__body td.rv-heat--neg.rv-heat--text{color:color-mix(in oklch,var(--rv-heat-text-down) var(--rv-heat,0%),var(--rv-heat-ink-down,var(--rv-ink)))}\n";
 
 /// The strongest shade toward one of `stops` on `page`: the stop mixed into the page as far as
 /// `ink` keeps its floor, and of those the one that stands out most from the page.
@@ -164,6 +164,64 @@ const MARK_SHARE: f64 = 0.6;
 /// How far toward the accent's strongest shade a highlighted column or row goes.
 const BAND_SHARE: f64 = 0.28;
 
+/// How far from the page, in OKLab distance, the tint of a mark or a band goes at most: a band
+/// stays clearly lighter than a mark, so a marked cell inside a band still stands out.
+const MARK_CEILING: f64 = 0.26;
+const BAND_CEILING: f64 = 0.15;
+
+/// How many tints a table tells its rules apart by: the mark rules that carry different labels
+/// take one each, and so do the highlight rules, the first of each as it has always looked.
+/// A fifth label starts over at the first tint.
+pub(crate) const TINTS: usize = 4;
+
+/// The tints after `first`, each the one that stands furthest from every tint chosen before it
+/// among the style's series colours (the palette) at the strengths `strengths` give, mixed into
+/// the page as far as the page's ink keeps its floor and no further from the page than `ceiling`.
+/// The first tint's own strength is `share`; a tint at a stronger one is told apart where two
+/// series colours alone are too faint to be. The palette is the style's own, so a brand colour
+/// and the scheme reach every tint (INT-28).
+fn further_tints(
+    page: Oklch,
+    ink: Oklch,
+    palette: &[Oklch],
+    first: Option<Oklch>,
+    share: f64,
+    ceiling: f64,
+) -> Vec<Oklch> {
+    let mut candidates: Vec<Oklch> = Vec::new();
+    for colour in palette {
+        let Some(strong) = strongest(page, ink, std::slice::from_ref(colour)) else {
+            continue;
+        };
+        for step in TINT_STEPS {
+            let tint = color::mix(page, strong, (share * step).min(1.0));
+            if color::delta_e(page, tint) <= ceiling {
+                candidates.push(tint);
+            }
+        }
+    }
+    let mut chosen: Vec<Oklch> = first.into_iter().collect();
+    let mut out = Vec::new();
+    while out.len() + 1 < TINTS && !candidates.is_empty() {
+        let apart = |c: &Oklch| {
+            chosen
+                .iter()
+                .map(|other| color::delta_e(*c, *other))
+                .fold(f64::INFINITY, f64::min)
+        };
+        let best = (0..candidates.len())
+            .max_by(|&a, &b| apart(&candidates[a]).total_cmp(&apart(&candidates[b])))
+            .expect("a candidate is left");
+        let pick = candidates.remove(best);
+        chosen.push(pick);
+        out.push(pick);
+    }
+    out
+}
+
+/// The strengths a tint after the first may take, as multiples of the first's.
+const TINT_STEPS: [f64; 4] = [0.8, 1.0, 1.4, 1.8];
+
 /// The colours a dense table reads (FEA-RP-19, FEA-RP-69): the mark tint, toward the style's
 /// `up` colour and capped where `ink` keeps its floor, and the first eight series colours of the
 /// style's palette for headings that name entities, as charts colour them.
@@ -180,20 +238,35 @@ fn dense_tokens(style: &ResolvedStyle, palette: &[String]) -> String {
             .or_else(|| token("accent"))
             .into_iter()
             .collect();
-        if let Some(strong) = strongest(page, ink, &toward) {
-            out.push_str(&format!(
-                "--rv-mark:{};",
-                color::mix(page, strong, MARK_SHARE).css()
-            ));
+        let series: Vec<Oklch> = palette
+            .iter()
+            .take(8)
+            .filter_map(|colour| color::parse(colour))
+            .collect();
+        let mark = strongest(page, ink, &toward).map(|strong| color::mix(page, strong, MARK_SHARE));
+        if let Some(mark) = mark {
+            out.push_str(&format!("--rv-mark:{};", mark.css()));
+        }
+        // The marks of other labels take the series colours the first mark is furthest from.
+        for (slot, tint) in further_tints(page, ink, &series, mark, MARK_SHARE, MARK_CEILING)
+            .iter()
+            .enumerate()
+        {
+            out.push_str(&format!("--rv-mark-{}:{};", slot + 1, tint.css()));
         }
         // The band behind a highlighted column or row: the style's accent, far lighter than a
-        // mark, so a marked cell inside a band still stands out.
+        // mark, so a marked cell inside a band still stands out. The bands of other labels
+        // are chosen as the marks' are.
         let accent: Vec<Oklch> = token("accent").into_iter().collect();
-        if let Some(strong) = strongest(page, ink, &accent) {
-            out.push_str(&format!(
-                "--rv-hl:{};",
-                color::mix(page, strong, BAND_SHARE).css()
-            ));
+        let band = strongest(page, ink, &accent).map(|strong| color::mix(page, strong, BAND_SHARE));
+        if let Some(band) = band {
+            out.push_str(&format!("--rv-hl:{};", band.css()));
+        }
+        for (slot, tint) in further_tints(page, ink, &series, band, BAND_SHARE, BAND_CEILING)
+            .iter()
+            .enumerate()
+        {
+            out.push_str(&format!("--rv-hl-{}:{};", slot + 1, tint.css()));
         }
     }
     for (slot, colour) in palette.iter().take(8).enumerate() {
@@ -237,7 +310,7 @@ const DENSE_CSS: &str = r#".rv-report__body .rv-table--dense{position:relative}
 .rv-report__body .rv-table--dense th.rv-table__entity{position:relative;padding-block-start:.6em}
 .rv-table--dense th.rv-table__entity::before{content:"";position:absolute;inset-inline:0;top:0;height:3px;background:var(--rv-entity)}
 .rv-table--dense th.rv-table__entity.rv-table__gs::before{inset-inline-start:1.1em}
-.rv-report__body .rv-table--dense tbody th{font-weight:600;text-align:start;color:var(--rv-ink)}
+.rv-report__body .rv-table--dense :is(tbody,tfoot) th{font-weight:600;text-align:start;color:var(--rv-ink)}
 .rv-report__body .rv-table--dense tbody th.rv-table__stub[data-rv-label]{font-weight:400;color:var(--rv-ink-soft);white-space:nowrap}
 .rv-report__body .rv-table--dense th.rv-table__repeat{color:transparent}
 .rv-report__body .rv-table--stubs tbody tr:has(+tr:not([data-rv-start],.rv-table__band))>*{border-bottom-color:var(--rv-rule-soft,var(--rv-rule))}
@@ -256,11 +329,22 @@ const DENSE_CSS: &str = r#".rv-report__body .rv-table--dense{position:relative}
 .rv-report__body .rv-table--compact :is(th,td).rv-table__gs{padding-inline-start:1em}
 .rv-table--compact th.rv-table__group::after,.rv-table--compact th.rv-table__entity.rv-table__gs::before{inset-inline-start:.8em}
 .rv-report__body .rv-table--compact thead th{vertical-align:bottom}
-.rv-report__body .rv-table--dense :is(td,th).rv-table__hl:not(.rv-heat,.rv-table__em--background),.rv-report__body .rv-table--dense tr.rv-table__hl-row>:is(td,th):not(.rv-heat,.rv-table__em--background){background-image:linear-gradient(var(--rv-hl),var(--rv-hl));background-repeat:no-repeat;background-position:left top;background-size:100% calc(100% - 2px);-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.rv-report__body .rv-table--dense thead th.rv-table__hl:not(.rv-heat,.rv-table__em--background){background-size:100% calc(100% - 6px)}
+.rv-report__body .rv-table--dense :is(td,th).rv-table__hl:not(.rv-heat,.rv-table__em--background),.rv-report__body .rv-table--dense tr.rv-table__hl-row>:is(td,th):not(.rv-heat,.rv-table__em--background){background-image:linear-gradient(var(--rv-hl),var(--rv-hl));background-repeat:no-repeat;background-position:left top;background-size:100% 100%;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.rv-report__body .rv-table--dense td.rv-heat--text.rv-table__hl:not(.rv-table__em--background),.rv-report__body .rv-table--dense tr.rv-table__hl-row>td.rv-heat--text:not(.rv-table__em--background){background-image:linear-gradient(var(--rv-hl),var(--rv-hl));background-repeat:no-repeat;background-position:left top;background-size:100% 100%}
+.rv-report__body .rv-table--dense td.rv-heat--bar.rv-table__hl:not(.rv-table__em--background),.rv-report__body .rv-table--dense tr.rv-table__hl-row>td.rv-heat--bar:not(.rv-table__em--background){background-image:var(--rv-bar-image),linear-gradient(var(--rv-hl),var(--rv-hl));background-repeat:no-repeat;background-origin:content-box,padding-box;background-clip:content-box,border-box;background-position:0 0,left top;background-size:100% 100%,100% 100%;background-size:100% min(100%,1.2lh),100% 100%}
+.rv-report__body .rv-table--dense tr.rv-table__hl-row:not(.rv-table__hs1,.rv-table__hs2,.rv-table__hs3):has(+tr.rv-table__hl-row:not(.rv-table__hs1,.rv-table__hs2,.rv-table__hs3))>*{border-bottom-color:var(--rv-hl)}
+.rv-report__body .rv-table--dense tr.rv-table__hl-row.rv-table__hs1:has(+tr.rv-table__hl-row.rv-table__hs1)>*{border-bottom-color:var(--rv-hl)}
+.rv-report__body .rv-table--dense tr.rv-table__hl-row.rv-table__hs2:has(+tr.rv-table__hl-row.rv-table__hs2)>*{border-bottom-color:var(--rv-hl)}
+.rv-report__body .rv-table--dense tr.rv-table__hl-row.rv-table__hs3:has(+tr.rv-table__hl-row.rv-table__hs3)>*{border-bottom-color:var(--rv-hl)}
+.rv-table__hs1{--rv-hl:var(--rv-hl-1)}
+.rv-table__hs2{--rv-hl:var(--rv-hl-2)}
+.rv-table__hs3{--rv-hl:var(--rv-hl-3)}
+.rv-table__ms1{--rv-mark:var(--rv-mark-1)}
+.rv-table__ms2{--rv-mark:var(--rv-mark-2)}
+.rv-table__ms3{--rv-mark:var(--rv-mark-3)}
 .rv-report__body .rv-table--dense td.rv-table__mark.rv-table__em--background{background-color:var(--rv-mark);-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.rv-report__body .rv-table--dense td.rv-table__mark.rv-table__em--bold{font-weight:650}
-.rv-report__body .rv-table--dense td.rv-table__mark.rv-table__em--italic{font-style:italic}
+.rv-report__body .rv-table--dense :is(td,th).rv-table__em--bold,.rv-report__body .rv-table--dense tbody tr.rv-table__em--bold>:is(td,th),.rv-report__body .rv-table--dense tbody tr.rv-table__em--bold>th.rv-table__stub[data-rv-label]{font-weight:650}
+.rv-report__body .rv-table--dense :is(td,th).rv-table__em--italic,.rv-report__body .rv-table--dense tbody tr.rv-table__em--italic>:is(td,th){font-style:italic}
 .rv-report__body .rv-table--dense td.rv-heat.rv-table__mark.rv-table__em--background:not(.rv-heat--bar,.rv-heat--text){background-color:color-mix(in oklch,var(--rv-heat-up) var(--rv-heat,0%),transparent);box-shadow:inset 0 0 0 1.5px var(--rv-ink)}
 .rv-report__body .rv-table--dense td.rv-heat--neg.rv-table__mark.rv-table__em--background:not(.rv-heat--bar,.rv-heat--text){background-color:color-mix(in oklch,var(--rv-heat-down) var(--rv-heat,0%),transparent)}
 .rv-report__body .rv-table--dense td.rv-table__spark{white-space:nowrap}
@@ -275,6 +359,10 @@ const DENSE_CSS: &str = r#".rv-report__body .rv-table--dense{position:relative}
 .rv-table--dense .rv-table__icon--good{color:var(--rv-up)}
 .rv-table--dense .rv-table__icon--bad{color:var(--rv-down)}
 .rv-table--dense .rv-table__icon--mark{color:var(--rv-accent)}
+.rv-table--dense .rv-table__note{display:inline-block;inline-size:0;white-space:nowrap;vertical-align:baseline}
+.rv-table--dense .rv-table__note .rv-table__icon{width:.6em;height:.6em;margin:0;margin-inline-start:.14em;vertical-align:.22em}
+.rv-report__body .rv-table--note-end :is(th,td):last-child{padding-inline-end:max(.75em,calc(.06em + .74em * var(--rv-notes,1)))}
+.rv-report__body .rv-table--compact.rv-table--note-end :is(th,td):last-child{padding-inline-end:calc(.06em + .74em * var(--rv-notes,1))}
 .rv-table__legend{margin:.6em 0 0;font:400 var(--rv-size-small)/1.5 var(--rv-font-ui,var(--rv-font-text));color:var(--rv-ink-soft);display:flex;flex-wrap:wrap;gap:.3em 1.4em}
 .rv-table__ramp-end{white-space:nowrap}
 .rv-table__swatch{inline-size:1.8em;block-size:1.1em;padding:0}
@@ -295,7 +383,7 @@ const DENSE_CSS: &str = r#".rv-report__body .rv-table--dense{position:relative}
 .rv-table__sorting b{font-weight:600;color:var(--rv-ink)}
 .rv-table__sorting label{display:inline-flex;align-items:center;gap:.35em;color:var(--rv-ink);white-space:nowrap;cursor:pointer}
 .rv-table__sorting input{accent-color:var(--rv-link);margin:0}
-@media screen and (max-width:640px){.rv-report__body .rv-table--dense .rv-table__outer{display:none}.rv-report__body .rv-table--dense :is(th.rv-table__stub,th.rv-table__stubhead,td.rv-table__pin):not(.rv-table__outer){position:sticky;inset-inline-start:0;z-index:1;background:var(--rv-bg);box-shadow:6px 0 6px -6px color-mix(in oklch,var(--rv-ink) 30%,transparent)}.rv-report__body .rv-table--stubs tr[data-rv-start] th.rv-table__stub[data-rv-label]::before{content:attr(data-rv-label);display:block;font-weight:600;color:var(--rv-ink);white-space:normal}.rv-report__body .rv-table--stubs tbody tr[data-rv-start]>*{vertical-align:bottom}.rv-report__body .rv-table--stubs tbody tr:has(+tr:not([data-rv-start],.rv-table__band))>th.rv-table__stub{border-bottom-color:var(--rv-rule-soft,var(--rv-rule))}}
+@media screen and (max-width:640px){.rv-report__body .rv-table--dense .rv-table__outer{display:none}.rv-report__body .rv-table--dense :is(th.rv-table__stub,th.rv-table__stubhead,td.rv-table__pin):not(.rv-table__outer){position:sticky;inset-inline-start:0;z-index:1;background:var(--rv-bg);box-shadow:6px 0 6px -6px color-mix(in oklch,var(--rv-ink) 30%,transparent)}.rv-report__body .rv-table--stubs :is(tr[data-rv-start],tfoot tr,.rv-table__total tr) th.rv-table__stub[data-rv-label]::before{content:attr(data-rv-label);display:block;font-weight:600;color:var(--rv-ink);white-space:normal}.rv-report__body .rv-table--stubs tbody tr[data-rv-start]>*{vertical-align:bottom}.rv-report__body .rv-table--stubs tbody tr:has(+tr:not([data-rv-start],.rv-table__band))>th.rv-table__stub{border-bottom-color:var(--rv-rule-soft,var(--rv-rule))}}
 @media print{.rv-table__sorting{display:none}.rv-report__body .rv-table--dense td[data-rv-tip]:hover::after{display:none}}
 "#;
 

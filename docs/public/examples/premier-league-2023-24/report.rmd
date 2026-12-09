@@ -1,0 +1,34 @@
+---
+title: The 2023-24 Premier League
+description: The final table, with the places that mattered banded and the two points deductions flagged.
+styles: [scientific]
+---
+
+## Final table
+
+```table
+title: Premier League, 2023-24
+description: Final standings after 38 matches. Points include the deductions flagged below.
+data:
+  csv: data/premier-league-2023-24.csv
+sortable: false
+columns:
+  - {key: pos, label: "#", stub: true}
+  - {key: team, label: Team, stub: true}
+  - {key: played, label: P, group: Matches}
+  - {key: won, label: W, group: Matches}
+  - {key: drawn, label: D, group: Matches}
+  - {key: lost, label: L, group: Matches}
+  - {key: gf, label: For, group: Goals}
+  - {key: ga, label: Against, group: Goals}
+  - {key: gd, label: Diff, group: Goals, sign: always, arrows: true}
+  - {key: pts, label: Pts, heat: true, heat_style: bar}
+highlight:
+  - {where: {zone: Champions League}, label: Champions League}
+  - {where: {zone: Relegated}, label: relegated}
+mark:
+  - {where: {team: [Everton, Nottingham Forest]}, columns: [pts], icon: warning, emphasis: [], label: points deducted for breaking the league's spending rules}
+density: regular
+```
+
+*Source: 2023-24 Premier League, Wikipedia, retrieved 8 December 2026; every row recomputed from the 380 match results at football-data.co.uk. Everton lost eight points and Nottingham Forest four.*

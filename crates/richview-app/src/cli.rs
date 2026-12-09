@@ -1,4 +1,5 @@
 //! The command line: decodes arguments, calls the operation layer (ARC-08) and prints the result.
+use crate::output::{err, errln, out, outln};
 use crate::{
     ops::{self, Failure, FolderRun, GenerateRequest, Input},
     resolver::{self, Target},
@@ -572,7 +573,7 @@ async fn server_command(args: ServerArgs) -> Result<(), String> {
             .flatten()
         {
             if !url.starts_with("https://") {
-                eprintln!(
+                errln!(
                     "richview: hosted mode on plain HTTP at {url}: for local development only; a deployed server needs HTTPS."
                 );
             }
@@ -680,7 +681,7 @@ async fn server_command(args: ServerArgs) -> Result<(), String> {
             Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
             _ => names.join(""),
         };
-        eprintln!("richview: sign-in with {listed} is on.");
+        errln!("richview: sign-in with {listed} is on.");
     }
     if let Some(email) = args.admin_email.as_deref().filter(|e| !e.is_empty())
         && !access.has_users()
@@ -694,7 +695,7 @@ async fn server_command(args: ServerArgs) -> Result<(), String> {
                 Some(&password),
             )
             .map_err(|e| format!("Cannot create the admin from RICHVIEW_ADMIN_EMAIL: {e:?}"))?;
-        eprintln!("richview: created the admin {email}.");
+        errln!("richview: created the admin {email}.");
     }
     // Reports stored before access control have no record: they follow the default visibility
     // until an owner or admin shares them, which is worth saying once at start.
@@ -705,14 +706,14 @@ async fn server_command(args: ServerArgs) -> Result<(), String> {
             .filter(|slug| !access.has_record(slug))
             .count();
         if unclaimed > 0 {
-            eprintln!(
+            errln!(
                 "richview: {unclaimed} stored report(s) have no access record and are {} until someone with the right shares them.",
                 args.default_visibility
             );
         }
     }
     if token.is_none() && !args.hosted {
-        eprintln!(
+        errln!(
             "richview: no token configured; publishing is off until you set RICHVIEW_TOKEN or sign in as a person who may publish."
         );
     }
@@ -806,8 +807,8 @@ pub async fn run() -> Result<(), String> {
         Ok(()) => Ok(()),
         Err(failure) => {
             match format {
-                OutputFormat::Json => println!("{}", failure.to_json()),
-                _ => eprintln!("{}", failure_text(&failure, context.as_deref())),
+                OutputFormat::Json => outln!("{}", failure.to_json()),
+                _ => errln!("{}", failure_text(&failure, context.as_deref())),
             }
             std::process::exit(failure.exit_code());
         }
@@ -821,7 +822,7 @@ fn confirm(question: &str) -> Result<bool, Failure> {
     if !std::io::stdin().is_terminal() {
         return Ok(false);
     }
-    eprint!("{question}");
+    err!("{question}");
     std::io::stderr().flush().ok();
     let mut answer = String::new();
     std::io::stdin()
@@ -840,15 +841,15 @@ pub fn usage(message: impl std::fmt::Display) -> String {
 /// on standard error (FEA-SF-07). Exits 1 when the result says `ok: false`.
 fn finish(result: &Value, summary: String, format: OutputFormat, input: &Path) {
     match format {
-        OutputFormat::Json => println!("{result}"),
+        OutputFormat::Json => outln!("{result}"),
         OutputFormat::Pretty => {
             let diagnostics: Vec<Diagnostic> =
                 serde_json::from_value(result["diagnostics"].clone()).unwrap_or_default();
             let text = diagnostics_text(&diagnostics, Some(input));
             if !text.is_empty() {
-                eprintln!("{text}");
+                errln!("{text}");
             }
-            println!("{summary}");
+            outln!("{summary}");
         }
     }
     if !ops::is_ok(result) {
@@ -886,7 +887,7 @@ async fn run_on(
 fn finish_folder(run: &FolderRun, summary: impl Fn(&Value) -> String, format: OutputFormat) {
     let result = run.result();
     match format {
-        OutputFormat::Json => println!("{result}"),
+        OutputFormat::Json => outln!("{result}"),
         OutputFormat::Pretty => {
             for (report, outcome) in run.outcomes() {
                 let lines = |diagnostics: &[Diagnostic]| {
@@ -906,12 +907,12 @@ fn finish_folder(run: &FolderRun, summary: impl Fn(&Value) -> String, format: Ou
                     ),
                 };
                 if !findings.is_empty() {
-                    eprintln!("{findings}");
+                    errln!("{findings}");
                 }
-                println!("{}: {line}", report.display());
+                outln!("{}: {line}", report.display());
             }
             let reports = result["reports"].as_array().map_or(&[][..], Vec::as_slice);
-            println!(
+            outln!(
                 "{}, {} with errors",
                 counted(reports.len(), "report", "reports"),
                 reports.iter().filter(|report| !ops::is_ok(report)).count()
@@ -1092,7 +1093,7 @@ async fn execute(command: Command) -> Result<(), Failure> {
         }
         Command::Learn { section } => {
             // The bytes MCP returns, with no line added (FEA-SF-47).
-            print!("{}", ops::learn(section.as_deref())?);
+            out!("{}", ops::learn(section.as_deref())?);
         }
         Command::Mcp => crate::mcp::serve_stdio().await?,
         Command::Server { args } => server_command(*args).await?,
@@ -1222,7 +1223,7 @@ async fn execute(command: Command) -> Result<(), Failure> {
             if matches!(format.format, OutputFormat::Pretty)
                 && std::io::IsTerminal::is_terminal(&std::io::stderr())
             {
-                eprintln!(
+                errln!(
                     "Publishing {} to {}…",
                     args.input.display(),
                     server.trim_end_matches('/')
@@ -1356,7 +1357,7 @@ async fn token_for(
                 .is_empty()
                 && let Some(kept) = crate::credentials::usable(server).await?
             {
-                eprintln!(
+                errln!(
                     "richview: RICHVIEW_TOKEN was not used because RICHVIEW_SERVER is not set; this computer's sign-in to {} was.",
                     server.trim_end_matches('/')
                 );

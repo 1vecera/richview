@@ -1,5 +1,6 @@
 //! The machine-local operator actions. The public router never mounts these commands.
 use super::AppState;
+use crate::output::errln;
 pub use crate::storage::HostedUsage;
 use crate::storage::ReportKey;
 use serde_json::{Value, json};
@@ -245,7 +246,7 @@ pub(crate) async fn resume_deletion_jobs(state: &AppState) {
         })
         .await;
         if !matches!(result, Ok(Ok(()))) {
-            eprintln!("richview: data deletion remains pending");
+            errln!("richview: data deletion remains pending");
         }
     }
     for job in state.access.pending_deletion_jobs() {
@@ -253,7 +254,7 @@ pub(crate) async fn resume_deletion_jobs(state: &AppState) {
             .await
             .is_err()
         {
-            eprintln!("richview: account deletion remains pending");
+            errln!("richview: account deletion remains pending");
         }
     }
 }

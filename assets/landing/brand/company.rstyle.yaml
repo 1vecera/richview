@@ -1,13 +1,13 @@
-# Your Company Name Inc.: its logo, typeface and colours, set once.
+# Tidewell Health: its logo, typeface and colours, set once.
 company:
-  name: Your Company Name Inc.
+  name: Tidewell Health
   logo: brand/logo.png
 fonts:
   display:
-    family: Bricolage Grotesque
-    file: brand/bricolage-grotesque-600.woff2
+    family: Fraunces
+    file: brand/fraunces-600.woff2
     weight: 600
 colors:
-  brand: '#0f5c45'
-  background: '#fcfaf4'
-palette: ['#0f5c45', '#b97c0a', '#34346f', '#0a9ab5']
+  brand: '#1f3a8a'
+  background: '#fbf7f1'
+palette: ['#1f3a8a', '#e0532f', '#1b8fd1', '#7d2347']

@@ -1,8 +1,8 @@
 // Retakes the home page's "Your brand" picture, assets/landing/brand/company-report-*.
 //
 // The picture is the home page's example report (assets/landing/anchor) without its photo, rendered
-// by the CLI over Air with assets/landing/brand/company.rstyle.yaml, the placeholder company's logo
-// (examples/company-style/logo.png) and its typeface. It is the top of the report at 640 x 868 CSS
+// by the CLI over Air with assets/landing/brand/company.rstyle.yaml, the invented company's logo
+// (assets/landing/brand/logo.png) and its typeface, Fraunces (assets/showcase/fonts). It is the top of the report at 640 x 868 CSS
 // pixels and twice the density, down to the gap under the first paragraph, written as WebP and AVIF
 // at 1280 and 720 pixels wide. The page states the picture's size, 1280 x 1736.
 //
@@ -33,8 +33,8 @@ try {
   cpSync(join(root, 'assets/landing/anchor/data'), join(folder, 'data'), { recursive: true });
   cpSync(join(root, 'assets/landing/brand/company.rstyle.yaml'), join(folder, 'company.rstyle.yaml'));
   mkdirSync(join(folder, 'brand'));
-  cpSync(join(root, 'examples/company-style/logo.png'), join(folder, 'brand/logo.png'));
-  cpSync(join(root, 'assets/site-fonts/bricolage-grotesque-600.woff2'), join(folder, 'brand/bricolage-grotesque-600.woff2'));
+  cpSync(join(root, 'assets/landing/brand/logo.png'), join(folder, 'brand/logo.png'));
+  cpSync(join(root, 'assets/showcase/fonts/fraunces-latin-wght-normal.woff2'), join(folder, 'brand/fraunces-600.woff2'));
 
   const run = spawnSync(binary, ['generate', folder, '--format', 'json'], { encoding: 'utf8', timeout: 120_000 });
   assert.equal(run.status, 0, `richview generate failed: ${run.stderr || run.stdout}`);

@@ -206,8 +206,20 @@ pub const FIGURE_CSS: &str = concat!(
     ".rv-chart__cue{width:9px;height:9px;flex:none;background:var(--rv-swatch)}",
     ".rv-chart__cue--decal{width:auto;height:auto;background:none;align-self:center}",
     ".rv-chart__cue--decal>svg{display:block}",
-    ".rv-chart__table{max-height:24rem;overflow:auto;margin-top:.75rem}",
-    ".rv-chart__table-status{margin:0 0 .25rem;color:var(--rv-ink-soft);font:var(--rv-size-small,14px)/1.4 var(--rv-font-ui,system-ui)}",
+    // The Table (FEA-CH-45) is a box of its own directly under the chart, 24 rem high at most, whose
+    // rows scroll under headings that stay at its top (table.css). Its one line, the count with
+    // Show all beside it, is set as the table block's filter line is: the UI face in the soft ink,
+    // small, a line and a quarter high, a quarter line above the rows. The report's paragraph
+    // margin, which is more specific than a class, would otherwise put a band under the count.
+    ".rv-chart__table{max-height:24rem;overflow:auto;margin-top:.5rem}",
+    ".rv-chart__table .rv-chart__table-line{display:flex;flex-wrap:wrap;align-items:center;gap:0 1em;box-sizing:border-box;min-height:calc(var(--rv-line,1.75rem) * 1.25);margin:0 0 calc(var(--rv-line,1.75rem) * .25);font:var(--rv-size-small,14px)/1.45 var(--rv-font-ui,system-ui);color:var(--rv-ink-soft)}",
+    ".rv-chart__table .rv-chart__table-status{margin:0;max-width:none;font:inherit;color:inherit;font-variant-numeric:lining-nums tabular-nums}",
+    // Show all and Show more are the Table's own links, set as the table block sets its fold's
+    // "Showing 10 of 64 rows" (table-elements.css): the link colour in the small mono face, on the
+    // quiet buttons' 32 px target.
+    ".rv-chart__table .rv-chart__all,.rv-chart__table .rv-chart__more{padding:.25rem 0;color:var(--rv-link);font-family:var(--rv-font-mono,ui-monospace);font-size:.8rem}",
+    ".rv-chart__table .rv-chart__all:hover,.rv-chart__table .rv-chart__more:hover,.rv-chart__table .rv-chart__all:focus-visible,.rv-chart__table .rv-chart__more:focus-visible{text-decoration:underline;text-underline-offset:.2em}",
+    ".rv-chart__table .rv-chart__more{margin-top:calc(var(--rv-line,1.75rem) * .25)}",
     ".rv-visually-hidden{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}",
     ".rv-chart-dialog{--rv-target:32px;width:min(96vw,1400px);max-width:none;max-height:92vh;border:1px solid var(--rv-rule);border-radius:0;background:var(--rv-bg);color:var(--rv-ink);padding:0}",
     ".rv-chart-dialog::backdrop{background:color-mix(in oklch,var(--rv-bg) 94%,transparent)}",
@@ -349,14 +361,15 @@ pub fn figure_css(c: &Value) -> String {
     };
     let mut css = String::new();
     match get("frame") {
-        Some("shaded") => css.push_str(".rv-chart{background:var(--rv-bg-chart);padding:1rem 1.25rem;border-radius:var(--rv-radius-m)}\n"),
+        // A shaded figure is a card: the Table's pinned headings take its surface (table.css).
+        Some("shaded") => css.push_str(".rv-chart{--rv-table-surface:var(--rv-bg-chart);background:var(--rv-bg-chart);padding:1rem 1.25rem;border-radius:var(--rv-radius-m)}\n"),
         Some("outline") => css.push_str(".rv-chart{border:2px solid var(--rv-ink);padding:1rem 1.25rem}\n"),
         Some("rule-above") => css.push_str(".rv-chart{border-top:2px solid var(--rv-ink);padding-top:.75rem}\n"),
         _ => {}
     }
     // The expanded view is a dialog, not a page block: it keeps no frame of its own.
     if get("frame").is_some_and(|frame| frame != "none") {
-        css.push_str(".rv-chart.rv-chart--expanded{border:0;background:none;border-radius:0}\n");
+        css.push_str(".rv-chart.rv-chart--expanded{border:0;background:none;border-radius:0;--rv-table-surface:var(--rv-bg)}\n");
     }
     let (title, description) = (get("title"), get("description"));
     if title.unwrap_or("above") != "above" || description.unwrap_or("above") != "above" {

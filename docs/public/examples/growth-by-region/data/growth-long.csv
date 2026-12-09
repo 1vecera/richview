@@ -1,0 +1,121 @@
+region,country,year,growth
+Europe,Germany,2019,0.98
+Europe,Germany,2020,-4.13
+Europe,Germany,2021,3.91
+Europe,Germany,2022,1.81
+Europe,Germany,2023,-0.87
+Europe,Germany,2024,-0.5
+Europe,France,2019,2.03
+Europe,France,2020,-7.44
+Europe,France,2021,6.88
+Europe,France,2022,2.72
+Europe,France,2023,1.44
+Europe,France,2024,1.19
+Europe,Italy,2019,0.43
+Europe,Italy,2020,-8.87
+Europe,Italy,2021,8.93
+Europe,Italy,2022,4.82
+Europe,Italy,2023,0.92
+Europe,Italy,2024,0.78
+Europe,Spain,2019,1.96
+Europe,Spain,2020,-10.94
+Europe,Spain,2021,6.68
+Europe,Spain,2022,6.37
+Europe,Spain,2023,2.46
+Europe,Spain,2024,3.46
+Europe,Poland,2019,4.58
+Europe,Poland,2020,-2.04
+Europe,Poland,2021,6.93
+Europe,Poland,2022,5.26
+Europe,Poland,2023,0.25
+Europe,Poland,2024,3.03
+Europe,Czechia,2019,3.57
+Europe,Czechia,2020,-5.3
+Europe,Czechia,2021,4.03
+Europe,Czechia,2022,2.85
+Europe,Czechia,2023,0.05
+Europe,Czechia,2024,1.25
+Europe,Sweden,2019,2.61
+Europe,Sweden,2020,-1.93
+Europe,Sweden,2021,5.23
+Europe,Sweden,2022,1.26
+Europe,Sweden,2023,-0.2
+Europe,Sweden,2024,1.02
+Asia-Pacific,Japan,2019,-0.31
+Asia-Pacific,Japan,2020,-4.28
+Asia-Pacific,Japan,2021,3.56
+Asia-Pacific,Japan,2022,1.33
+Asia-Pacific,Japan,2023,0.72
+Asia-Pacific,Japan,2024,-0.24
+Asia-Pacific,South Korea,2019,2.31
+Asia-Pacific,South Korea,2020,-0.7
+Asia-Pacific,South Korea,2021,4.61
+Asia-Pacific,South Korea,2022,2.73
+Asia-Pacific,South Korea,2023,1.58
+Asia-Pacific,South Korea,2024,2.0
+Asia-Pacific,China,2019,6.07
+Asia-Pacific,China,2020,2.34
+Asia-Pacific,China,2021,8.57
+Asia-Pacific,China,2022,3.13
+Asia-Pacific,China,2023,5.42
+Asia-Pacific,China,2024,4.96
+Asia-Pacific,India,2019,3.87
+Asia-Pacific,India,2020,-5.78
+Asia-Pacific,India,2021,9.69
+Asia-Pacific,India,2022,7.61
+Asia-Pacific,India,2023,7.21
+Asia-Pacific,India,2024,7.1
+Asia-Pacific,Indonesia,2019,5.02
+Asia-Pacific,Indonesia,2020,-2.07
+Asia-Pacific,Indonesia,2021,3.7
+Asia-Pacific,Indonesia,2022,5.31
+Asia-Pacific,Indonesia,2023,5.05
+Asia-Pacific,Indonesia,2024,5.03
+Asia-Pacific,Australia,2019,2.19
+Asia-Pacific,Australia,2020,-0.13
+Asia-Pacific,Australia,2021,2.01
+Asia-Pacific,Australia,2022,4.25
+Asia-Pacific,Australia,2023,3.58
+Asia-Pacific,Australia,2024,1.37
+Americas,United States,2019,2.58
+Americas,United States,2020,-2.08
+Americas,United States,2021,6.15
+Americas,United States,2022,2.52
+Americas,United States,2023,2.93
+Americas,United States,2024,2.79
+Americas,Canada,2019,1.91
+Americas,Canada,2020,-5.04
+Americas,Canada,2021,5.95
+Americas,Canada,2022,4.7
+Americas,Canada,2023,1.95
+Americas,Canada,2024,2.05
+Americas,Mexico,2019,-0.39
+Americas,Mexico,2020,-8.35
+Americas,Mexico,2021,6.05
+Americas,Mexico,2022,3.71
+Americas,Mexico,2023,3.11
+Americas,Mexico,2024,1.35
+Americas,Brazil,2019,1.22
+Americas,Brazil,2020,-3.28
+Americas,Brazil,2021,4.76
+Americas,Brazil,2022,3.02
+Americas,Brazil,2023,3.24
+Americas,Brazil,2024,3.42
+Africa and Middle East,South Africa,2019,0.26
+Africa and Middle East,South Africa,2020,-6.17
+Africa and Middle East,South Africa,2021,4.86
+Africa and Middle East,South Africa,2022,2.06
+Africa and Middle East,South Africa,2023,0.81
+Africa and Middle East,South Africa,2024,0.53
+Africa and Middle East,Nigeria,2019,2.21
+Africa and Middle East,Nigeria,2020,-6.37
+Africa and Middle East,Nigeria,2021,1.11
+Africa and Middle East,Nigeria,2022,4.32
+Africa and Middle East,Nigeria,2023,3.32
+Africa and Middle East,Nigeria,2024,4.07
+Africa and Middle East,Egypt,2019,5.55
+Africa and Middle East,Egypt,2020,3.55
+Africa and Middle East,Egypt,2021,3.29
+Africa and Middle East,Egypt,2022,6.59
+Africa and Middle East,Egypt,2023,3.76
+Africa and Middle East,Egypt,2024,2.4

@@ -6,9 +6,9 @@ styles: [scientific]
 
 The extension puts the rendered report beside its source and follows your edits as you type, so you watch the report change while you or your agent work on it.
 
-The extension is not on the Visual Studio Marketplace yet. It targets VS Code 1.90 or later and requires a trusted workspace.
+The extension is not on the Visual Studio Marketplace. It targets VS Code 1.90 or later and requires a trusted workspace.
 
-## Install a VSIX
+## Install the extension
 
 {{vsix-install}}
 
@@ -25,15 +25,22 @@ code --install-extension packages/vscode/richview-vscode-*.vsix
 Use the [extension source](https://github.com/1vecera/richview/tree/dev/packages/vscode) when building or inspecting the package.
 <!-- repository-public:end -->
 
-## Open a report
+## Open a report beside its preview
 
-Open a dedicated report folder and its `.rmd`. Run **RichView: Open Live Preview** from the command palette. The preview follows unsaved source edits; changes to referenced data and style files appear when those files are saved. **Export uses the saved source**, so save before sharing a result.
+Open a dedicated report folder and its `.rmd`, then run **RichView: Open Live Preview** from the command palette. The preview follows unsaved source edits; changes to referenced data and style files appear when those files are saved. **Export uses the saved source**, so save before sharing a result. The extension adds these commands to the command palette:
+
+| Command | Result |
+| --- | --- |
+| **RichView: Open Live Preview** | Preview the current source buffer. |
+| **RichView: Insert Block** | Pick a block and insert its starter source. |
+| **RichView: Export to Rendered** | Generate the saved report into its `Rendered/` folder. |
+| **RichView: Publish to Server** | Publish to the configured report server after a token prompt. |
 
 Outline, breadcrumbs and folding follow report headings and blocks; hover explains fields, and snippets insert valid starting points. Diagnostics identify malformed YAML, unsupported fields, missing files and invalid data fields. **Trigger Suggest** offers block keys, chart types, enumerated values and columns from inline or local data. It stays out of prose and freeform row contents.
 
 ## Format without rewriting prose
 
-**Format Document** normalizes YAML only where its decoded values remain identical. It preserves prose, comments, unknown fences and exact scalar tokens; regions it cannot safely reindent stay unchanged. To enable ordinary VS Code format-on-save, use:
+**Format Document** normalises YAML only where its decoded values remain identical. It preserves prose, comments, unknown fences and exact scalar tokens; regions it cannot safely reindent stay unchanged. To enable ordinary VS Code format-on-save, use:
 
 ```json
 {
@@ -44,13 +51,6 @@ Outline, breadcrumbs and folding follow report headings and blocks; hover explai
 }
 ```
 
-## Use the command palette
+## Publish to the configured server
 
-| Command | Result |
-| --- | --- |
-| **RichView: Open Live Preview** | Preview the current source buffer. |
-| **RichView: Insert Block** | Pick a block and insert its starter source. |
-| **RichView: Export to Rendered** | Generate the saved report into its `Rendered/` folder. |
-| **RichView: Publish to Server** | Publish to the configured report server after a token prompt. |
-
-The packaged editor service is the default. `richview.binary` selects another native editor service executable, not an arbitrary shell command. Configure `richview.server` for publishing. The masked token prompt stores the token per server in VS Code SecretStorage. Read [publishing](https://richview.ai/docs/publishing) before using it; a local preview does not publish a report.
+**RichView: Publish to Server** publishes to the configured report server after a token prompt. The packaged editor service is the default. `richview.binary` selects another native editor service executable, not an arbitrary shell command. Configure `richview.server` for publishing. The masked token prompt stores the token per server in VS Code SecretStorage. Read [publishing](https://richview.ai/docs/publishing) before using it; a local preview does not publish a report.

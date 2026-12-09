@@ -4,6 +4,7 @@
 //! only for the server it was kept for, so it is sent nowhere else (FEA-SF-12, INT-79), and
 //! nothing here prints or logs one (ARC-23).
 use crate::ops::Failure;
+use crate::output::errln;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::Path, time::Duration};
 
@@ -315,7 +316,7 @@ fn keep_renewed(
 /// its person again. The caller holds the lock.
 fn ended(path: &Path, server: &str) {
     let _ = forget_in(path, server);
-    eprintln!(
+    errln!(
         "richview: this computer's sign-in to {} has ended.",
         server.trim_end_matches('/')
     );

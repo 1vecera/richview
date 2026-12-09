@@ -12,6 +12,7 @@ mod transfer;
 mod upload;
 
 use crate::cli::OutputFormat;
+use crate::output::{errln, out, outln};
 use richview_core::{AssetRef, Visibility};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -123,29 +124,29 @@ pub async fn run(command: AssetCommand) -> i32 {
     };
     let format = options.format;
     let events = move |event: Value| match format {
-        OutputFormat::Json => eprintln!("{event}"),
+        OutputFormat::Json => errln!("{event}"),
         OutputFormat::Pretty => {
             if let Some(line) = describe(&event) {
-                eprintln!("{line}")
+                errln!("{line}")
             }
         }
     };
     let result = execute(&command, &events).await;
     match (result, format) {
         (Ok((value, exit)), OutputFormat::Json) => {
-            println!("{value}");
+            outln!("{value}");
             exit
         }
         (Ok((value, exit)), OutputFormat::Pretty) => {
-            print!("{}", pretty(&command, &value));
+            out!("{}", pretty(&command, &value));
             exit
         }
         (Err(error), OutputFormat::Json) => {
-            println!("{}", error.to_json());
+            outln!("{}", error.to_json());
             error.exit
         }
         (Err(error), OutputFormat::Pretty) => {
-            eprintln!("richview: {}", error.message);
+            errln!("richview: {}", error.message);
             error.exit
         }
     }

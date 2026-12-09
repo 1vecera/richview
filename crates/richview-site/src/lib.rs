@@ -1,3 +1,6 @@
+// The documentation search's choosing is pure and tested natively; its script runs in the browser.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+mod docs_search;
 #[cfg(target_arch = "wasm32")]
 mod docs_ui;
 // Rust browser host: chart interactions, report authoring and theme controls execute in Wasm.

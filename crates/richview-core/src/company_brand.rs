@@ -38,60 +38,86 @@ pub struct CompanyBrand {
 impl CompanyBrand {
     /// Render the validated mark before the report title, with the company name as its alt text.
     pub(crate) fn header_html(&self, dark: bool) -> String {
+        self.mark_html("p", "rv-report__logo", &self.name, dark)
+    }
+
+    /// The mark for the big footer's first column, under the same validation as the header's: the
+    /// footer's own name is its alt text, else the company's.
+    pub(crate) fn footer_html(&self, dark: bool, name: Option<&str>) -> String {
+        self.mark_html("span", "rv-footer__logo", name.unwrap_or(&self.name), dark)
+    }
+
+    /// The mark in an element of class `block`, its light and dark images and its plate named
+    /// after the block (`block--dark`, `block--plate`, `block--has-dark`, `block-light`, `block-dark`).
+    fn mark_html(&self, tag: &str, block: &str, name: &str, dark: bool) -> String {
         let Some(logo) = &self.logo else {
             return String::new();
         };
-        let mut class = String::from("rv-report__logo");
+        let mut class = String::from(block);
         if dark {
-            class.push_str(" rv-report__logo--dark");
+            class.push_str(&format!(" {block}--dark"));
             if self.logo_dark.is_none() {
-                class.push_str(" rv-report__logo--plate");
+                class.push_str(&format!(" {block}--plate"));
             }
         }
         if self.logo_dark.is_some() {
-            class.push_str(" rv-report__logo--has-dark");
+            class.push_str(&format!(" {block}--has-dark"));
         }
-        let alt = crate::escape(&self.name);
+        let alt = crate::escape(name);
         let mut html = format!(
-            "<p class=\"{class}\"><img class=\"rv-report__logo-light\" src=\"{}\" alt=\"{alt}\" width=\"{}\" height=\"{}\">",
+            "<{tag} class=\"{class}\"><img class=\"{block}-light\" src=\"{}\" alt=\"{alt}\" width=\"{}\" height=\"{}\">",
             logo.data_uri(),
             logo.width,
             logo.height
         );
         if let Some(dark_logo) = &self.logo_dark {
             html.push_str(&format!(
-                "<img class=\"rv-report__logo-dark\" src=\"{}\" alt=\"{alt}\" width=\"{}\" height=\"{}\">",
-                dark_logo.data_uri(), dark_logo.width, dark_logo.height
+                "<img class=\"{block}-dark\" src=\"{}\" alt=\"{alt}\" width=\"{}\" height=\"{}\">",
+                dark_logo.data_uri(),
+                dark_logo.width,
+                dark_logo.height
             ));
         }
-        html.push_str("</p>");
+        html.push_str(&format!("</{tag}>"));
         html
     }
 
     /// Size each validated raster from its own aspect ratio, including the print mark.
     pub(crate) fn header_css(&self) -> String {
+        self.mark_css("rv-report__logo", 1.0)
+    }
+
+    /// The footer's mark, in the same proportions at four fifths of the header's size, so it reads
+    /// as a footer's.
+    pub(crate) fn footer_css(&self) -> String {
+        self.mark_css("rv-footer__logo", 0.8)
+    }
+
+    fn mark_css(&self, block: &str, scale: f64) -> String {
         let mut css = String::new();
         for (logo, class) in [
-            (self.logo.as_ref(), "rv-report__logo-light"),
-            (self.logo_dark.as_ref(), "rv-report__logo-dark"),
+            (self.logo.as_ref(), format!("{block}-light")),
+            (self.logo_dark.as_ref(), format!("{block}-dark")),
         ] {
             let Some(logo) = logo else { continue };
             let ratio = f64::from(logo.width) / f64::from(logo.height);
-            let mut height = (4.5 / ratio.sqrt()).clamp(1.25, 2.5);
+            let mut height = (4.5 / ratio.sqrt()).clamp(1.25, 2.5) * scale;
             let mut width = ratio * height;
-            if width > 12.0 {
-                width = 12.0;
+            if width > 12.0 * scale {
+                width = 12.0 * scale;
                 height = width / ratio;
             }
             css.push_str(&format!(
-                ".rv-report__logo .{class}{{width:{width:.3}rem;height:{height:.3}rem}}@media(max-width:640px){{.rv-report__logo .{class}{{width:{:.3}rem;height:{:.3}rem}}}}",
+                ".{block} .{class}{{width:{width:.3}rem;height:{height:.3}rem}}@media(max-width:640px){{.{block} .{class}{{width:{:.3}rem;height:{:.3}rem}}}}",
                 width * 0.9, height * 0.9
             ));
         }
         // A light logo on a dark style stands on its own white plate, on screen only: paper prints
         // the light style, where the logo needs none. The base stylesheet names no colour.
         if self.logo.is_some() && self.logo_dark.is_none() {
-            css.push_str("@media screen{.rv-report__logo--plate{background:oklch(1 0 0)}}");
+            css.push_str(&format!(
+                "@media screen{{.{block}--plate{{background:oklch(1 0 0)}}}}"
+            ));
         }
         css
     }

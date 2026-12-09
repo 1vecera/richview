@@ -1,0 +1,30 @@
+---
+title: The 2020 shock and the rebound
+description: Yearly GDP growth for twenty economies, with a subtotal for each region, from one row of data for each country and year.
+styles: [scientific]
+---
+
+## Growth by region and country
+
+```table
+title: GDP growth, 2019 to 2024
+description: Percent a year. A region's row is the mean of its countries; the last row is the mean of all twenty.
+data:
+  csv: data/growth-long.csv
+pivot:
+  rows: [region, country]
+  columns: [year]
+  value: growth
+  aggregate: mean
+  totals: both
+  subtotals: true
+columns:
+  - {key: region, label: Region}
+  - {key: country, label: Country}
+  - {key: growth, decimals: 1, sign: always}
+heat: diverging
+heat_scale: table
+legend: full
+```
+
+*Source: World Bank, World Development Indicators, retrieved 8 December 2026 (last updated 11 November 2026). Means are unweighted.*

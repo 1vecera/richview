@@ -111,7 +111,7 @@ fn bind_search() {
         let token = generation.get();
         let generation = generation.clone();
         let entries = entries.clone();
-        let term = field.value().to_lowercase();
+        let term = field.value();
         spawn_local(async move {
             let Some(results) = query("[data-docs-search-results]") else {
                 return;
@@ -150,36 +150,15 @@ fn bind_search() {
             }
             let data = entries.borrow();
             let Some(data) = data.as_ref() else { return };
-            let words: Vec<_> = term.split_whitespace().collect();
-            let mut found: Vec<_> = data
-                .iter()
-                .filter(|entry| {
-                    words.iter().all(|word| {
-                        entry["title"]
-                            .as_str()
-                            .unwrap_or_default()
-                            .to_lowercase()
-                            .contains(word)
-                    })
-                })
-                .collect();
-            found.sort_by_key(|entry| {
-                (
-                    !entry["text"]
-                        .as_str()
-                        .unwrap_or_default()
-                        .to_lowercase()
-                        .starts_with(term.trim()),
-                    entry["title"].as_str().unwrap_or_default().len(),
-                )
-            });
-            for entry in found.iter().take(12) {
-                let Some(url) = entry["url"]
-                    .as_str()
-                    .filter(|url| url.starts_with("/docs/"))
-                else {
-                    continue;
-                };
+            let answer = crate::docs_search::answer(data, &term);
+            if let Some(note) = &answer.note
+                && let Ok(row) = document().create_element("li")
+            {
+                row.set_class_name("docs-search__note");
+                row.set_text_content(Some(note));
+                let _ = results.append_child(&row);
+            }
+            for (title, url) in &answer.links {
                 let Ok(row) = document().create_element("li") else {
                     continue;
                 };
@@ -187,11 +166,11 @@ fn bind_search() {
                     continue;
                 };
                 let _ = link.set_attribute("href", url);
-                link.set_text_content(entry["title"].as_str());
+                link.set_text_content(Some(title));
                 let _ = row.append_child(&link);
                 let _ = results.append_child(&row);
             }
-            if found.is_empty() {
+            if answer.links.is_empty() {
                 results.set_text_content(Some("No matching field, chart or guide."));
             }
         });

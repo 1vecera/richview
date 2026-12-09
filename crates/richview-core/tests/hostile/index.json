@@ -563,6 +563,24 @@
       ]
     },
     {
+      "case": "b15-sketch",
+      "sink": "sketch title, row labels, cells, inline math, brace labels and part ids",
+      "expect": [],
+      "forbidden_ids": [
+        "rv-hostile-row",
+        "rv-hostile-group"
+      ],
+      "forbidden_classes": [
+        "rv-hostile-row",
+        "rv-hostile-group"
+      ],
+      "present": [
+        "Sketch &lt;script&gt;HOSTILE_SKETCH_TITLE()&lt;/script&gt;",
+        "&lt;script&gt;HOSTILE_SKETCH_CELL()&lt;/script&gt;",
+        "&lt;img src=x onerror=HOSTILE_SKETCH_LABEL()&gt;"
+      ]
+    },
+    {
       "case": "x01-everything-together",
       "sink": "title, prolog, body, metric, callout and style file together",
       "expect": [

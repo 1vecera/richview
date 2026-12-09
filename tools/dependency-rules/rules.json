@@ -107,7 +107,6 @@
         "url",
         "idna_adapter",
         "unicode-normalization",
-        "latex2mathml",
         "sha2",
         "base64"
       ],

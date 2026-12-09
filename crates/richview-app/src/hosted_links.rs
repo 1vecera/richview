@@ -1,4 +1,5 @@
 //! Bounded, private storage for one-use hosted email links and their rate history.
+use crate::output::errln;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -182,7 +183,7 @@ impl Links {
                     records,
                 };
                 if links.cleanup(now()).is_err() {
-                    eprintln!("richview: hosted link cleanup failed");
+                    errln!("richview: hosted link cleanup failed");
                 }
             }
         });

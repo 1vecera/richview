@@ -31,7 +31,8 @@ try{
   else if(action==='inspect'){console.log('Proven recovery from '+from+' to '+prior);}
   else{
    if(!from||authorizedFrom!==from||current!==from)throw Error('Authorized recovery version differs from active attempt. Inspect history again.');
-   if(!process.stdin.isTTY||!process.stdout.isTTY)throw Error('Worker rollback needs an attended terminal for Wrangler confirmation.');
+   // The orchestrator's automatic rollback (DEL-48) runs with no terminal and says so; Wrangler is given --yes below, so it asks nothing. A rollback run by hand still needs a person.
+   if(process.env.RV_RELEASE_AUTOMATIC_ROLLBACK!=='yes'&&(!process.stdin.isTTY||!process.stdout.isTTY))throw Error('Worker rollback needs an attended terminal for Wrangler confirmation.');
    const result=spawnSync(wr,['rollback',prior,'--config',cfg,'--message','Restore reviewed Worker '+prior,'--yes'],{stdio:'inherit'});
    if(result.error||result.status!==0)throw Error('Rollback response incomplete. Inspect under locks before retry.');
    const verified=reconcile(wr,cfg,here,binding);

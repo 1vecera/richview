@@ -2,7 +2,7 @@ use crate::{
     CheckReport, Diagnostic, Output, RenderOptions, RenderedReport, VERSION, escape, json_script,
     parse,
 };
-use crate::{blocks, figure, markdown, reading, shell, style};
+use crate::{blocks, figure, footer, markdown, reading, shell, style};
 use serde_json::{Value, json};
 use std::fmt::Write as _;
 
@@ -45,6 +45,11 @@ fn report_guidance(document: &mut crate::Document) {
         .as_deref()
         .unwrap_or(crate::parser::BLOCK_PLACEHOLDER_PREFIX);
     let noted = markdown::noted_blocks(&document.body, prefix);
+    // In a deck the note of a chart or table is its slide's `source` (FEA-RP-71).
+    let slides = document
+        .deck
+        .as_ref()
+        .map(crate::slides::Deck::block_slides);
     if let Some(image) = document
         .frontmatter
         .get("title_image")
@@ -86,14 +91,24 @@ fn report_guidance(document: &mut crate::Document) {
                     .fix(fix),
             );
         };
-        if matches!(block.tag.as_str(), "chart" | "table") && !noted.contains(&index) {
-            issue(
-                "warning",
-                "block.source",
-                "This block has no source note",
-                block.tag.clone(),
-                "Add a source note directly after the block, such as *Source: data/sales.csv.*; name synthetic data as such",
-            );
+        if matches!(block.tag.as_str(), "chart" | "table") {
+            match slides.as_ref().map(|slides| slides.get(&index)) {
+                None if !noted.contains(&index) => issue(
+                    "warning",
+                    "block.source",
+                    "This block has no source note",
+                    block.tag.clone(),
+                    "Add a source note directly after the block, such as *Source: data/sales.csv.*; name synthetic data as such",
+                ),
+                Some(Some(&(slide, false))) => issue(
+                    "warning",
+                    "block.source",
+                    "This block has no source note",
+                    format!("slides[{slide}].source"),
+                    "Add a `source` line to the slide, such as `source: data/sales.csv`; it stands at the left of the slide's foot. Name synthetic data as such",
+                ),
+                _ => {}
+            }
         }
         if block.tag == "table" {
             if !has_text("title") {
@@ -276,6 +291,11 @@ fn render_document_in_scope(
         refs.push(layer);
         refs.len() - 1
     });
+    // So does the report's own footer, after it: its fields replace the styles' fields.
+    let report_footer = style::report_footer_layer(&doc.frontmatter).map(|layer| {
+        refs.push(layer);
+        refs.len() - 1
+    });
     let authored = refs.len();
     let refs = style::cascade_refs(&refs);
     let default_below = refs.len() - authored;
@@ -289,9 +309,13 @@ fn render_document_in_scope(
         &mut doc.diagnostics,
     );
     style::shift_style_paths(&mut doc.diagnostics[first..], default_below);
-    if let Some(index) = report_background {
+    if report_background.is_some() || report_footer.is_some() {
         let mut late = doc.diagnostics.split_off(first);
-        style::place_report_background(&mut late, index);
+        for (layer, key) in [(report_background, "background"), (report_footer, "footer")] {
+            if let Some(index) = layer {
+                style::place_report_layer(&mut late, index, key);
+            }
+        }
         crate::parser::place_frontmatter(&doc, &mut late);
         doc.diagnostics.append(&mut late);
     }
@@ -785,6 +809,11 @@ fn render_document_in_scope(
                     // A slide shows the table, not the report's filter box (FEA-RP-70).
                     block.value["_slides"] = json!(true);
                 }
+                if block.tag == "table" && wrote_max_rows(&block.raw) {
+                    // The parse fills in `max_rows`; this says the author wrote it, which is
+                    // what `table.sections-fold` is about.
+                    block.value["_maxRowsAuthored"] = json!(true);
+                }
             }
             blocks::render_block(block, options, &lang, &failed_prefix, &mut doc.diagnostics)
         };
@@ -880,17 +909,31 @@ fn render_document_in_scope(
     let markdown_body = expand_blocks(&markdown_body, &failed_prefix, &failed, &[])
         .map_err(|_| output_limit(None))?;
     let colophon = shell::colophon(&resolved.document);
-    let footer = format!("<footer class=\"rv-report__footer\">{colophon}</footer>");
     // How many slides the rendition has, its title slide included; 0 for a report.
     let mut slide_count = 0;
     let body = if let Some(deck) = &doc.deck {
         slide_count = deck.len();
-        // The colophon closes the last slide.
+        // Every slide's foot names who published the deck: the `footer` name a style file or the
+        // setup gives, else RichView, unless the style hides the colophon.
+        let publisher = footer::Footer::read(&resolved.document)
+            .owner_html()
+            .unwrap_or_else(|| {
+                if colophon.is_empty() {
+                    String::new()
+                } else {
+                    crate::slides::RICHVIEW.to_owned()
+                }
+            });
         let compose = crate::slides::Compose {
             options,
             lang: &lang,
             prefix: &placeholder,
-            colophon: if colophon.is_empty() { "" } else { &footer },
+            publisher: &publisher,
+            name: doc
+                .frontmatter
+                .get("title")
+                .and_then(Value::as_str)
+                .unwrap_or_default(),
         };
         let mut found = Vec::new();
         let composed = deck.html(&compose, &doc.blocks, &bodies, &mut found);
@@ -1032,17 +1075,28 @@ fn render_document_in_scope(
         resolved
             .font_css
             .push_str(".rv-report__body math{font-family: \"STIX Two Math\"}\n");
+        // Numbers and words are set in the style's text face, as a table's are (`report.css`);
+        // the math face stays behind it for the figures a font command draws.
+        resolved.font_css.push_str(
+            ".rv-report__body mn,.rv-report__body mtext{font-family:var(--rv-font-text),\"STIX Two Math\"}\n",
+        );
     }
-    // Reading aids are for the screen; paper has no scroll to follow (FEA-RP-63, FEA-RP-64).
+    // The contents are for the screen; paper has no scroll to follow (FEA-RP-63).
     let contents = if !pdf && !slides && reading::wants_contents(&doc.frontmatter, sections.len()) {
         reading::contents(&sections)
     } else {
         String::new()
     };
-    let progress = if !pdf && reading::wants_progress(&doc.frontmatter) {
-        reading::PROGRESS
+    // The footer the style and the report ask for; a deck has none, its slides' feet name the
+    // publisher. A big footer shows the company's mark, when the style has one, in place of the name.
+    let footer_text = footer::Footer::read(&resolved.document);
+    let footer_logo = (!slides && footer_text.is_big())
+        .then(|| company.footer_html(resolved.scheme == "dark", footer_text.name()))
+        .filter(|html| !html.is_empty());
+    let page_footer = if slides {
+        footer::Rendered::default()
     } else {
-        ""
+        footer::render(&footer_text, !colophon.is_empty(), footer_logo.as_deref())
     };
     let mut css = format!(
         "{}\n{}body{{{BODY_TEXT}}}.rv-report{{{RHYTHM}}}{TABLE_CSS}\n{}\n{}{TABLE_ELEMENTS_CSS}{}{}{}{PRINT_CSS}{}",
@@ -1059,12 +1113,29 @@ fn render_document_in_scope(
         figure::FIGURE_CSS,
         print.css
     );
+    if body.contains("<mpadded class=\"rv-math-brace\"") {
+        css.push_str(MATH_BRACE_CSS);
+    }
     if body.contains("class=\"hl-") {
         css.push_str(&style::code::css(
             &resolved,
             &chart_theme.palette,
             paper.as_ref().zip(print_theme.as_ref()),
         ));
+    }
+    // Only a report that holds a sketch carries its rules (DRAFT-51).
+    if doc.blocks.iter().any(|b| b.tag == "sketch") {
+        css.push_str(SKETCH_CSS);
+        css.push_str(&crate::sketch::style_css(&resolved, paper.as_ref()));
+        // Where a sketch scrolls on a phone depends on the style's faces, so it is told here.
+        let mono = crate::sketch::mono_interface(&resolved);
+        let fits: Vec<Diagnostic> = doc
+            .blocks
+            .iter()
+            .filter(|b| b.tag == "sketch")
+            .filter_map(|b| crate::sketch::phone_fit(&b.value, b.line, mono))
+            .collect();
+        doc.diagnostics.extend(fits);
     }
     // Only a report that holds columns carries their rules (FEA-RP-68), so every other report
     // keeps its bytes.
@@ -1107,6 +1178,9 @@ fn render_document_in_scope(
         css.push_str(TABLE_LABEL_CSS);
     }
     css.push_str(&company.header_css());
+    if footer_logo.is_some() {
+        css.push_str(&company.footer_css());
+    }
     // Paper drops the background (STY-74); its CSS is screen only, and a PDF leaves it out.
     if let Some(picture) = background_picture.as_ref().filter(|_| !pdf) {
         css.push_str(&style::background::picture_css(
@@ -1120,7 +1194,7 @@ fn render_document_in_scope(
     if pdf && !slides {
         css.push_str(&page_css(&print, options.page, title));
     }
-    if !contents.is_empty() || !progress.is_empty() {
+    if !contents.is_empty() {
         css.push_str(reading::READING_CSS);
     }
     if slides {
@@ -1195,26 +1269,25 @@ fn render_document_in_scope(
     let mut html = String::with_capacity(
         variable_bytes
             .saturating_add(head.len())
-            .saturating_add(colophon.len())
+            .saturating_add(page_footer.inside.len())
+            .saturating_add(page_footer.after.len())
             .saturating_add(1024)
             .min(crate::MAX_REPORT_BYTES),
     );
     // A deck has no header: its first slide is its cover. Its page keeps the title as a heading
-    // the stage hides, and the colophon closed the last slide.
-    let (header, footer) = if slides {
-        (
-            format!("<h1 class=\"rv-slides__title\">{escaped_title}</h1>"),
-            String::new(),
-        )
+    // the stage hides, and every slide's foot names the publisher.
+    let footer::Rendered {
+        inside: footer_inside,
+        after: footer_after,
+    } = page_footer;
+    let header = if slides {
+        format!("<h1 class=\"rv-slides__title\">{escaped_title}</h1>")
     } else {
-        (
-            format!("<header class=\"rv-report__header\">{header}</header>"),
-            footer,
-        )
+        format!("<header class=\"rv-report__header\">{header}</header>")
     };
     write!(
         html,
-        "<!doctype html>\n<html lang=\"{}\"{theme_attr}><head>{head}{math_font_link}<style>{css}</style>{font_notices}</head><body>{bar}<article class=\"rv-report{rail}\"{motion_attr}>{header}{contents}<main class=\"rv-report__body\">{body}</main>{footer}</article>{progress}{runtime}</body></html>\n",
+        "<!doctype html>\n<html lang=\"{}\"{theme_attr}><head>{head}{math_font_link}<style>{css}</style>{font_notices}</head><body>{bar}<article class=\"rv-report{rail}\"{motion_attr}>{header}{contents}<main class=\"rv-report__body\">{body}</main>{footer_inside}</article>{footer_after}{runtime}</body></html>\n",
         escape(&lang),
         bar = if slides || pdf || runtime.is_empty() {
             String::new()
@@ -2288,6 +2361,12 @@ const PRINT_CSS: &str = include_str!("../assets/print.css");
 /// The scrollytelling element's layout, emitted only by reports that hold one (FEA-RP-48).
 const SCROLLY_CSS: &str = include_str!("../assets/scrolly.css");
 
+/// The brace a formula draws over or under a term (`math.rs`): masks of SVG pieces, sent only
+/// with a page that has a brace.
+const MATH_BRACE_CSS: &str = include_str!("../assets/math-brace.css");
+/// The sketch block's layout, emitted only by reports that hold one (DRAFT-51).
+const SKETCH_CSS: &str = include_str!("../assets/sketch.css");
+
 /// The columns' layout, emitted only by reports that hold them (FEA-RP-68).
 const COLUMNS_CSS: &str = include_str!("../assets/columns.css");
 const TABLE_FILTER_CSS: &str = include_str!("../assets/table-filter.css");
@@ -2317,6 +2396,12 @@ const EXTRA_CSS: &str = r#"
 .rv-transcript{margin-block:.75em}.rv-transcript summary{cursor:pointer;color:var(--rv-link);font-size:var(--rv-size-small)}
 .rv-report__colophon{margin:0}
 "#;
+
+/// Whether a table fence's YAML sets `max_rows` itself, as opposed to the default the parse adds.
+fn wrote_max_rows(raw: &str) -> bool {
+    raw.contains("max_rows")
+        && crate::yaml::load(raw).is_ok_and(|loaded| loaded.value.get("max_rows").is_some())
+}
 
 /// Every string value of a block's YAML, one per line: the text a reader sees from a chart,
 /// metric or callout, for the glyph check.

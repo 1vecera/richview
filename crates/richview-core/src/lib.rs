@@ -20,11 +20,13 @@ pub mod document;
 mod fences;
 mod figure;
 mod folder;
+mod footer;
 mod heat;
 mod highlight;
 mod identity;
 mod knowledge;
 mod markdown;
+mod math;
 // Legacy source rewrites are internal fixtures; no host uses a migration entry point.
 #[cfg(test)]
 mod migrate;
@@ -34,6 +36,7 @@ pub mod registry;
 mod render;
 mod scrolly;
 mod shell;
+mod sketch;
 mod slides;
 pub mod spec;
 mod style;

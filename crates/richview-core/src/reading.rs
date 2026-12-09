@@ -1,7 +1,6 @@
-//! Reading aids for long reports: the table of contents (FEA-RP-63) and the reading-progress bar
-//! (FEA-RP-64). Both are on by default; `toc: false` and `progress: false` turn them off. The
-//! contents are plain links, so they work before and without scripts (FEA-RP-39); the runtime
-//! fills the bar and marks the section being read.
+//! The table of contents of a long report (FEA-RP-63). It is on by default and `toc: false` turns
+//! it off. The contents are plain links, so they work before and without scripts (FEA-RP-39); the
+//! runtime marks the section being read.
 
 use serde_json::Value;
 
@@ -58,11 +57,6 @@ pub(crate) fn wants_contents(frontmatter: &Value, sections: usize) -> bool {
         && sections >= MIN_SECTIONS
 }
 
-/// Whether the report shows the reading-progress bar: on unless `progress: false`.
-pub(crate) fn wants_progress(frontmatter: &Value) -> bool {
-    frontmatter.get("progress").and_then(Value::as_bool) != Some(false)
-}
-
 /// The contents twice: a rail beside the body on a wide screen, and a closed fold under the
 /// header on a narrow one. The stylesheet shows one of them, so a reader meets one list.
 pub(crate) fn contents(sections: &[(String, String)]) -> String {
@@ -74,11 +68,6 @@ pub(crate) fn contents(sections: &[(String, String)]) -> String {
         "<nav class=\"rv-toc\" aria-label=\"Contents\"><p class=\"rv-toc__title\" aria-hidden=\"true\">Contents</p><ol>{items}</ol></nav><details class=\"rv-toc-fold\"><summary>Contents</summary><nav aria-label=\"Contents\"><ol>{items}</ol></nav></details>"
     )
 }
-
-/// The progress bar: empty until the runtime starts it. The read part is in link ink over a track
-/// in the soft hairline colour, always quieter than the read part, and a report with contents has a 2 px gap in the page colour where each
-/// section after the first starts. One colour, because in a chart report the palette means series.
-pub(crate) const PROGRESS: &str = "<div class=\"rv-progress\" aria-hidden=\"true\"></div>";
 
 /// The rail sits in its own column beside the header and body from 1100 px, so the reader sees
 /// the map from the first screen; below that, the fold takes its place under the header. Paper has neither: a printed page has no scroll to follow.
@@ -94,7 +83,7 @@ pub(crate) const READING_CSS: &str = r#".rv-toc,.rv-toc-fold{font-size:var(--rv-
 @media screen{.rv-report .rv-toc-fold{margin-inline:auto}}
 @media screen and (min-width:1100px){
 .rv-report--toc{--rv-column-w:calc(min(var(--rv-report-max-width,980px) + 15rem,100vw) - 18rem);max-width:calc(var(--rv-report-max-width,980px) + 15rem);grid-template-columns:minmax(0,1fr) 12rem;column-gap:3rem}
-.rv-report--toc>:is(.rv-report__header,.rv-report__body,.rv-report__footer){grid-column:1}
+.rv-report--toc>:is(.rv-report__header,.rv-report__body,.rv-footer){grid-column:1}
 .rv-report--toc>.rv-toc-fold{display:none}
 .rv-report--toc>.rv-toc{display:block;grid-column:2;grid-row:1 / span 2;align-self:start;position:sticky;top:2rem;max-height:calc(100vh - 4rem);overflow-y:auto}
 .rv-toc__title{margin:0 0 .5rem;font-weight:600;color:var(--rv-ink)}
@@ -102,11 +91,7 @@ pub(crate) const READING_CSS: &str = r#".rv-toc,.rv-toc-fold{font-size:var(--rv-
 .rv-toc a[aria-current]{color:var(--rv-ink)}
 .rv-toc a[aria-current]::before{content:"";position:absolute;inset-inline-start:0;top:calc(.3rem + .5lh - .2rem);width:.4rem;height:.4rem;border-radius:50%;background:currentColor}
 }
-.rv-progress{position:fixed;inset:auto 0 0;height:3px;z-index:20;pointer-events:none}
-.rv-progress[data-live]{background:var(--rv-rule-soft,var(--rv-rule))}
-.rv-progress::before{content:"";position:absolute;inset:0;background:var(--rv-link);clip-path:inset(0 calc(100% - var(--rv-read,0) * 100%) 0 0)}
-.rv-progress>span{position:absolute;inset-block:0;width:2px;margin-inline-start:-1px;background:var(--rv-bg)}
-@media print{.rv-toc,.rv-toc-fold,.rv-progress{display:none}}
+@media print{.rv-toc,.rv-toc-fold{display:none}}
 "#;
 
 #[cfg(test)]
@@ -132,8 +117,6 @@ mod tests {
         assert!(!wants_contents(&json!({}), 2));
         assert!(!wants_contents(&json!({"toc": false}), 9));
         assert!(!wants_contents(&json!({"tabs": {"panels": []}}), 9));
-        assert!(wants_progress(&json!({})));
-        assert!(!wants_progress(&json!({"progress": false})));
     }
 
     #[test]
@@ -142,21 +125,5 @@ mod tests {
         assert_eq!(html.matches("<a href=\"#a\">A</a>").count(), 2);
         assert!(html.starts_with("<nav class=\"rv-toc\" aria-label=\"Contents\">"));
         assert!(html.contains("<details class=\"rv-toc-fold\"><summary>Contents</summary>"));
-    }
-
-    #[test]
-    fn the_bar_is_one_ink_on_a_soft_track() {
-        // One colour, not the palette: in a chart report the palette means series (FEA-BR-34
-        // keeps accent fills for chart controls). The track shows only once the runtime runs.
-        assert!(
-            READING_CSS
-                .contains(".rv-progress[data-live]{background:var(--rv-rule-soft,var(--rv-rule))}")
-        );
-        assert!(READING_CSS.contains(
-            "background:var(--rv-link);clip-path:inset(0 calc(100% - var(--rv-read,0) * 100%) 0 0)"
-        ));
-        assert!(READING_CSS.contains(".rv-progress>span{position:absolute;inset-block:0;width:2px;margin-inline-start:-1px;background:var(--rv-bg)}"));
-        assert!(!READING_CSS.contains("gradient("));
-        assert!(!READING_CSS.contains("--rv-accent"));
     }
 }

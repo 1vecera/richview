@@ -47,6 +47,25 @@ test("reruns preserve first raw artifacts and leave unrelated concurrent outputs
 	assert.throws(()=>archiveAttempt(step("bad",{run:[{cmd:"node",args:["{run}"]}]}),{runDir:dir},{logs:[]}),/explicit retryArtifacts/);
 	assert.throws(()=>archiveAttempt(step("bad",{retryArtifacts:["../outside"]}),{runDir:dir},{logs:[]}),/leaves its run/);
 });
+test("a retried command leaves in place what the commands before it built, and the whole step still moves it",t=>{
+	const dir=mkdtempSync(join(tmpdir(),"gate-consumer-archive-"));t.after(()=>rmSync(dir,{recursive:true,force:true}));
+	const build={cmd:"cargo",args:["run","--","build","--output","{run}/parity/out","--runtime","{run}/parity/runtime"]};
+	const parity={cmd:"node",args:["--test","parity.test.ts"],env:{PARITY_RELEASE_DIR:"{run}/parity/out"}};
+	const place=()=>{mkdirSync(join(dir,"parity/out"),{recursive:true});mkdirSync(join(dir,"parity/runtime"),{recursive:true});writeFileSync(join(dir,"parity/out/release.json"),"{}");};
+	place();
+	archiveAttempt(step("publish-tests",{run:[parity]}),{runDir:dir},{logs:[]},{earlier:[build]});
+	assert.equal(existsSync(join(dir,"parity/out/release.json")),true,"the consumer's retry keeps the release");
+	assert.equal(existsSync(join(dir,"attempts")),false);
+	archiveAttempt(step("publish-tests",{run:[build,parity]}),{runDir:dir},{logs:[]});
+	assert.equal(existsSync(join(dir,"parity/out")),false,"a rerun of the whole step starts from nothing, as before");
+	assert.equal(readFileSync(join(dir,"attempts/publish-tests/1/parity/out/release.json"),"utf8"),"{}");
+	assert.equal(existsSync(join(dir,"attempts/publish-tests/1/parity/runtime")),true);
+	// A parent folder of what an earlier command built is theirs too; a command's own output beside it still moves.
+	place();mkdirSync(join(dir,"mine"));writeFileSync(join(dir,"mine/result.json"),"first");
+	archiveAttempt(step("publish-tests",{run:[{cmd:"node",args:["check.mjs","--out","{run}/parity","--report","{run}/mine"]}]}),{runDir:dir},{logs:[]},{earlier:[build]});
+	assert.equal(existsSync(join(dir,"parity/out/release.json")),true);
+	assert.equal(existsSync(join(dir,"mine")),false);
+});
 test("a failed build's private snapshot is retained before its fresh attempt resets ownership",t=>{
 	const dir=mkdtempSync(join(tmpdir(),"gate-build-attempt-"));t.after(()=>rmSync(dir,{recursive:true,force:true}));
 	const runDir=join(dir,"run"),tempDir=join(dir,"temp");mkdirSync(join(tempDir,"target"),{recursive:true});writeFileSync(join(tempDir,"target/native"),"first binary");

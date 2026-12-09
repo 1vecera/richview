@@ -3,6 +3,9 @@ title: The warmest years on record
 description: The eleven warmest years in NASA's record of 146 are the last eleven, 2015 to 2025.
 version: 1.0.0
 styles: [sleek]
+footer:
+  name: RichView
+  link: https://richview.ai
 ---
 title: The warmest years on record
 subtitle: NASA's global temperature index, 1880 to 2025
@@ -46,6 +49,7 @@ right:
         - { period: "2000–19", mean: 0.70 }
         - { period: "2020–25", mean: 1.06 }
     encoding: { x: period, y: mean }
+    style: { orientation: vertical }
     axes:
       y: { label: "Mean anomaly, °C", min: -0.6, max: 1.4 }
 cols: 9-15
@@ -122,12 +126,12 @@ top:
 bottom-left:
   metric:
     value: "11"
-    label: of the 11 warmest years on record fall in 2015 to 2025
+    label: of the 11 warmest years fall in 2015 to 2025
 bottom-right:
   metric:
     value: "0.21"
     unit: °C
-    label: warming per decade from 1975 to 2025, as a straight line through the annual values
+    label: warming per decade, 1975 to 2025
 rows: 15-9
 source: NASA GISS GISTEMP v4, annual land–ocean temperature index
 ---

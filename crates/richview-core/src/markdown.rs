@@ -135,6 +135,57 @@ const GENERATED_CLASSES: &[&str] = &[
     "rv-source__label",
     "rv-math-error",
     "rv-math",
+    // The tables of `aligned`, `cases` and `array`: their cells' alignment.
+    "rv-math-aligned",
+    "rv-math-cases",
+    "rv-math-lines",
+    "rv-math-stack",
+    "rv-math-l",
+    "rv-math-r",
+    // The rules of an `array`, beside and above or below a cell.
+    "rv-math-vl",
+    "rv-math-vr",
+    "rv-math-ht",
+    "rv-math-hb",
+    // A term coloured by its meaning (`\textcolor{up}{…}`), in the style's status colours.
+    "rv-math-up",
+    "rv-math-down",
+    "rv-math-hold",
+    "rv-math-neutral",
+    // A boxed term, and a part of a formula set smaller (`\boxed`, `{\small …}`).
+    "rv-math-boxed",
+    "rv-math-small",
+    "rv-math-footnotesize",
+    "rv-math-scriptsize",
+    // The braces and lines the page draws over and under an argument (`\overbrace`, `\underline`):
+    // a brace's overlay, its strip over or under the term, and its label.
+    "rv-math-brace",
+    "rv-math-obrace",
+    "rv-math-ubrace",
+    "rv-math-label",
+    "rv-math-overline",
+    "rv-math-underline",
+    // A display formula too wide for a narrow column: its width in em, rounded up (the page scales it to fit).
+    "rv-math-w16",
+    "rv-math-w18",
+    "rv-math-w20",
+    "rv-math-w22",
+    "rv-math-w24",
+    "rv-math-w27",
+    "rv-math-w30",
+    "rv-math-w34",
+    "rv-math-w38",
+    "rv-math-w43",
+    "rv-math-w48",
+    "rv-math-w54",
+    "rv-math-w60",
+    "rv-math-w68",
+    "rv-math-w76",
+    "rv-math-w86",
+    "rv-math-w96",
+    "rv-math-w112",
+    "rv-math-w128",
+    "rv-math-w160",
     "footnote-reference",
     "rv-table-scroll",
     "rv-notes",
@@ -829,9 +880,26 @@ pub(crate) fn markdown_html(
         .add_tag_attributes("mi", &["mathvariant"])
         .add_tag_attributes(
             "mo",
-            &["stretchy", "fence", "separator", "lspace", "rspace"],
+            &[
+                "stretchy",
+                "fence",
+                "separator",
+                "lspace",
+                "rspace",
+                "form",
+                "symmetric",
+                "minsize",
+                "maxsize",
+                "largeop",
+                "movablelimits",
+            ],
         )
+        .add_tag_attributes("mover", &["accent"])
+        .add_tag_attributes("munder", &["accentunder"])
+        .add_tag_attributes("munderover", &["accent", "accentunder"])
+        .add_tag_attributes("mfrac", &["linethickness"])
         .add_tag_attributes("mspace", &["width", "height", "depth"])
+        .add_tag_attributes("mpadded", &["width", "height", "depth"])
         .add_tag_attributes("mstyle", &["mathvariant", "displaystyle", "scriptlevel"])
         .add_tag_attributes("mtd", &["columnalign"])
         .add_tag_attributes("mtable", &["columnalign", "rowspacing", "columnspacing"])
@@ -1415,32 +1483,23 @@ fn render_math(
     diagnostics: &mut Vec<Diagnostic>,
     at: &dyn Fn(Diagnostic, usize) -> Diagnostic,
 ) -> String {
-    // latex2mathml reports unsupported TeX (`\href`, `\style`) as `Ok` with the error written into an
-    // `<mtext>`, which a reader would see; it is an error like any other.
-    let result = latex2mathml::latex_to_mathml(
-        input,
-        if display {
-            latex2mathml::DisplayStyle::Block
-        } else {
-            latex2mathml::DisplayStyle::Inline
-        },
-    )
-    .map_err(|err| err.to_string())
-    .and_then(|math| {
-        if math.contains("[PARSE ERROR") {
-            Err("unsupported TeX".to_owned())
-        } else {
-            Ok(math)
-        }
-    });
-    match result {
+    match crate::math::to_mathml(input, display) {
         Ok(math) => math,
         Err(err) => {
+            // The finding quotes the TeX, so the author sees which formula it is.
+            let quoted: String = input.split_whitespace().collect::<Vec<_>>().join(" ");
+            let quoted = if quoted.chars().count() > 120 {
+                format!("{}…", quoted.chars().take(120).collect::<String>())
+            } else {
+                quoted
+            };
             diagnostics.push(at(
                 Diagnostic::new(
                     "warning",
                     "markdown.math",
-                    format!("Math could not be rendered and is shown as code: {err}"),
+                    format!(
+                        "Math could not be rendered and is shown as code: {err}. The TeX is `{quoted}`"
+                    ),
                     "markdown.math",
                 )
                 .fix("Fix the TeX, or escape a literal dollar sign as \\$"),
@@ -1875,6 +1934,152 @@ pub(crate) fn safe_link(input: &str) -> bool {
         Ok(url) => matches!(url.scheme(), "http" | "https" | "mailto" | "tel"),
         Err(_) => !input.split('/').next().unwrap_or("").contains(':'),
     }
+}
+
+/// Plain text with `$…$` inline math, as a sketch's cells and labels hold it: the text takes the
+/// prose's typography and is escaped, each math span converts as it does in prose, and nothing
+/// else is read as Markdown, so `1.`, `- 2` or `*` stay the characters they are. A span opens at
+/// a `$` not followed by a space and closes at the next `$` not after a space and not before a
+/// digit, so `$5 or $6` stays text; `\$` is a literal dollar sign.
+pub(crate) fn text_with_math(
+    text: &str,
+    lang: &str,
+    diagnostics: &mut Vec<Diagnostic>,
+    at: &dyn Fn(Diagnostic) -> Diagnostic,
+) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut gap = String::new();
+    let mut before = None;
+    let flush = |gap: &mut String, out: &mut String, before: &mut Option<char>| {
+        if !gap.is_empty() {
+            out.push_str(&escape_text(&smart(gap, before, lang)));
+            gap.clear();
+        }
+    };
+    let mut i = 0;
+    while i < chars.len() {
+        match chars[i] {
+            '\\' if chars.get(i + 1) == Some(&'$') => {
+                gap.push('$');
+                i += 2;
+            }
+            '$' if chars
+                .get(i + 1)
+                .is_some_and(|c| !c.is_whitespace() && *c != '$') =>
+            {
+                let close = (i + 2..chars.len()).find(|&j| {
+                    chars[j] == '$'
+                        && chars[j - 1] != '\\'
+                        && !chars[j - 1].is_whitespace()
+                        && !chars.get(j + 1).is_some_and(char::is_ascii_digit)
+                });
+                match close {
+                    Some(j) => {
+                        flush(&mut gap, &mut out, &mut before);
+                        let tex: String = chars[i + 1..j].iter().collect();
+                        let math = render_math(&tex, false, 0, diagnostics, &|d, _| at(d));
+                        out.push_str(&strict_math(&math));
+                        before = Some('x');
+                        i = j + 1;
+                    }
+                    None => {
+                        gap.push('$');
+                        i += 1;
+                    }
+                }
+            }
+            c => {
+                gap.push(c);
+                i += 1;
+            }
+        }
+    }
+    flush(&mut gap, &mut out, &mut before);
+    out
+}
+
+/// MathML as strict HTML: the converter writes an operator such as `<` or `>` raw (`<mo><</mo>`),
+/// which prose escapes when it serializes its events and a sketch's text does not. Every MathML
+/// tag stays as written; any other `<` or `>`, and a `&` that starts no entity, becomes text.
+fn strict_math(math: &str) -> String {
+    // The length of the MathML tag at the start of `s`: `<name attr="v">` or `</name>`.
+    fn tag(s: &str) -> Option<usize> {
+        let body = s.strip_prefix('<')?;
+        let body = body.strip_prefix('/').unwrap_or(body);
+        let name_len = body
+            .find(|c: char| !(c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'))
+            .unwrap_or(body.len());
+        let name = &body[..name_len];
+        if !(name.starts_with('m') || matches!(name, "semantics" | "annotation" | "none")) {
+            return None;
+        }
+        let mut rest = &body[name_len..];
+        loop {
+            let trimmed = rest.trim_start_matches(' ');
+            if let Some(after) = trimmed.strip_prefix('>') {
+                return Some(s.len() - after.len());
+            }
+            if let Some(after) = trimmed.strip_prefix("/>") {
+                return Some(s.len() - after.len());
+            }
+            if trimmed.len() == rest.len() {
+                return None;
+            }
+            let eq = trimmed.find("=\"")?;
+            let attr = &trimmed[..eq];
+            if attr.is_empty()
+                || !attr
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == ':')
+            {
+                return None;
+            }
+            let value = &trimmed[eq + 2..];
+            let close = value.find('"')?;
+            if value[..close].contains(['<', '>']) {
+                return None;
+            }
+            rest = &value[close + 1..];
+        }
+    }
+    let entity = |s: &str| {
+        let body = &s[1..];
+        let end = body.find(';').filter(|&n| n > 0 && n <= 10);
+        end.is_some_and(|n| {
+            let name = &body[..n];
+            name.strip_prefix("#x").map_or_else(
+                || {
+                    name.strip_prefix('#').map_or_else(
+                        || name.chars().all(|c| c.is_ascii_alphanumeric()),
+                        |n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()),
+                    )
+                },
+                |n| !n.is_empty() && n.chars().all(|c| c.is_ascii_hexdigit()),
+            )
+        })
+    };
+    let mut out = String::with_capacity(math.len());
+    let mut i = 0;
+    while i < math.len() {
+        let s = &math[i..];
+        let c = s.chars().next().unwrap_or_default();
+        match c {
+            '<' => match tag(s) {
+                Some(n) => {
+                    out.push_str(&s[..n]);
+                    i += n;
+                    continue;
+                }
+                None => out.push_str("&lt;"),
+            },
+            '>' => out.push_str("&gt;"),
+            '&' if !entity(s) => out.push_str("&amp;"),
+            c => out.push(c),
+        }
+        i += c.len_utf8();
+    }
+    out
 }
 
 pub(crate) fn safe_media(input: &str, kind: &str) -> bool {
