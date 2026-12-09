@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "version": "3.3.0",
+  "released_at": "2026-12-09T18:37:33Z",
+  "notes_url": "https://github.com/1vecera/richview/releases/tag/v3.3.0",
+  "targets": {
+    "aarch64-apple-darwin": {
+      "url": "https://github.com/1vecera/richview/releases/download/v3.3.0/richview-aarch64-apple-darwin.tar.gz",
+      "size": 26328128,
+      "sha256": "c4f62cd44c11c601943261d7a613b2672054d20f480bf76bcfa34d55b4e73e5c"
+    },
+    "x86_64-unknown-linux-gnu": {
+      "url": "https://github.com/1vecera/richview/releases/download/v3.3.0/richview-x86_64-unknown-linux-gnu.tar.gz",
+      "size": 30381207,
+      "sha256": "3c5f84da65ac3e1736aee79053a2bf27c1cff36e02264748b5aac00fc23105b3"
+    },
+    "x86_64-pc-windows-msvc": {
+      "url": "https://github.com/1vecera/richview/releases/download/v3.3.0/richview-x86_64-pc-windows-msvc.tar.gz",
+      "size": 23664509,
+      "sha256": "9e9b89a1ff4d5cfb7f2ee0629fdd23a9507b0cb05a404b8caa0d4e48934650a0"
+    }
+  }
+}
