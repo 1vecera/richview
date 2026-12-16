@@ -286,8 +286,8 @@ impl ChartHandle {
             let v = view.borrow();
             v.glide.as_ref().map_or_else(
                 || v.geometry.clone(),
-                |(from, start, duration, steady)| {
-                    super::glide_frame(from, &v.geometry, *start, *duration, *steady)
+                |(from, start, duration, pace)| {
+                    super::glide_frame(from, &v.geometry, *start, *duration, *pace)
                 },
             )
         });
@@ -311,7 +311,7 @@ impl ChartHandle {
             && duration > 0.0
             && let (Some(from), Some(view)) = (from, &self.view)
         {
-            view.borrow_mut().glide = Some((from, now(), duration, false));
+            view.borrow_mut().glide = Some((from, now(), duration, super::Pace::Eased));
             animate(Rc::downgrade(view));
         }
         self.diagnostics = diagnostics;

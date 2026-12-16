@@ -1,5 +1,5 @@
 {
-  "notice_sha256": "d4c6c4edab889ca42f772b42d1b37b157456c07ec620b355b6cefc1d063190a4",
+  "notice_sha256": "22ba890dc24c278cca3bab828c1714c1a0551b2a6a44edcddd296d71ecb3cb04",
   "crates": [
     {
       "name": "adler2",
@@ -925,7 +925,7 @@
     },
     {
       "name": "ecdsa",
-      "version": "0.17.0",
+      "version": "0.17.1",
       "licence": "Apache-2.0 OR MIT",
       "texts": [
         "78779d420019e6b4630376af8e86b6b335ee8a2f89ede6e0411e0469a326aaa4",
@@ -977,7 +977,7 @@
     },
     {
       "name": "email-encoding",
-      "version": "0.4.3",
+      "version": "0.4.4",
       "licence": "MIT OR Apache-2.0",
       "texts": [
         "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
@@ -1693,7 +1693,7 @@
     },
     {
       "name": "lettre",
-      "version": "0.11.24",
+      "version": "0.11.26",
       "licence": "MIT",
       "texts": [
         "9a51230200e4e3eacdf1dc5d09a90ca17c798fd15b4c70919135a3eebb0389b0"
@@ -2671,7 +2671,7 @@
     },
     {
       "name": "serde",
-      "version": "1.0.229",
+      "version": "1.0.230",
       "licence": "MIT OR Apache-2.0",
       "texts": [
         "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
@@ -2680,7 +2680,7 @@
     },
     {
       "name": "serde_core",
-      "version": "1.0.229",
+      "version": "1.0.230",
       "licence": "MIT OR Apache-2.0",
       "texts": [
         "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
@@ -2689,7 +2689,7 @@
     },
     {
       "name": "serde_derive",
-      "version": "1.0.229",
+      "version": "1.0.230",
       "licence": "MIT OR Apache-2.0",
       "texts": [
         "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",

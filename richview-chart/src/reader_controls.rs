@@ -6,7 +6,7 @@
 //! The state itself is internal to the report runtime (FEA-BR-07).
 
 use crate::block::ChartBlock;
-use crate::layout::{ChartTheme, Options, Room, layout};
+use crate::layout::{ChartTheme, Fit, Options, Room, layout};
 use crate::rows;
 use crate::svg::escape;
 use crate::time;
@@ -24,6 +24,9 @@ pub struct Resolved {
 pub const DEFAULT_SPEED: f64 = 800.0;
 /// The most states `check` resolves per chart (FEA-BR-33).
 pub const STATE_LIMIT: usize = 1000;
+/// The most frames of a playback fitted one by one ([`Controls::frames_fit`]); a longer one is
+/// laid out whole.
+pub const FRAME_FIT_LIMIT: usize = 120;
 /// The most selector states laid out to find the room a plot keeps in all of them
 /// ([`Controls::room`]); a chart with more keeps each state's own room.
 pub const ROOM_STATES: usize = 48;
@@ -509,12 +512,14 @@ impl Controls {
             }
         }
         if let Some(k) = self.playback() {
-            let (_, frames) = self.resolve_columns(chart, columns, state, true);
-            let subset = crate::columns::View {
-                kept: Some(&frames),
-                ..*columns
-            };
-            let mut fit = draw(&subset, &opts).fit;
+            let mut fit = self.frames_fit(chart, state, |at, all| {
+                let (_, kept) = self.resolve_columns(chart, columns, at, all);
+                let subset = crate::columns::View {
+                    kept: Some(&kept),
+                    ..*columns
+                };
+                draw(&subset, &opts).fit
+            });
             fit.names.clear();
             opts.fit = Some(fit);
             let mut opening = state.clone();
@@ -532,6 +537,40 @@ impl Controls {
             }
         }
         opts
+    }
+
+    /// The extents a playback's scales cover: those of every frame (FEA-BR-31). Frames that are
+    /// rows of their own, the way a bar chart or a scatter plays, are fitted one by one and the
+    /// extents joined: laid out together, the rows of every frame can fail to draw (a bar's slot
+    /// holding a row for each frame) or draw another chart, and the axes would refit on every
+    /// frame. A line or area played over its own x is the whole chart at its last frame, so
+    /// `fit_of(state, true)` lays out every row at once, as it does for a playback of more than
+    /// [`FRAME_FIT_LIMIT`] frames.
+    fn frames_fit(&self, chart: &Value, state: &State, mut fit_of: impl FnMut(&State, bool) -> Fit) -> Fit {
+        let Some(k) = self.playback() else {
+            return fit_of(state, true);
+        };
+        let view = self.view(chart, state);
+        let kind = view.get("type").and_then(Value::as_str).unwrap_or_default();
+        let x = view.pointer("/encoding/x").and_then(Value::as_str);
+        let control = &self.list[k];
+        let over = match &control.kind {
+            Kind::Playback { field, .. } => field.as_deref().or(x),
+            _ => None,
+        };
+        let revealed = matches!(kind, "line" | "area") && over == x;
+        let frames = control.options.len();
+        if revealed || frames > FRAME_FIT_LIMIT {
+            return fit_of(state, true);
+        }
+        (0..frames)
+            .map(|frame| {
+                let mut at = state.clone();
+                at[k] = frame;
+                fit_of(&at, false)
+            })
+            .reduce(Fit::union)
+            .unwrap_or_default()
     }
 
     /// The states a reader can choose between with the selectors, each at its playback's first
@@ -632,9 +671,11 @@ impl Controls {
             }
         }
         if let Some(k) = self.playback() {
-            let (_, frames) = self.resolve(chart, rows, state, true);
-            let frames: Vec<Value> = frames.iter().map(|&i| rows[i].clone()).collect();
-            let mut fit = layout(&block, &frames, theme, &opts).fit;
+            let mut fit = self.frames_fit(chart, state, |at, all| {
+                let (_, kept) = self.resolve(chart, rows, at, all);
+                let shown: Vec<Value> = kept.iter().map(|&i| rows[i].clone()).collect();
+                layout(&block, &shown, theme, &opts).fit
+            });
             fit.names.clear();
             opts.fit = Some(fit);
             // Every frame names the points the opening frame names, so a name moves with its

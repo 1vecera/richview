@@ -1,7 +1,8 @@
 // Host reason (ARC-03): browser behavior and filmstrips for report entrances, the whole-page
-// reduced-motion floor and scrollytelling (FEA-RP-35/36/48), and the report's own bar staying pinned
-// to the top while the page scrolls both ways (FEA-RP-03). Curves and visual quality are judged
-// separately. Default scope is all five styles at desktop and 390 px, one browser at a time.
+// reduced-motion floor and scrollytelling (FEA-RP-35/36/48), the report's own bar staying pinned
+// to the top while the page scrolls both ways (FEA-RP-03), and charts that play keeping one look
+// from frame to frame (FEA-BR-02). Curves and visual quality are judged separately. Default scope
+// is all five styles at desktop and 390 px, one browser at a time; playback runs once, at 1000 px.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -38,13 +39,15 @@ declare global {
     __rpClock?: { now: () => DOMHighResTimeStamp; raf: (callback: FrameRequestCallback) => number; at: number; queue: FrameRequestCallback[] };
     __rpChanged: boolean;
     __rpFirstPixels: ImageDataArray[];
+    __rpPlay: { vt: number; queue: FrameRequestCallback[]; timers: Map<number, { at: number; callback: () => void }>; nextTimer: number };
   }
 }
 
 
-const { values: options } = parseArgs({ options: { only: { type: 'string' } } });
-const styles = ['sleek', 'air', 'scientific', 'brutalist', 'hand-drawn'].filter(s => !options.only || options.only.split(',').includes(s));
-assert.ok(styles.length, 'at least one known style must run');
+const { values: options } = parseArgs({ options: { only: { type: 'string' }, 'playback-only': { type: 'boolean' } } });
+// `--playback-only` runs the charts that play and none of the styles.
+const styles = ['sleek', 'air', 'scientific', 'brutalist', 'hand-drawn'].filter(s => !options['playback-only'] && (!options.only || options.only.split(',').includes(s)));
+assert.ok(styles.length || options['playback-only'], 'at least one known style must run');
 const widths = [1440, 390], HEIGHT = 844;
 const PRIMARY = '.rv-report__body > :not(.rv-keep):not(.rv-print-only), .rv-keep > :not(.rv-print-only)';
 const fence = (tag: string, value: object) => `\n\`\`\`${tag}\n${JSON.stringify(value)}\n\`\`\`\n`;
@@ -82,11 +85,48 @@ const source = (style: string) => `---\ntitle: Report motion behavior\nstyles: [
   + '## After stories {#after-stories}\n\nThe report continues after both stories.\n\n'
   + Array.from({ length: 4 }, () => 'Trailing prose gives the final narrative step room to reach the middle of the viewport.\n\n').join('');
 
+/**
+ * Charts that play, with invented values: a line played over its own x, and a line, bars and
+ * lollipops whose frames are rows of their own, each with a `highlight` so that every frame carries
+ * the outline and the values a highlight adds, and a dumbbell and a heatmap, which carry values
+ * of their own.
+ */
+const SPEED = 180;
+const PLAY_WIDTH = 1000;
+// How much of its ink a playing chart may swing by within one frame: a steady one moves by a few
+// percent as its marks grow, and one that blinks by a quarter or more (measured in the pull request).
+const PLAY_SWING = 0.1;
+const cumulative = [['Alpha', 84], ['Beta', 61], ['Gamma', 43]].flatMap(([show, base], s) => {
+  let total = 0;
+  return Array.from({ length: 16 }, (_, d) => ({ day: d + 1, show, value: total += Math.round(Number(base) * (1 + 0.45 * Math.sin(0.7 * (d + 1) + 1.9 * s)) + 20) }));
+});
+/** `rows` once for each of `frames`, their `measures` moved by a smooth factor that differs from row to row. */
+const framed = (rows: Record<string, string | number>[], measures: string[], frames = 12) => Array.from({ length: frames }, (_, f) => rows.map((row, i) => ({
+  ...row, ...Object.fromEntries(measures.map(m => [m, Math.round(Number(row[m]) * (1 + 0.32 * Math.sin(0.85 * f + 1.7 * i)))])), frame: f + 1,
+}))).flat();
+const play = (field: string) => [{ kind: 'playback', id: field, field, speed: SPEED }];
+const categories = (names: string[], values: number[]) => names.map((name, i) => ({ name, value: values[i] }));
+const playing: Record<string, object> = {
+  'play-line-over-x': { type: 'line', title: 'Invented cumulative values by day', wide: true, data: { inline: cumulative }, encoding: { x: 'day', y: 'value', color: 'show' },
+    axes: { y: { label: 'Value', min: 0 } }, highlight: { by: 'show', include: ['Alpha', 'Beta'] }, controls: play('day') },
+  'play-line-frames': { type: 'line', title: 'Invented values by weekday', wide: true, encoding: { x: 'name', y: 'value', color: 'group' }, highlight: { by: 'group', include: ['A'] },
+    data: { inline: framed(['A', 'B'].flatMap((group, g) => ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].map((name, i) => ({ group, name, value: 60 + 40 * g + 25 * ((i * 3 + g) % 4) }))), ['value']) }, controls: play('frame') },
+  'play-bar-frames': { type: 'bar', title: 'Invented values by month', wide: true, encoding: { x: 'name', y: 'value' }, highlight: { by: 'name', include: ['Jan', 'Mar'] },
+    data: { inline: framed(categories(['Jan', 'Feb', 'Mar', 'Apr'], [100, 184, 90, 140]), ['value']) }, controls: play('frame') },
+  'play-lollipop-frames': { type: 'lollipop', title: 'Invented orders by region', wide: true, encoding: { x: 'name', y: 'value' }, highlight: { by: 'name', include: ['North', 'East'] },
+    data: { inline: framed(categories(['North', 'South', 'East', 'West'], [120, 83, 150, 97]), ['value']) }, controls: play('frame') },
+  'play-dumbbell-frames': { type: 'dumbbell', title: 'Invented scores by team', wide: true, encoding: { x: 'name', lower: 'before', upper: 'after' }, axes: { y: { label: 'Score' } },
+    data: { inline: framed(['Alpha', 'Beta', 'Gamma', 'Delta'].map((name, i) => ({ name, before: 40 + 8 * i, after: 70 - 5 * ((i * 3) % 4) })), ['before', 'after']) }, controls: play('frame') },
+  'play-heatmap-frames': { type: 'heatmap', title: 'Invented deploys by hour', wide: true, encoding: { x: 'hour', y: 'weekday', color: 'change' }, axes: { color: { label: 'Change' } },
+    data: { inline: framed(['Mon', 'Tue', 'Wed'].flatMap((weekday, w) => ['08:00', '10:00', '12:00', '14:00'].map((hour, h) => ({ weekday, hour, change: 4 + 3 * ((w * 5 + h * 3) % 4) }))), ['change']) }, controls: play('frame') },
+};
+const playingSource = (name: string) => `---\ntitle: ${name}\nstyles: [air]\n---\n${fence('chart', playing[name])}`;
+
 mkdirSync(join(root, 'tmp/verification'), { recursive: true });
 const dir = mkdtempSync(join(root, 'tmp/verification/report-motion-'));
 const media: Record<string, Buffer | string> = Object.fromEntries(['fixture-image.png', 'tone.mp3', 'clip.mp4', 'poster.png'].map(name => [`media/${name}`, readFileSync(join(root, 'examples/every-block/media', name))]));
 media['transcript.md'] = 'An audio transcript.';
-const inputs = await reports(dir, { only: [], extra: Object.fromEntries(styles.map(s => [s, source(s)])), files: Object.fromEntries(styles.map(s => [s, media])) });
+const inputs = await reports(dir, { only: [], extra: { ...Object.fromEntries(styles.map(s => [s, source(s)])), ...Object.fromEntries(Object.keys(playing).map(n => [n, playingSource(n)])) }, files: Object.fromEntries(styles.map(s => [s, media])) });
 for (const [style, made] of Object.entries(inputs.generated)) assert.ok(made.ok && !made.diagnostics?.some((d: { level: string; }) => d.level === 'error'), `${style}: fixture renders cleanly`);
 let browser: Browser | undefined;
 const evidence: ReportMotionEvidence = { cli: execFileSync(cli, ['--version'], { encoding: 'utf8' }).trim(), cases: [], captures: [], failures: [] };
@@ -317,6 +357,67 @@ async function stories(page: import('playwright').Page, record: MotionCase, redu
   return states;
 }
 
+/**
+ * Plays a chart at its own speed on a stepped clock and counts the dark neutral pixels of its canvas
+ * at every 60 Hz frame: the outline of a highlighted mark and the values at its end are drawn in ink.
+ * A look that stays gives a count that drifts as the marks move. One that blinks, as the outline and
+ * the values did when each frame's glide drew them for its last fifth only, swings by a large share
+ * of the count within every frame. The first three glides and the last two are left out: the first
+ * leaves the chart at rest and the last lands on the values, the two places the look changes on
+ * purpose, and in the two after the first a line chart may move its names from a column beside the
+ * plot into it, which redraws the axes once.
+ */
+async function playingKeepsItsLook(page: import('playwright').Page, name: string) {
+  await page.goto(`${inputs.base}/${name}/report.html`);
+  await page.waitForFunction(() => window.__richview?.charts().length === 1);
+  await page.evaluate(() => window.__richview!.settled());
+  const figure = page.locator('figure[data-rv-chart]').first();
+  await figure.scrollIntoViewIfNeeded();
+  const group = figure.locator('.rv-chart__playback');
+  const frames = Number(await group.locator('.rv-chart__scrubber').getAttribute('max')) + 1;
+  await page.evaluate(() => {
+    const clock = { vt: performance.now(), queue: [] as FrameRequestCallback[], timers: new Map<number, { at: number; callback: () => void }>(), nextTimer: 1 };
+    window.__rpPlay = clock;
+    window.requestAnimationFrame = callback => { clock.queue.push(callback); return clock.queue.length; };
+    performance.now = () => clock.vt;
+    window.setTimeout = ((callback: (...args: unknown[]) => void, delay = 0, ...args: unknown[]) => { const id = clock.nextTimer++; clock.timers.set(id, { at: clock.vt + delay, callback: () => callback(...args) }); return id; }) as typeof setTimeout;
+    window.clearTimeout = (id => clock.timers.delete(id as number)) as typeof clearTimeout;
+  });
+  // Steps the clock `ms` at 60 Hz, reading the chart's ink after each frame when `read`.
+  const run = (ms: number, read: boolean) => page.evaluate(({ ms, read }) => {
+    const clock = window.__rpPlay, end = clock.vt + ms, start = clock.vt, canvas = document.querySelector('canvas.rv-chart__canvas') as HTMLCanvasElement;
+    const counts: { t: number; ink: number }[] = [];
+    while (clock.vt < end - 0.0001) {
+      clock.vt = Math.min(end, clock.vt + 1000 / 60);
+      for (const [id, timer] of clock.timers) if (timer.at <= clock.vt) { clock.timers.delete(id); timer.callback(); }
+      for (const callback of clock.queue.splice(0)) callback(clock.vt);
+      if (!read) continue;
+      const data = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+      let ink = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const luminance = 0.3 * data[i] + 0.59 * data[i + 1] + 0.11 * data[i + 2], saturation = Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2]);
+        if (luminance < 110 && saturation < 40) ink++;
+      }
+      counts.push({ t: Math.round(clock.vt - start), ink });
+    }
+    return counts;
+  }, { ms, read });
+  await group.locator('.rv-chart__scrubber').evaluate(s => { (s as HTMLInputElement).value = '1'; s.dispatchEvent(new Event('input', { bubbles: true })); });
+  await run(1600, false);
+  await group.locator('.rv-chart__control-button--play').click();
+  const counts = await run(frames * SPEED + 400, true);
+  // Playback ticks every SPEED ms from frame 1; the last tick, at (frames - 2) * SPEED, starts the last glide.
+  const interior = counts.filter(c => c.t >= 3 * SPEED && c.t < (frames - 2) * SPEED).map(c => c.ink);
+  assert.ok(interior.length >= 30, `${name}: the playback runs long enough to judge, ${interior.length} frames`);
+  const mean = interior.reduce((a, b) => a + b, 0) / interior.length;
+  // What is left of the count once its drift over one frame period (11 frames at 60 Hz) is taken out.
+  const swing = interior.slice(5, -5).map((v, i) => v - interior.slice(i, i + 11).reduce((a, b) => a + b, 0) / 11);
+  const share = (Math.max(...swing) - Math.min(...swing)) / mean;
+  assert.ok(mean > 300, `${name}: the chart draws ink to judge, ${Math.round(mean)} pixels`);
+  assert.ok(share < PLAY_SWING, `${name}: its outline or values come and go while it plays: the ink swings by ${(100 * share).toFixed(0)} % of ${Math.round(mean)} pixels within a frame`);
+  return { frames, mean: Math.round(mean), swing: Number(share.toFixed(3)) };
+}
+
 async function reduceInFlight(page: import('playwright').Page, style: string) {
   await page.reload();
   await page.waitForFunction(() => window.__richview?.charts().length === 2);
@@ -468,6 +569,21 @@ try {
       } finally { await context.close(); }
     }
   }
+  // Charts that play keep one look from frame to frame (FEA-BR-02), at one width in one style.
+  const playRecord: MotionCase = { style: 'air', width: PLAY_WIDTH, mode: 'playback' };
+  evidence.cases.push(playRecord);
+  const playContext = await browser!.newContext({ viewport: { width: PLAY_WIDTH, height: HEIGHT }, deviceScaleFactor: 1 });
+  try {
+    for (const name of Object.keys(playing)) {
+      const page = await playContext.newPage();
+      const errors: string[] = [];
+      page.on('pageerror', (error: { message: string; }) => errors.push(error.message));
+      await check(playRecord, name, () => playingKeepsItsLook(page, name));
+      await check(playRecord, `${name} errors`, () => assert.deepEqual(errors, []));
+      console.log(`air @${PLAY_WIDTH} playback ${name}: ${JSON.stringify(playRecord[name])}`);
+      await page.close();
+    }
+  } finally { await playContext.close(); }
 } finally {
   await browser?.close(); await inputs.close();
   writeFileSync(join(dir, 'report-motion.json'), `${JSON.stringify(evidence, null, 2)}\n`);

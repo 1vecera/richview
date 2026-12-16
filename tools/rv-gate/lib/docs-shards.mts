@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 export const DOCS_PHASES = Object.freeze(["native", "main", "desktop", "phone", "no-js"] as const);
 const WIDTHS = [1440, 1024, 768, 390, 320];
+const GALLERY_WIDTHS = [1440, 390];
 
 /** Derive the complete docs inventory independently of child-declared completion. */
 export function docsInventory(root: string) {
@@ -16,9 +17,12 @@ export function docsInventory(root: string) {
 	const statics = ["index", ...guides.filter(name => name !== "index")];
 	const pages = [...statics, "charts", "reference", ...types.map(type => `charts/${type}`)];
 	const navigation = WIDTHS.flatMap(width => pages.map(name => `${width}:${name}`));
+	// Each gallery report has a page of its own, opened at the widest and at the phone width.
+	const galleryPath = join(root, "docs/public/gallery");
+	const gallery = existsSync(galleryPath) ? readdirSync(galleryPath, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => entry.name).sort() : [];
 	const observations = {
-		native: ["editor-commands", "init", "downloadable-examples", "vsix-downloads", "authoring-snippet", "learn", "report-export", "csv-data", "json-data", "failure-recovery", "style-exports", "mcp", "live-preview", "publication"].map(key => `native/${key}`),
-		main: [...WIDTHS.flatMap(width => pages.map(name => `main/navigation/${width}/${name}`)), "main/internal-links", "main/playground", "main/style-contract"],
+		native: ["editor-commands", "init", "downloadable-examples", "vsix-downloads", "authoring-snippet", "learn", "report-export", "csv-data", "json-data", "failure-recovery", "style-exports", "mcp", "live-preview", "publication", "no-build-slots"].map(key => `native/${key}`),
+		main: [...WIDTHS.flatMap(width => pages.map(name => `main/navigation/${width}/${name}`)), ...GALLERY_WIDTHS.flatMap(width => gallery.map(name => `main/gallery/${width}/${name}`)), "main/internal-links", "main/playground", "main/style-contract"],
 		desktop: types.map(type => `desktop/${type}`),
 		phone: types.map(type => `phone/${type}`),
 		"no-js": statics.map(name => `no-js/${name}`),

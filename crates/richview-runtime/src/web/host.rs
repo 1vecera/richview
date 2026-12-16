@@ -150,9 +150,11 @@ pub struct View {
     /// Playback running: its pending timer (FEA-BR-02).
     playing: Option<i32>,
     /// A glide between two states: the geometry it leaves, when it began, how long it lasts in
-    /// milliseconds, and whether it keeps one pace throughout, as playback does from frame to
-    /// frame (FEA-CH-52, FEA-BR-02).
-    glide: Option<(Geometry, f64, f64, bool)>,
+    /// milliseconds, and how it runs (FEA-CH-52, FEA-BR-02).
+    glide: Option<(Geometry, f64, f64, Pace)>,
+    /// Whether a frame loop is drawing the glide: a state set during a glide joins the loop that
+    /// runs, so playback draws each frame once however many frames it has gone through.
+    gliding: bool,
     /// The Table lists every row rather than the state's (FEA-BR-32).
     table_all: bool,
     /// The emphasis as drawn, fading in and out (FEA-CH-52).
@@ -844,6 +846,7 @@ fn mount_chart(
         controls: None,
         playing: None,
         glide: None,
+        gliding: false,
         table_all: false,
         fade: feedback::Fade::default(),
         hover_at: f64::NEG_INFINITY,
@@ -2180,8 +2183,8 @@ fn draw(view: &Rc<RefCell<View>>) {
     focus::frame_ring(v);
     let crosshair = crosshair(v);
     // Between two states the chart draws the glide's frame, built afresh (FEA-CH-52).
-    let gliding = v.glide.as_ref().map(|(from, start, length, steady)| {
-        let g = glide_frame(from, &v.geometry, *start, *length, *steady);
+    let gliding = v.glide.as_ref().map(|(from, start, length, pace)| {
+        let g = glide_frame(from, &v.geometry, *start, *length, *pace);
         mesh::build(&g, &v.fade.state(), v.dpr)
     });
     let drawn = with_renderer(|r| {
@@ -2407,6 +2410,8 @@ pub fn motion_changed() {
             let mut v = view.borrow_mut();
             v.settled = true;
             v.glide = None;
+            // A loop still waiting for its frame ends there; the next glide starts its own.
+            v.gliding = false;
         }
         feedback::settle(&view);
     }
@@ -2727,25 +2732,47 @@ fn crosshair(v: &View) -> Option<(usize, Item, Rect)> {
     Some((split, line, panel.plot))
 }
 
+/// How a glide between two states runs.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Pace {
+    /// On the `move` curve: one switch.
+    Eased,
+    /// At one pace throughout, as playback moves from frame to frame, its glides running on into
+    /// each other. The labels of the new frame only come in from the fraction `arrive` of the
+    /// glide: `tween::WAIT` while playback runs on into another frame, so a value never blinks
+    /// in and out once a frame, and `tween::ARRIVE` or later for the frame playback stops on.
+    Steady { arrive: f64 },
+}
+
+impl Pace {
+    /// Whether the chart stays in this glide's last frame once it has ended: playback is
+    /// running on, and the next frame's glide sets off from there. Drawn at rest in between,
+    /// the chart would show that frame's values for a moment.
+    pub(super) fn holds(self, playing: bool) -> bool {
+        playing && matches!(self, Pace::Steady { arrive } if arrive >= crate::tween::WAIT)
+    }
+}
+
 /// The frame of a glide from `from` to `to` that began at `start` and lasts `length`
-/// milliseconds: on the `move` curve, or at one steady pace for playback, whose glides run on into
-/// each other (FEA-CH-52, FEA-BR-02).
+/// milliseconds (FEA-CH-52, FEA-BR-02).
 pub(super) fn glide_frame(
     from: &Geometry,
     to: &Geometry,
     start: f64,
     length: f64,
-    steady: bool,
+    pace: Pace,
 ) -> Geometry {
     let t = ((now() - start) / length).clamp(0.0, 1.0);
-    // The engine's `move` curve (docs/MOTION.md): a brief start, then a long deceleration, so
-    // the marks answer the click at once and settle gently.
-    let eased = if steady {
-        t
-    } else {
-        richview_chart::motion::bezier(richview_chart::motion::MOVE, t)
-    };
-    crate::tween::between(from, to, eased)
+    match pace {
+        // The engine's `move` curve (docs/MOTION.md): a brief start, then a long deceleration,
+        // so the marks answer the click at once and settle gently.
+        Pace::Eased => crate::tween::between(
+            from,
+            to,
+            richview_chart::motion::bezier(richview_chart::motion::MOVE, t),
+        ),
+        Pace::Steady { arrive } => crate::tween::between_arriving(from, to, t, arrive),
+    }
 }
 
 type OverlayLayer = (Option<Rect>, Vec<Item>);

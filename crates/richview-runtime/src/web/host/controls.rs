@@ -3,7 +3,8 @@
 //! a glide (FEA-BR-02, FEA-CH-52), runs playback, and keeps the Table, the printed state line and
 //! the expanded view on the state the reader chose.
 
-use super::{View, check_settled, draw, layout, reduced_motion, show_readout};
+use super::{Pace, View, check_settled, draw, layout, reduced_motion, show_readout};
+use crate::tween;
 use crate::web::{now, on, window};
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
@@ -212,7 +213,11 @@ fn toggle_play(view: &Rc<RefCell<View>>, k: usize) {
     }
     // Only a new press of Play can restart at the first frame.
     if at_end {
-        view.borrow_mut().glide = None;
+        {
+            let mut v = view.borrow_mut();
+            v.glide = None;
+            v.gliding = false;
+        }
         choose(view, k, 0, Change::Restart);
     }
     schedule(view, k, speed);
@@ -258,8 +263,18 @@ fn tick(view: &Rc<RefCell<View>>, k: usize) {
 }
 
 pub(super) fn pause(view: &Rc<RefCell<View>>) {
-    if let Some(id) = view.borrow_mut().playing.take() {
-        window().clear_timeout_with_handle(id);
+    {
+        let mut v = view.borrow_mut();
+        if let Some(id) = v.playing.take() {
+            window().clear_timeout_with_handle(id);
+        }
+        // The frame on its way is the one playback stops on: its labels come in over what is
+        // left of its glide, at least the last fifth.
+        if let Some((_, start, length, Pace::Steady { arrive })) = &mut v.glide
+            && *arrive >= tween::WAIT
+        {
+            *arrive = ((now() - *start) / *length).max(tween::ARRIVE);
+        }
     }
     sync(view);
 }
@@ -282,15 +297,23 @@ fn choose(view: &Rc<RefCell<View>>, k: usize, i: usize, how: Change) {
         state
     };
     // Playback moves at one pace through every frame: each glide lasts the whole frame and runs
-    // straight on into the next, so the marks never stop between years (FEA-BR-02).
-    let (glide, steady) = match (how, playback_of(view, k)) {
-        (Change::Tick, Some((speed, _))) => (speed, true),
-        (Change::Restart, _) => (0.0, false),
-        _ => (GLIDE_MS, false),
+    // straight on into the next, so the marks never stop between years (FEA-BR-02). The labels
+    // of one frame only, such as the values at the lines' ends, wait for the frame it stops on.
+    let (glide, pace) = match (how, playback_of(view, k)) {
+        (Change::Tick, Some((speed, frames))) => {
+            let arrive = if i + 1 == frames {
+                tween::ARRIVE
+            } else {
+                tween::WAIT
+            };
+            (speed, Pace::Steady { arrive })
+        }
+        (Change::Restart, _) => (0.0, Pace::Eased),
+        _ => (GLIDE_MS, Pace::Eased),
     };
-    apply(view, state.clone(), glide, steady);
+    apply(view, state.clone(), glide, pace);
     if let Some(p) = partner(view) {
-        apply(&p, state, 0.0, false);
+        apply(&p, state, 0.0, Pace::Eased);
     }
 }
 
@@ -302,17 +325,16 @@ fn partner(view: &Rc<RefCell<View>>) -> Option<Rc<RefCell<View>>> {
         .or_else(|| v.owner.as_ref().and_then(Weak::upgrade))
 }
 
-/// Move `view` to `state`, gliding over `glide` milliseconds when motion is allowed, at one
-/// `steady` pace or eased.
-pub(super) fn apply(view: &Rc<RefCell<View>>, state: Vec<usize>, glide: f64, steady: bool) {
+/// Move `view` to `state`, gliding over `glide` milliseconds at `pace` when motion is allowed.
+pub(super) fn apply(view: &Rc<RefCell<View>>, state: Vec<usize>, glide: f64, pace: Pace) {
     view.borrow_mut().retired = None;
     // A new state during a glide sets off from where the marks are now, not where they were
     // going, so playback runs on without a jump.
     let from = {
         let v = view.borrow();
         match &v.glide {
-            Some((from, start, length, steady)) => {
-                super::glide_frame(from, &v.geometry, *start, *length, *steady)
+            Some((from, start, length, pace)) => {
+                super::glide_frame(from, &v.geometry, *start, *length, *pace)
             }
             None => v.geometry.clone(),
         }
@@ -351,8 +373,18 @@ pub(super) fn apply(view: &Rc<RefCell<View>>, state: Vec<usize>, glide: f64, ste
         && view.borrow().geometry.entrance.is_some()
         && view.borrow().frame.client_width() > 0;
     if motion {
-        view.borrow_mut().glide = Some((from, now(), glide, steady));
-        glide_loop(Rc::downgrade(view));
+        let looping = {
+            let mut v = view.borrow_mut();
+            v.glide = Some((from, now(), glide, pace));
+            std::mem::replace(&mut v.gliding, true)
+        };
+        // The loop that runs draws this glide from its next frame on; its first frame is drawn
+        // now, over the new state the layout just drew at rest.
+        if looping {
+            draw(view);
+        } else {
+            glide_loop(Rc::downgrade(view));
+        }
     }
     sync(view);
     super::refresh_table(view);
@@ -360,13 +392,18 @@ pub(super) fn apply(view: &Rc<RefCell<View>>, state: Vec<usize>, glide: f64, ste
 
 fn glide_loop(weak: Weak<RefCell<View>>) {
     let Some(view) = weak.upgrade() else { return };
-    let done = view
-        .borrow()
-        .glide
-        .as_ref()
-        .is_none_or(|(_, start, length, _)| now() - start >= *length);
+    let done = {
+        let v = view.borrow();
+        v.glide.as_ref().is_none_or(|(_, start, length, pace)| {
+            now() - start >= *length && !pace.holds(v.playing.is_some())
+        })
+    };
     if done {
-        view.borrow_mut().glide = None;
+        {
+            let mut v = view.borrow_mut();
+            v.glide = None;
+            v.gliding = false;
+        }
         draw(&view);
         check_settled();
         return;

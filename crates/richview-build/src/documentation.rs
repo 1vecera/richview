@@ -227,6 +227,8 @@ fn site_route(file: &str) -> &str {
     file.strip_suffix(".html").unwrap_or(file)
 }
 
+/// The reports with no card of their own on the docs home: the block tours and the geyser sample,
+/// which guides embed. Every other report is a card there, drawn as a picture.
 fn live_report_preview(name: &str) -> bool {
     matches!(name, "blocks" | "typography" | "geyser-waits")
 }
@@ -512,6 +514,7 @@ pub fn stage(root: &Path, dist: &Path, public: &Path, flags: BuildFlags) -> Resu
     public::finish(&docs, flags, revision)?;
     reference::search_index(&docs)?;
     check_runtime_budget(&docs)?;
+    check_no_placeholders(&docs)?;
     Ok(())
 }
 
@@ -841,15 +844,14 @@ fn grammar_label(grammar: richview_core::StyleGrammar) -> String {
     }
 }
 
-/// The live reports a docs page embeds, each named by a `{{report:name}}` line: the two block
-/// tours embed their complete export and the slides example its deck, which no picture can stand
-/// for. A report shown as a picture is a card of the docs home's grid, not a frame.
-fn report_frames(html: &str) -> String {
+/// The live reports a docs page embeds, each named by a `{{report:name}}` line: every gallery
+/// report is shown by its own export, so its page, the block tours and the guides that sample a
+/// report all keep its style and interactions, and the slides example shows its deck. A picture
+/// cannot stand for one; the docs home's cards are pictures of the reports and open their pages.
+/// `own_page` is the report whose page this is: its frame has no link to the page it is on.
+fn report_frames(html: &str, own_page: Option<&str>) -> String {
     let mut html = html.to_owned();
-    for &(name, _) in REPORTS
-        .iter()
-        .filter(|(name, _)| live_report_preview(name) || *name == SLIDES_REPORT)
-    {
+    for &(name, _) in REPORTS {
         let marker = format!("<p>{{{{report:{name}}}}}</p>");
         let url = format!("/docs/gallery/{name}");
         let source_file = gallery_source(name);
@@ -868,8 +870,13 @@ fn report_frames(html: &str) -> String {
         } else {
             ("Open live report", "Rich Markdown source")
         };
+        let page = if own_page == Some(name) {
+            String::new()
+        } else {
+            format!("<a href=\"{url}/\">Data &amp; credits</a>")
+        };
         let frame = format!(
-            "<div class=\"docs-report-preview\">{preview}<div class=\"docs-actions\"><a class=\"docs-button\" href=\"{live}\">{open}</a><a class=\"docs-button docs-button--secondary\" href=\"{url}/{source_file}\">{source_label}</a><a href=\"{url}/\">Data &amp; credits</a></div></div>"
+            "<div class=\"docs-report-preview\">{preview}<div class=\"docs-actions\"><a class=\"docs-button\" href=\"{live}\">{open}</a><a class=\"docs-button docs-button--secondary\" href=\"{url}/{source_file}\">{source_label}</a>{page}</div></div>"
         );
         html = html.replace(&marker, &frame);
     }
@@ -941,6 +948,79 @@ fn check_runtime_budget(folder: &Path) -> Result<()> {
             if html.contains("data-richview-page=\"docs\"") && started > RUNTIME_BUDGET {
                 return Err(format!(
                     "{} starts {started} RichView runtimes when it loads; a docs page may start at most {RUNTIME_BUDGET}, as many as a phone runs at full speed",
+                    path.display()
+                )
+                .into());
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The first slot of the build, `{{name}}` or `{{name:argument}}`, left in the text a reader sees
+/// on a built page. The build fills each slot as it writes the page, so one that is left shows the
+/// reader its braces where a report, a table or a number belonged. Code, scripts and styles may
+/// show braces as they are and are not read.
+fn leftover_placeholder(html: &str) -> Option<&str> {
+    let mut literal: Option<&str> = None;
+    let mut rest = html;
+    loop {
+        let (text, tag) = match rest.find('<') {
+            Some(at) => (&rest[..at], Some(&rest[at + 1..])),
+            None => (rest, None),
+        };
+        if literal.is_none()
+            && let Some(slot) = slot_in(text)
+        {
+            return Some(slot);
+        }
+        let tag = tag?;
+        let end = tag.find('>')?;
+        let (closing, name) = tag
+            .strip_prefix('/')
+            .map_or((false, tag), |name| (true, name));
+        let name = name.split(|c: char| !c.is_ascii_alphanumeric()).next();
+        match (literal, closing, name) {
+            (None, false, Some(name @ ("pre" | "code" | "script" | "style"))) => {
+                literal = Some(name);
+            }
+            (Some(open), true, Some(name)) if open == name => literal = None,
+            _ => {}
+        }
+        rest = &tag[end + 1..];
+    }
+}
+
+/// The first `{{name}}` in a run of text: lowercase words, digits and `-:/_.`, as the build names
+/// its slots (`{{report:same-numbers}}`, `{{/docs-wide}}`).
+fn slot_in(text: &str) -> Option<&str> {
+    text.match_indices("{{").find_map(|(at, _)| {
+        let inner = text[at + 2..].split_once("}}")?.0;
+        let word = inner.strip_prefix('/').unwrap_or(inner);
+        let named = word.starts_with(|c: char| c.is_ascii_lowercase())
+            && word
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "-:/_.".contains(c));
+        named.then(|| &text[at..at + inner.len() + 4])
+    })
+}
+
+/// Fails the build when a docs page shows one of the build's own slots, whichever page it is.
+fn check_no_placeholders(folder: &Path) -> Result<()> {
+    for entry in fs::read_dir(folder)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            check_no_placeholders(&path)?;
+        } else if path
+            .extension()
+            .is_some_and(|extension| extension == "html")
+        {
+            let html = fs::read_to_string(&path)?;
+            if html.contains("data-richview-page=\"docs\"")
+                && let Some(slot) = leftover_placeholder(&html)
+            {
+                return Err(format!(
+                    "{} still shows {slot}: the build fills every such slot when it writes a page",
                     path.display()
                 )
                 .into());
@@ -1976,7 +2056,11 @@ fn render_page_with_options(
         }
         toc.push_str("</details>");
     }
-    let decorated = report_frames(&decorated);
+    let own_page = match place {
+        Place::Report(name) => Some(name),
+        _ => None,
+    };
+    let decorated = report_frames(&decorated, own_page);
     let decorated = decorated
         .replace(&format!("<p>{CUE}"), "<p class=\"docs-cue\">")
         .replace("<p>{{featured-menu}}</p>", &previews::featured_menu())
@@ -3156,6 +3240,62 @@ mod tests {
     }
 
     #[test]
+    fn a_slot_of_the_build_left_in_a_page_is_found_in_its_text_and_nowhere_else() {
+        assert_eq!(
+            leftover_placeholder("<h1>T</h1><p>{{report:same-numbers}}</p>"),
+            Some("{{report:same-numbers}}")
+        );
+        assert_eq!(
+            leftover_placeholder("<p>{{chart-count}} chart types</p>"),
+            Some("{{chart-count}}")
+        );
+        assert_eq!(
+            leftover_placeholder("<p>x</p><p>{{/docs-wide}}</p>"),
+            Some("{{/docs-wide}}")
+        );
+        // Code, scripts and styles show braces as they are, and a template's own words are not a slot.
+        for kept in [
+            "<p>Write <code>{{report:name}}</code> in a template.</p>",
+            "<pre><code class=\"language-md\">{{report:name}}</code></pre>",
+            "<script>const a = {{b:1}};</script><style>a{{b:c}}</style>",
+            "<p>{{ spaced }} and {{Title}} and {{ }} and {{}}</p>",
+            "<p>One brace {report:name} and a lone {{ with no end.</p>",
+            "<!-- {{report:name}} --><p title=\"{{a}}\">fine</p>",
+        ] {
+            assert_eq!(leftover_placeholder(kept), None, "{kept}");
+        }
+        // Text after a code span is read again.
+        assert_eq!(
+            leftover_placeholder("<p><code>{{a}}</code> then {{b}}</p>"),
+            Some("{{b}}")
+        );
+    }
+
+    #[test]
+    fn the_build_refuses_a_docs_page_that_still_shows_a_slot() {
+        let folder = tempfile::tempdir().unwrap();
+        let nested = folder.path().join("gallery/same-numbers");
+        fs::create_dir_all(&nested).unwrap();
+        let page = |body: &str| format!("<body data-richview-page=\"docs\"><main>{body}</main>");
+        // A report's own export is not a docs page, so its text is the author's.
+        fs::write(nested.join("export.html"), "<p>{{report:x}}</p>").unwrap();
+        fs::write(nested.join("index.html"), page("<p>Fine</p>")).unwrap();
+        check_no_placeholders(folder.path()).unwrap();
+        fs::write(
+            nested.join("index.html"),
+            page("<p>{{report:same-numbers}}</p>"),
+        )
+        .unwrap();
+        let error = check_no_placeholders(folder.path())
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("index.html still shows {{report:same-numbers}}"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn docs_pages_turn_the_reports_reading_aids_off() {
         assert_eq!(
             without_reading_aids("---\ntitle: A\n---\n\nBody\n"),
@@ -3225,15 +3365,64 @@ mod tests {
     #[test]
     fn block_tours_use_their_complete_export_as_the_preview() {
         for name in ["blocks", "typography"] {
-            let html = report_frames(&format!("<p>{{{{report:{name}}}}}</p>"));
+            let html = report_frames(&format!("<p>{{{{report:{name}}}}}</p>"), None);
             assert!(html.contains(&format!("src=\"/docs/gallery/{name}/Rendered/report\"")));
             assert!(!html.contains("data-docs-preview"));
         }
     }
 
     #[test]
+    fn every_gallery_report_page_shows_its_own_report_live() {
+        let mut missing = Vec::new();
+        for &(name, _) in REPORTS {
+            // The page `stage_report_gallery` writes: the report's marker under its title.
+            let source = format!(
+                "---\ntitle: {name}\ndescription: A gallery report.\nstyles: [scientific]\n---\n\n{{{{report:{name}}}}}\n\n## Take it apart\n\nText.\n"
+            );
+            let html = render_page(
+                &source,
+                name,
+                Place::Report(name),
+                &[],
+                BuildFlags::default(),
+            )
+            .unwrap();
+            let live = format!(
+                "/docs/gallery/{name}/Rendered/{}",
+                site_route(gallery_page(name))
+            );
+            let source_link = format!(
+                "href=\"/docs/gallery/{name}/{}\">Rich ",
+                gallery_source(name)
+            );
+            let shown = !html.contains("{{report:")
+                && html.contains("<iframe loading=\"lazy\" title=\"Live ")
+                && html.contains(&format!(" src=\"{live}\""))
+                && html.contains(&format!("href=\"{live}\">Open "))
+                && html.contains(&source_link);
+            if !shown {
+                missing.push(name);
+            }
+        }
+        assert_eq!(
+            missing,
+            Vec::<&str>::new(),
+            "these gallery pages do not show their report in a frame with its full-size and source links"
+        );
+    }
+
+    #[test]
+    fn a_frame_links_the_reports_page_except_on_that_page() {
+        let marker = "<p>{{report:geyser-waits}}</p>";
+        let link = "href=\"/docs/gallery/geyser-waits/\">Data &amp; credits</a>";
+        assert!(report_frames(marker, None).contains(link));
+        assert!(report_frames(marker, Some("titanic")).contains(link));
+        assert!(!report_frames(marker, Some("geyser-waits")).contains("Data &amp; credits"));
+    }
+
+    #[test]
     fn the_slides_preview_loads_the_complete_deck() {
-        let html = report_frames(&format!("<p>{{{{report:{SLIDES_REPORT}}}}}</p>"));
+        let html = report_frames(&format!("<p>{{{{report:{SLIDES_REPORT}}}}}</p>"), None);
         assert!(html.contains("<iframe loading=\"lazy\""));
         assert!(html.contains(&format!(
             " src=\"/docs/gallery/{SLIDES_REPORT}/Rendered/deck\""
@@ -3357,6 +3546,19 @@ mod tests {
             1
         );
         assert!(!index.contains("docs-report-preview"));
+        // Each report's own page frames its live export.
+        for &(name, _) in REPORTS {
+            let page =
+                fs::read_to_string(docs.join("gallery").join(name).join("index.html")).unwrap();
+            let live = format!(
+                "/docs/gallery/{name}/Rendered/{}",
+                site_route(gallery_page(name))
+            );
+            assert!(
+                page.contains(&format!(" src=\"{live}\" sandbox=")),
+                "{name}: its page does not frame the live report"
+            );
+        }
         assert!(index.contains("docs-layout--doors\""));
         let gallery = fs::read_to_string(docs.join("charts.html")).unwrap();
         let layout = gallery

@@ -236,3 +236,54 @@ fn time_series_playback_endpoint_shortens_the_view_window() {
     assert_eq!(kept("2024-02-01"), [0, 1], "the series up to the frame");
     assert_eq!(kept("2024-04-01"), [0, 1, 2, 3]);
 }
+
+/// The value-axis labels of the chart a reader sees at `frame` of a playback, laid out as the
+/// runtime does, with the scales fitted to every frame (FEA-BR-31).
+fn value_ticks(chart: &Value, rows: &[Value], frame: usize) -> Vec<String> {
+    use richview_chart::geometry::{Item, Role};
+    let controls = Controls::parse(chart, rows);
+    let theme = ChartTheme::default();
+    let base = Options {
+        width: 720.0,
+        ..Options::default()
+    };
+    let options = controls.options(chart, rows, &vec![frame], &theme, &base);
+    let resolved = controls.chart(chart, rows, &vec![frame]).expect("a frame is a chart");
+    layout(&resolved.block, &resolved.rows, &theme, &options)
+        .items()
+        .filter_map(|item| match item {
+            Item::Text(t) if t.role == Role::AxisLabel && t.text.chars().all(|c| c.is_ascii_digit()) => {
+                Some(t.text.clone())
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// A playback whose frames are rows of their own, as a bar chart plays, keeps one value axis:
+/// every bar's slot holds a row for each frame, which laid out together cannot be drawn.
+#[test]
+fn the_frames_of_a_bar_playback_share_one_value_axis() {
+    let rows: Vec<Value> = [("1", 12, 18), ("2", 95, 140), ("3", 30, 41)]
+        .iter()
+        .flat_map(|(frame, a, b)| {
+            [
+                json!({"frame": frame, "name": "North", "value": a}),
+                json!({"frame": frame, "name": "South", "value": b}),
+            ]
+        })
+        .collect();
+    for kind in ["bar", "lollipop", "dumbbell"] {
+        let encoding = if kind == "dumbbell" {
+            json!({"x": "name", "lower": "value", "upper": "value"})
+        } else {
+            json!({"x": "name", "y": "value"})
+        };
+        let chart = json!({"type": kind, "encoding": encoding,
+            "controls": [{"kind": "playback", "id": "frame", "field": "frame"}]});
+        let (small, large) = (value_ticks(&chart, &rows, 0), value_ticks(&chart, &rows, 1));
+        assert!(!small.is_empty(), "{kind} labels its value axis");
+        assert_eq!(small, large, "{kind}: the first frame's axis is the second's");
+        assert_eq!(value_ticks(&chart, &rows, 2), large, "{kind}: and the third's");
+    }
+}

@@ -198,6 +198,76 @@ function assertCopyableCode(actual: unknown, source: string, name: string) {
   assert.deepEqual(actual, codeExamples(docsSource(source)), `${name} changed copyable code`);
 }
 
+// A page at rest stays at rest: once the runtime has laid it out, nothing in the report changes while nobody
+// touches it. A layout loop (a dense table's stray icon once marked and unmarked its block on every frame) never
+// goes quiet. The page has up to 10 s to finish its own work (the chart gallery mounts its charts for about 4 s)
+// and must then stay still for 600 ms.
+async function assertPageStill(page: Page, label: string) {
+  const result = await page.evaluate(() => new Promise<{ quiet: boolean; changes: number; first: string[] }>(done => {
+    const body = document.querySelector('.rv-report__body') ?? document.body;
+    const first: string[] = [];
+    let changes = 0, last = performance.now();
+    const describe = (r: MutationRecord) => {
+      const target = r.target instanceof Element ? r.target : r.target.parentElement;
+      return `${r.type}${r.attributeName ? ' ' + r.attributeName : ''} on ${target?.tagName.toLowerCase() ?? '?'}.${String(target?.className ?? '').split(' ').slice(0, 2).join('.')}`;
+    };
+    const observer = new MutationObserver(records => {
+      changes += records.length; last = performance.now();
+      for (const r of records) if (first.length < 4) first.push(describe(r));
+    });
+    observer.observe(body, { attributes: true, childList: true, subtree: true, characterData: true });
+    const start = performance.now();
+    const tick = () => {
+      const now = performance.now();
+      if (now - last >= 600) { observer.disconnect(); done({ quiet: true, changes, first }); return; }
+      if (now - start >= 10000) { observer.disconnect(); done({ quiet: false, changes, first }); return; }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }));
+  assert.ok(result.quiet, `${label} never goes still: ${result.changes} changes in 10 s, such as ${result.first.join('; ')}`);
+}
+
+// What a paragraph holds stays inside it: a formula, a piece of code or an image in a line of text breaks or fits,
+// and never runs past the paragraph's edge over the page beside it (a long vector once ran over the contents list).
+async function assertParagraphsHoldTheirText(page: Page, label: string) {
+  const out = await page.locator('.rv-report__body p').evaluateAll(paragraphs => paragraphs.flatMap(p => {
+    // A paragraph inside a box that scrolls or clips (a table cell, a code block, a dialog) is that box's business.
+    if (p.closest('.rv-table, pre, dialog, details:not([open]), [hidden]')) return [];
+    const edge = p.getBoundingClientRect();
+    if (!edge.width) return [];
+    // A code chip's background is padded on each line it spans, so its box, and a link's box around it, may reach
+    // the chip's own padding and border past the text.
+    const padding = (e: Element) => Math.max(...[e, ...e.querySelectorAll('code, kbd')].map(n => (parseFloat(getComputedStyle(n).paddingRight) || 0) + (parseFloat(getComputedStyle(n).borderRightWidth) || 0)));
+    const past = [...p.querySelectorAll('math, code, img, kbd, a')].find(e => e.getBoundingClientRect().right > edge.right + 1 + padding(e));
+    return past ? [`${past.tagName.toLowerCase()} ${Math.round(past.getBoundingClientRect().right - edge.right)} px past "${(p.textContent ?? '').trim().slice(0, 50)}"`] : [];
+  }));
+  assert.deepEqual(out, [], `${label}: something runs out of its paragraph`);
+}
+
+// The build fills each of its `{{name}}` slots as it writes a page (documentation.rs refuses a build that leaves one), so
+// a page that still shows one shows the reader its braces where a report, a table or a number belonged. Every staged
+// docs page is read, whichever page it is; code, scripts and styles may show braces as they are.
+function pagesShowingSlots(folder: string) {
+  const slots: string[] = [];
+  let pages = 0;
+  const visit = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) visit(path);
+      else if (entry.name.endsWith('.html')) {
+        const html = readFileSync(path, 'utf8');
+        if (!html.includes('data-richview-page="docs"')) continue;
+        pages++;
+        const slot = html.replace(/<(pre|code|script|style)\b[\s\S]*?<\/\1>/g, '').match(/\{\{\/?[a-z][a-z0-9:_./-]*\}\}/)?.[0];
+        if (slot) slots.push(`${path.slice(folder.length)}: ${slot}`);
+      }
+    }
+  };
+  visit(folder);
+  return { pages, slots };
+}
+
 async function assertPageCopyableCode(page: Page, name: string) {
   const blocks = await page.locator('.rv-report__body pre code').allTextContents();
   if (name.startsWith('charts/')) {
@@ -248,6 +318,9 @@ const navigationViews: string[] = [];
 const staticViews: string[] = [];
 const navigationWidths = [1440, 1024, 768, 390, 320];
 const navigationPages = ['index', ...guidePages.filter(name => name !== 'index'), 'charts', 'reference', ...chartTypes.map(type => `charts/${type}`)];
+// Each gallery report has a page of its own that shows the report itself, live. The slides example is a deck.
+const galleryReports = readdirSync(join(root, 'docs/public/gallery'), { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => entry.name).sort();
+const galleryWidths = [1440, 390];
 // Rapid same-site navigations can outpace reclamation of earlier documents' Wasm reservations.
 // A batch of 32 leaves room for two modules per view and embedded reports.
 const navigationBatchSize = 32;
@@ -286,6 +359,10 @@ async function nativePhase() {
     assert.equal(result.status, 'clean', `${action} ${path}: ${JSON.stringify(result.diagnostics)}`);
   }
   observations.push({ caseKey: 'native/downloadable-examples', ok: true, count: downloads.length });
+  const slotted = pagesShowingSlots(join(publicRoot, 'docs'));
+  assert.ok(slotted.pages > docPages, `Only ${slotted.pages} staged docs pages found to read for build slots`);
+  assert.deepEqual(slotted.slots, [], 'A staged docs page shows a slot the build should have filled');
+  observations.push({ caseKey: 'native/no-build-slots', ok: true, count: slotted.pages });
   // The extension guide offers the release's VSIX downloads when the install guide offers the release itself (the Windows one with its switch), and says
   // none exists otherwise; tools/rv-release/steps/assets.sh names the files.
   // A long address in a command carries break offers for a narrow page; they are no part of its text.
@@ -444,6 +521,8 @@ async function checkNavigationBatch(width: number, pages: readonly string[], lin
       assert.equal((await page.request.get(h.base + icon)).status(), 200);
       assert.ok(await page.locator('h1').textContent());
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${name} overflows at ${width}`);
+      await assertParagraphsHoldTheirText(page, `${name} at ${width}`);
+      await assertPageStill(page, `${name} at ${width}`);
       assert.match(await page.locator('.rv-report__body').evaluate(node => getComputedStyle(node).fontFamily), /^Geist\b/);
       assert.ok(await page.evaluate(() => document.fonts.check('16px Geist')), `${name} does not load Geist`);
       if (width < 980) {
@@ -525,12 +604,43 @@ async function checkNavigationBatch(width: number, pages: readonly string[], lin
   } finally { await context.close(); }
 }
 
+// A gallery report's own page frames the live report with a way to open it full size and its source, and settles like any page.
+async function checkGalleryReports(width: number, links: Set<string>) {
+  const context = await h.browser.newContext({ viewport: { width, height: 1000 }, reducedMotion: 'reduce' });
+  try {
+    const page = await context.newPage();
+    page.on('pageerror', error => errors.push(`${width}px ${page.url()} ${error.message}`));
+    for (const name of galleryReports) {
+      const deck = name === 'warmest-years';
+      const live = `/docs/gallery/${name}/Rendered/${deck ? 'deck' : 'report'}`;
+      const source = `/docs/gallery/${name}/${deck ? 'deck.rslide' : 'report.rmd'}`;
+      assert.equal((await page.goto(`${h.base}/docs/gallery/${name}/`))!.status(), 200, name);
+      await page.evaluate(() => document.fonts.ready);
+      assert.doesNotMatch(await page.locator('.rv-report__body').innerText(), /\{\{/, `${name} shows a slot of the build at ${width}`);
+      const frame = page.locator('.rv-report__body .docs-report-preview iframe');
+      assert.equal(await frame.count(), 1, `${name} frames its report at ${width}`);
+      assert.equal(await frame.getAttribute('src'), live, `${name} frame address`);
+      assert.equal(await page.locator(`.docs-report-preview a.docs-button[href="${live}"]`).count(), 1, `${name} opens its report full size`);
+      assert.equal(await page.locator(`.docs-report-preview a.docs-button[href="${source}"]`).count(), 1, `${name} links its source`);
+      // The frame loads the report itself: its first heading is there once the frame has come into view.
+      await frame.scrollIntoViewIfNeeded();
+      await page.frameLocator('.rv-report__body .docs-report-preview iframe').locator('h1, h2').first().waitFor({ state: 'attached', timeout: 30_000 });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${name} overflows at ${width}`);
+      await assertParagraphsHoldTheirText(page, `gallery/${name} at ${width}`);
+      await assertPageStill(page, `gallery/${name} at ${width}`);
+      for (const url of await page.locator('a[href]').evaluateAll(nodes => nodes.map(node => (node as HTMLAnchorElement).href))) if (url.startsWith(h.base)) links.add(url);
+      observations.push({ caseKey: `main/gallery/${width}/${name}`, ok: true });
+    }
+  } finally { await context.close(); }
+}
+
 async function startNavigation() {
   const links = new Set<string>();
   for (const width of navigationWidths) {
     for (let start = 0; start < navigationPages.length; start += navigationBatchSize) {
       await checkNavigationBatch(width, navigationPages.slice(start, start + navigationBatchSize), links);
     }
+    if (galleryWidths.includes(width)) await checkGalleryReports(width, links);
   }
   return links;
 }
@@ -661,8 +771,8 @@ async function runPhase(key: Phase, action: () => Promise<void | { ok: boolean }
 const chartKey = (result: { width: number; type: string }) => result.width + ':' + result.type;
 const expectedChartCohort = [1440, 390].flatMap(width => chartTypes.map(type => width + ':' + type));
 const observationCohorts = {
-  native: ['editor-commands', 'init', 'downloadable-examples', 'vsix-downloads', 'authoring-snippet', 'learn', 'report-export', 'csv-data', 'json-data', 'failure-recovery', 'style-exports', 'mcp', 'live-preview', 'publication'].map(key => `native/${key}`),
-  main: [...navigationWidths.flatMap(width => navigationPages.map(name => `main/navigation/${width}/${name}`)), 'main/internal-links', 'main/playground', 'main/style-contract'],
+  native: ['editor-commands', 'init', 'downloadable-examples', 'vsix-downloads', 'authoring-snippet', 'learn', 'report-export', 'csv-data', 'json-data', 'failure-recovery', 'style-exports', 'mcp', 'live-preview', 'publication', 'no-build-slots'].map(key => `native/${key}`),
+  main: [...navigationWidths.flatMap(width => navigationPages.map(name => `main/navigation/${width}/${name}`)), ...galleryWidths.flatMap(width => galleryReports.map(name => `main/gallery/${width}/${name}`)), 'main/internal-links', 'main/playground', 'main/style-contract'],
   desktop: chartTypes.map(type => `desktop/${type}`),
   phone: chartTypes.map(type => `phone/${type}`),
   'no-js': staticPages.map(name => `no-js/${name}`),

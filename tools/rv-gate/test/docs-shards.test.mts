@@ -16,12 +16,14 @@ function fixture(t: test.TestContext) {
 	for (const name of ["index.md", "authoring.md", "charts/bar.md", "charts/line.md", "charts/unaccepted.md"])
 		writeFileSync(join(root, "docs/public", name), "# Docs");
 	writeFileSync(join(root, "docs/public/charts/accepted.txt"), "# Accepted charts\nline\nbar\n");
+	mkdirSync(join(root, "docs/public/gallery/titanic"), { recursive: true });
+	writeFileSync(join(root, "docs/public/gallery/notes.txt"), "Not a report");
 	const phases: (keyof ReturnType<typeof docsInventory>["observations"])[] = ["native", "main", "desktop", "phone", "no-js"];
 	const statics = ["index", "authoring"], types = ["bar", "line"];
 	const navigation = [1440, 1024, 768, 390, 320].flatMap(width => ["index", "authoring", "charts", "reference", "charts/bar", "charts/line"].map(name => `${width}:${name}`));
 	const observations = {
-		native: ["editor-commands", "init", "downloadable-examples", "vsix-downloads", "authoring-snippet", "learn", "report-export", "csv-data", "json-data", "failure-recovery", "style-exports", "mcp", "live-preview", "publication"].map(name => `native/${name}`),
-		main: [...navigation.map(key => `main/navigation/${key.replace(":", "/")}`), "main/internal-links", "main/playground", "main/style-contract"],
+		native: ["editor-commands", "init", "downloadable-examples", "vsix-downloads", "authoring-snippet", "learn", "report-export", "csv-data", "json-data", "failure-recovery", "style-exports", "mcp", "live-preview", "publication", "no-build-slots"].map(name => `native/${name}`),
+		main: [...navigation.map(key => `main/navigation/${key.replace(":", "/")}`), "main/gallery/1440/titanic", "main/gallery/390/titanic", "main/internal-links", "main/playground", "main/style-contract"],
 		desktop: ["desktop/bar", "desktop/line"], phone: ["phone/bar", "phone/line"], "no-js": ["no-js/index", "no-js/authoring"],
 	};
 	const reports = phases.map((phase, index) => {
@@ -72,6 +74,8 @@ test("docs admission requires every source-derived journey and keeps original as
 		["duplicate-journey", rows => rows[0].observations.push(rows[0].observations[0])],
 		["missing-downloads", rows => { rows[0].observations = rows[0].observations.filter((row: { caseKey: string; }) => row.caseKey !== "native/downloadable-examples"); }],
 		["missing-vsix-downloads", rows => { rows[0].observations = rows[0].observations.filter((row: { caseKey: string; }) => row.caseKey !== "native/vsix-downloads"); }],
+		["missing-build-slots", rows => { rows[0].observations = rows[0].observations.filter((row: { caseKey: string; }) => row.caseKey !== "native/no-build-slots"); }],
+		["missing-gallery-page", rows => { rows[1].observations = rows[1].observations.filter((row: { caseKey: string; }) => row.caseKey !== "main/gallery/390/titanic"); }],
 		["duplicate-downloads", (rows: { observations: { caseKey: string; ok: boolean; }[]; }[]) => rows[0].observations.push({ caseKey: "native/downloadable-examples", ok: true })],
 		["failed-journey", (rows: { observations: { ok: boolean; }[]; }[]) => { rows[0].observations[0].ok = false; }],
 		["route", rows => rows[1].navigation_views.pop()],

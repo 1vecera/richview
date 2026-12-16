@@ -252,8 +252,8 @@ try {
           const f = (await stateOf(figure))[k];
           if (f !== seen.at(-1)) {
             seen.push(f);
-            const m = await page.evaluate(() => window.__richview!.charts()[0]);
-            if (m.settled) ticks.add(JSON.stringify(valueTicks(m)));
+            // The model holds the frame's own layout, also while playback glides on from it.
+            ticks.add(JSON.stringify(valueTicks(await page.evaluate(() => window.__richview!.charts()[0]))));
           }
           await page.waitForTimeout(50);
         }

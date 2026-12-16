@@ -330,6 +330,27 @@ impl Fit {
             _ => extent,
         }
     }
+
+    /// The extents that cover both `self` and `other`: one scale for the frames of a playback
+    /// that are fitted one by one. A category new to `other` follows the ones `self` has.
+    pub(crate) fn union(mut self, other: Fit) -> Fit {
+        let finite = |e: Option<[f64; 2]>| e.filter(|[a, b]| a.is_finite() && b.is_finite());
+        let both = |a: Option<[f64; 2]>, b: Option<[f64; 2]>| match (finite(a), finite(b)) {
+            (Some(a), Some(b)) => Some([a[0].min(b[0]), a[1].max(b[1])]),
+            (a, b) => a.or(b),
+        };
+        self.x = both(self.x, other.x);
+        self.y = both(self.y, other.y);
+        self.color = both(self.color, other.color);
+        self.size = self.size.into_iter().chain(other.size).reduce(f64::max);
+        self.size_min = self.size_min.into_iter().chain(other.size_min).reduce(f64::min);
+        for category in other.categories {
+            if !self.categories.contains(&category) {
+                self.categories.push(category);
+            }
+        }
+        self
+    }
 }
 
 /// Fixed chart chrome (STY-40).
