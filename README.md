@@ -1,7 +1,31 @@
-<h1 align="center">Let your agent present.</h1>
+<p align="center">
+  <a href="https://richview.ai">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/readme/logo-dark.svg">
+      <img src="docs/readme/logo-light.svg" width="300" alt="RichView">
+    </picture>
+  </a>
+</p>
+
+<h3 align="center">Let your agent present.</h3>
 
 <p align="center">
-  <strong>Your coding agent writes plain text and data. RichView turns it into an interactive report: one HTML file you can open and share.</strong>
+  Your coding agent writes plain text and data. RichView turns it into an interactive report: one HTML file you can open and share.
+</p>
+
+<p align="center">
+  <a href="https://github.com/1vecera/richview/releases/latest"><img src="https://img.shields.io/github/v/release/1vecera/richview?style=flat-square&color=1A6DAC&label=release" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1A6DAC?style=flat-square" alt="MIT licence"></a>
+  <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-1A6DAC?style=flat-square" alt="macOS, Linux and Windows">
+  <a href="https://richview.ai/docs/mcp"><img src="https://img.shields.io/badge/MCP-server-1A6DAC?style=flat-square" alt="MCP server"></a>
+</p>
+
+<p align="center">
+  <a href="https://richview.ai"><b>Website</b></a> &nbsp;·&nbsp;
+  <a href="#try-it"><b>Install</b></a> &nbsp;·&nbsp;
+  <a href="https://richview.ai/playground"><b>Try it in your browser</b></a> &nbsp;·&nbsp;
+  <a href="https://richview.ai/docs/charts">Charts</a> &nbsp;·&nbsp;
+  <a href="https://richview.ai/docs">Docs</a>
 </p>
 
 <p align="center">
@@ -11,13 +35,6 @@
       <img src="docs/readme/hero.webp" width="100%" alt="On the left, a Rich Markdown chart block is written line by line and richview generate runs; on the right, the rendered report scrolls to a line chart of life expectancy by world region, which draws itself in. Then a second report plays a bubble chart of babies per woman against life expectancy, country by country, from 1960 to 2020.">
     </picture>
   </a>
-</p>
-
-<p align="center">
-  <a href="#try-it"><b>Install</b></a> &nbsp;·&nbsp;
-  <a href="https://richview.ai/playground"><b>Try it in your browser</b></a> &nbsp;·&nbsp;
-  <a href="https://richview.ai/docs/charts">Charts</a> &nbsp;·&nbsp;
-  <a href="https://richview.ai/docs">Docs</a>
 </p>
 
 <p align="center"><sub>Two real reports, rendered by <code>richview generate</code> from <a href="assets/landing/anchor/report.rmd">Longer lives</a> and <a href="docs/public/gallery/families-and-lives/report.rmd">Families and longer lives</a> in this repository.</sub></p>
