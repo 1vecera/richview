@@ -22,6 +22,8 @@
 
 <p align="center"><sub>Two real reports, rendered by <code>richview generate</code> from <a href="assets/landing/anchor/report.rmd">Longer lives</a> and <a href="docs/public/gallery/families-and-lives/report.rmd">Families and longer lives</a> in this repository.</sub></p>
 
+https://github.com/user-attachments/assets/bec09472-c6ce-407a-848a-6c1edc3b0d09
+
 ## Try it
 
 **Ask your agent.** Paste this into Claude Code, Codex, Cursor or another coding agent that can run commands:
