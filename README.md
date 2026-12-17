@@ -1,15 +1,26 @@
 <h1 align="center">Let your agent present.</h1>
 
 <p align="center">
-  <strong>RichView is a command-line program that turns plain text and data into an interactive report.</strong><br>
-  You or your coding agent write Rich Markdown and keep it beside the data. RichView makes one HTML file you can open in a browser and share.
+  <strong>Your coding agent writes plain text and data. RichView turns it into an interactive report: one HTML file you can open and share.</strong>
 </p>
 
 <p align="center">
-  <img src="docs/readme/report.webp" width="480" alt="The top of a rendered RichView report on a dark page: the title Longer lives, a one-line description, and an interactive line chart of life expectancy in Europe, the Americas, Asia and Africa from 1950 to 2019, with a labelled dip in Asia around 1960.">
+  <a href="#what-your-agent-writes">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/hero-still.webp">
+      <img src="docs/readme/hero.webp" width="100%" alt="On the left, a Rich Markdown chart block is written line by line and richview generate runs; on the right, the rendered report scrolls to a line chart of life expectancy by world region, which draws itself in. Then a second report plays a bubble chart of babies per woman against life expectancy, country by country, from 1960 to 2020.">
+    </picture>
+  </a>
 </p>
 
-<p align="center"><sub>The top of a real report, rendered by <code>richview generate</code> from the <a href="#what-your-agent-writes">text below</a>.</sub></p>
+<p align="center">
+  <a href="#try-it"><b>Install</b></a> &nbsp;·&nbsp;
+  <a href="https://richview.ai/playground"><b>Try it in your browser</b></a> &nbsp;·&nbsp;
+  <a href="https://richview.ai/docs/charts">Charts</a> &nbsp;·&nbsp;
+  <a href="https://richview.ai/docs">Docs</a>
+</p>
+
+<p align="center"><sub>Two real reports, rendered by <code>richview generate</code> from <a href="assets/landing/anchor/report.rmd">Longer lives</a> and <a href="docs/public/gallery/families-and-lives/report.rmd">Families and longer lives</a> in this repository.</sub></p>
 
 ## Try it
 
@@ -45,7 +56,7 @@ The installer verifies the archive checksum and creates `~/.richview`. It doesn'
 
 ## What your agent writes
 
-Rich Markdown (`.rmd`) is plain Markdown with blocks such as `chart`, `table`, `metric` and `callout`. This is the source of what the picture above shows. The whole report, [`assets/landing/anchor/report.rmd`](assets/landing/anchor/report.rmd), adds a title photo, a source note, two paragraphs and a table:
+Rich Markdown (`.rmd`) is plain Markdown with blocks such as `chart`, `table`, `metric` and `callout`. This is the source of the line chart in the picture above. The whole report, [`assets/landing/anchor/report.rmd`](assets/landing/anchor/report.rmd), adds a title photo, a source note, two paragraphs and a table:
 
 ````text
 ---
