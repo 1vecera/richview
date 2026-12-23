@@ -20,5 +20,8 @@ HOSTED_UPDATE_SNAPSHOT=$(jq -r '(if .hosted.previous then .hosted.previous else 
 # The wrapper on Lenovo is the one the last release that built there left; a release that built nothing on Lenovo (its public part left out) leaves none.
 LENOVO_DOCKER_RELEASE=$(dget '.pins.dockerRelease // .previous.release')
 
-# The scans of the public repository as it stands before this release (publicBefore) were made by the release that published it.
+# The scans of the public repository as it stands before this release (publicBefore) were made by the release that published it, or by the
+# README route when public main carries README commits on that release's seed (publicBeforeScans names their record, lib/readme.mts).
 SCANS="$L/../$(dget '.publicBeforeScans // .previous.release')"
+# The seed the previous tag points at: public main itself, or the seed under its README commits.
+PREV_SEED=$(dget '.previousSeed // .publicBefore')

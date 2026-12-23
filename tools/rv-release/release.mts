@@ -6,6 +6,8 @@
 //   node tools/rv-release/release.mjs run    --release <release.json> --stub --replay <recorded steps.tsv> --scratch <folder> [--go "<words>"]
 //   node tools/rv-release/release.mjs report --release <release.json>
 //   node tools/rv-release/release.mjs go-text --release <release.json> --part <part>      (the kit's outward steps call this)
+//   node tools/rv-release/release.mjs readme [--source <commit>] [--go "<Daniel's words and date>"] [--message "<one line>"]   (dev's README to public main, no release)
+//   node tools/rv-release/release.mjs readme --adopt <public commit> --source <commit> --go "<words>"   (record a README commit pushed by hand)
 //   node tools/rv-release/release.mjs review-check --release <release.json> --key <key> --old <commit> --paths a,b [--section]   (a recorded review of a source change; --section prints the packet section of a behaviour change instead)
 //
 // `prepare --receipt FULL` uses the recorded Windows ceiling. `run --go` deploys the prepared candidate.
@@ -29,13 +31,14 @@ import { observedWorker, kitEnvironment, kitRunner, stubRunner, KIT_DIR } from "
 import { runRelease } from "./lib/run.mts";
 import { renderReport } from "./lib/report.mts";
 import { changeEvidence, checkReview } from "./lib/review.mts";
+import { readmeRoute } from "./lib/readme.mts";
 
 import type { ReleaseDescriptor } from "./lib/descriptor.mts";
 import type { Journal } from "./lib/journal.mts";
 import type { PartsModel, Step, Builtin } from "./lib/parts.mts";
 import type { PartState } from "./lib/run.mts";
 
-const USAGE = `Usage: release.mjs <prepare --receipt FULL|plan|run|report|go-text|review-check> [--release] <release.json> [--parts a,b] [--go "<words>"] [--first-failure-stops] [--stub --replay <steps.tsv> --scratch <dir>] [--part <id> [--stage prepare|deploy]] [--key <review> --old <commit> --paths a,b [--section]] [--kit <dir>] [--repo <dir>]`;
+const USAGE = `Usage: release.mjs <prepare --receipt FULL|plan|run|report|go-text|review-check|readme> [--release] <release.json> [--parts a,b] [--go "<words>"] [--first-failure-stops] [--stub --replay <steps.tsv> --scratch <dir>] [--part <id> [--stage prepare|deploy]] [--key <review> --old <commit> --paths a,b [--section]] [--kit <dir>] [--repo <dir>]`;
 function fail(message: string, code = 2): never { process.stderr.write(`${message}\n`); process.exit(code); };
 
 /** The plan: every part in its fixed order with its stages, gates and rollback, as the lead reads it to Daniel. */
@@ -52,6 +55,7 @@ export function renderPlan({ model, desc, chosen, journal }: {model: PartsModel;
 		const base = partBase(desc, part.id);
 		if (base.old !== desc.old) lines.push(`    replaces: ${base.oldCandidate} ${base.old.slice(0, 10)} (${base.previous.release}), not ${desc.oldCandidate} ${desc.old.slice(0, 10)} like the other parts`);
 		if (part.id === "site" && desc.worker.keptAfterFailedCheck) lines.push(`    baseline: ${desc.oldCandidate}'s Worker ${desc.oldWorker.slice(0, 8)}, kept after its live check failed (Daniel's answer ${desc.worker.keptAfterFailedCheck.ask}; the checks refuse without it)`);
+		if (part.id === "public" && desc.previousSeed && desc.previousSeed !== desc.publicBefore) lines.push(`    public main: README commit ${desc.publicBefore.slice(0, 10)} (${desc.publicBeforeScans}) on ${desc.previousTag}'s seed ${desc.previousSeed.slice(0, 10)}; the seed builds on it`);
 		if (part.rollback) lines.push(`    rollback: ${part.rollback.title}${part.rollback.automatic ? ` — runs by itself if the checks after the deploy fail (${part.rollback.basis})` : part.rollback.command ? ` — needs Daniel's words (${part.rollback.words ?? "recovery"}): ${part.rollback.command}` : ""}`);
 	}
 	return lines.join("\n");
@@ -60,6 +64,7 @@ export function renderPlan({ model, desc, chosen, journal }: {model: PartsModel;
 async function main() {
 	const [command, ...argv] = process.argv.slice(2);
 	if (!command || command === "--help" || command === "-h") fail(USAGE, command ? 0 : 2);
+	if (command === "readme") return readme(argv);
 	const { values } = parseArgs({ args: argv, options: { receipt: { type: "string" }, release: { type: "string" }, parts: { type: "string" }, go: { type: "string" }, stub: { type: "boolean" }, replay: { type: "string" }, scratch: { type: "string" }, part: { type: "string" }, stage: { type: "string" }, key: { type: "string" }, old: { type: "string" }, paths: { type: "string" }, section: { type: "boolean" }, kit: { type: "string" }, repo: { type: "string" }, "first-failure-stops": { type: "boolean" } }, allowPositionals: false });
 	if (values.stub && (!values.release || !values.scratch || values.receipt)) fail("--stub requires an explicit descriptor and scratch folder");
 	if (values.receipt && (command !== "prepare" || values.release)) fail("Use prepare --receipt FULL to prepare a promoted source");
@@ -182,6 +187,17 @@ async function main() {
 	writeFileSync(join(here, "report.json"), `${JSON.stringify([...states.values()], null, 1)}\n`);
 	process.stdout.write(`\n${report}Report: ${join(here, "report.md")}\n`);
 	process.exitCode = chosen.every((id) => states.get(id)?.status === "passed") ? 0 : 1;
+}
+
+/** `readme`: dev's README to public main between releases (lib/readme.mts). A dry run without --go; with it, the release lock is held while it pushes and records. */
+function readme(argv: string[]) {
+	const { values } = parseArgs({ args: argv, options: { source: { type: "string" }, go: { type: "string" }, adopt: { type: "string" }, message: { type: "string" }, public: { type: "string" }, kit: { type: "string" }, launch: { type: "string" }, repo: { type: "string" } }, allowPositionals: false });
+	const repo = resolve(values.repo ?? process.env.RV_RELEASE_REPO ?? dirname(execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8" }).trim()));
+	if (values.go !== undefined) process.once("exit", acquireLock("rv-release"));
+	try {
+		const result = readmeRoute({ repo, source: values.source, go: values.go, adopt: values.adopt, message: values.message, publicUrl: values.public, kit: values.kit, launch: values.launch });
+		process.exitCode = result.outcome === "dry-run" ? 3 : 0;
+	} catch (error) { fail((error as Error).message, 1); }
 }
 
 if (process.argv[1] && (resolve(process.argv[1]) === fileURLToPath(import.meta.url) ||

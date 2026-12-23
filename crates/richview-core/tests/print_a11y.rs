@@ -208,9 +208,7 @@ fn a_markdown_table_scrolls_inside_its_wrapper_on_screen_and_prints_unwrapped() 
         html.contains(".rv-table-scroll { max-width: 100%; overflow-x: auto;"),
         "wrapper styled"
     );
-    assert!(
-        html.contains(".rv-table-scroll > table { margin: 0; min-width: 100%; width: max-content;")
-    );
+    assert!(html.contains(".rv-table-scroll > table { margin: 0; min-width: 100%; width: auto;"));
     assert!(html.contains(":is(.rv-table, .rv-table-scroll) { overflow: visible; }"));
 }
 

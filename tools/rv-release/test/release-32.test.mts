@@ -83,7 +83,7 @@ test("the plan says what hosted replaces and that the site's baseline is a kept 
 
 /** The values the kit's steps read for what each part replaces: bases.sh run on a descriptor. */
 function bases(descriptor: string, folder: string) {
-	const script = `D='${descriptor}'; L='${folder}'; source '${join(KIT, "bases.sh")}'; for v in OLD OLD_CANDIDATE OLD_JOURNAL HOSTED_OLD HOSTED_OLD_CANDIDATE HOSTED_OLD_JOURNAL HOSTED_UPDATE_SNAPSHOT SCANS LENOVO_DOCKER_RELEASE; do printf '%s=%s\\n' "$v" "\${!v}"; done`;
+	const script = `D='${descriptor}'; L='${folder}'; source '${join(KIT, "bases.sh")}'; for v in OLD OLD_CANDIDATE OLD_JOURNAL HOSTED_OLD HOSTED_OLD_CANDIDATE HOSTED_OLD_JOURNAL HOSTED_UPDATE_SNAPSHOT SCANS PREV_SEED LENOVO_DOCKER_RELEASE; do printf '%s=%s\\n' "$v" "\${!v}"; done`;
 	return Object.fromEntries(execFileSync("bash", ["-c", script], { encoding: "utf8" }).trim().split("\n").map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]));
 }
 
@@ -107,6 +107,7 @@ test("without a section of its own, hosted replaces what the release does: relea
 	assert.equal(values.HOSTED_OLD_JOURNAL, values.OLD_JOURNAL);
 	assert.equal(values.HOSTED_UPDATE_SNAPSHOT, "snap-09f5977bc25daba66", "release 31's top-level previous carried it");
 	assert.equal(values.SCANS, "/tmp/rvrel-x/release-31/../release-30", "the scans default to the previous release");
+	assert.equal(values.PREV_SEED, "091eac49953a50aa3f5b0cfc62c2594f6490ce77", "with no README commit on public main, the previous tag is on public main itself");
 	assert.equal(values.LENOVO_DOCKER_RELEASE, "release-30", "and so does Lenovo's wrapper");
 });
 

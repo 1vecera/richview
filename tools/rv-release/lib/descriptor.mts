@@ -13,7 +13,7 @@ export type PartBase = {old: string; oldCandidate: string; previous: Pick<Previo
 export type KeptAfterFailedCheck = {ask: string; option: string; label: string};
 export type DescriptorInput = {
 	schema: number; preparation?: "promoted-full"; name: string; tag: string; previousTag: string; binaryVersion: string;
-	final: string; old: string; publicBefore: string; publicBeforeScans?: string; candidate: string; oldCandidate: string; full: string; oldWorker: string;
+	final: string; old: string; publicBefore: string; publicBeforeScans?: string; previousSeed?: string; candidate: string; oldCandidate: string; full: string; oldWorker: string;
 	route: string; windowsScope: string; dir?: string; notes: string; assets: string; previousAssetCount?: number;
 	windows: {ask: string; ceilingUsd: number; yes: string; no: string};
 	previous: Previous;
@@ -70,7 +70,8 @@ export function parseDescriptor(input: unknown, file = "release.json") {
 	need(worker && [worker.baselineDeployment, worker.firstDeployment].every((id) => UUID.test(id ?? "")) && UUID.test(worker.firstWorker ?? "") && /^[0-9a-f]{64}$/.test(worker.manifestSha256 ?? ""), "worker needs baselineDeployment, firstWorker, firstDeployment and manifestSha256");
 	const kept = worker.keptAfterFailedCheck;
 	need(kept === undefined || (NAME.test(kept?.ask ?? "") && typeof kept.option === "string" && kept.option !== "" && typeof kept.label === "string" && kept.label.length >= 8), "worker.keptAfterFailedCheck needs the ask, the option and the exact label of Daniel's answer");
-	need(raw.publicBeforeScans === undefined || NAME.test(raw.publicBeforeScans), "publicBeforeScans must name a release folder such as release-30");
+	need(raw.publicBeforeScans === undefined || NAME.test(raw.publicBeforeScans), "publicBeforeScans must name a release folder such as release-30, or a README record such as readme-e525b111");
+	need(raw.previousSeed === undefined || SHA40.test(raw.previousSeed), "previousSeed must be the 40-hex seed the previous tag points at");
 	need(raw.hosted && typeof raw.hosted.stack === "string" && /^vol-[0-9a-f]+$/.test(raw.hosted.volume ?? ""), "hosted needs stack and volume");
 	checkPartBase("hosted", raw.hosted);
 	need(raw.hosts && /^\/[\w.\/-]+$/.test(raw.hosts.lenovoHome ?? ""), "hosts needs lenovoHome, the absolute home folder of the build host");

@@ -100,7 +100,7 @@ check 'the visitor table of the website packet exists' test -s "$L/visitor-table
 section 'Public repository and GitHub'
 if [[ $network = yes ]]; then
   refs=$(public_refs); old_refs=$("${pub[@]}" ls-remote "$PUBLIC" refs/heads/main "refs/tags/$PREV_TAG" "refs/tags/$PREV_TAG^{}")
-  if [[ $(awk '$2=="refs/heads/main"{print $1}' <<<"$old_refs") = "$BEFORE" && $(awk -v t="refs/tags/$PREV_TAG" '$2==t{print $1}' <<<"$old_refs") = "$BEFORE" ]]; then ok "public main is the seed of $PREV_TAG ($BEFORE8) and $PREV_TAG points at it"; else bad "public main or the $PREV_TAG tag is not at $BEFORE8"; fi
+  if [[ $(awk '$2=="refs/heads/main"{print $1}' <<<"$old_refs") = "$BEFORE" && $(awk -v t="refs/tags/$PREV_TAG" '$2==t{print $1}' <<<"$old_refs") = "$PREV_SEED" ]]; then ok "public main is $BEFORE8 and $PREV_TAG points at its seed ${PREV_SEED:0:8}$([[ $PREV_SEED = "$BEFORE" ]] || printf ' (README commits on top, %s)' "${SCANS##*/}")"; else bad "public main is not at $BEFORE8 or the $PREV_TAG tag is not at ${PREV_SEED:0:8}"; fi
   if [[ $refs = "$(printf '%s\trefs/heads/main' "$BEFORE")" ]]; then ok "public refs are exactly main at $BEFORE and no $TAG tag (what 20-seed, 21-push and 30-release require)"; else bad "public refs differ from main at $BEFORE with no $TAG tag"; fi
   PREV_N=$(prev_assets)
   check "latest GitHub release is $PREV_TAG with $PREV_N assets" bash -c "gh api repos/1vecera/richview/releases/latest | jq -e --arg t '$PREV_TAG' --argjson n '$PREV_N' '.tag_name==\$t and .draft==false and .prerelease==false and (.assets|length)==\$n'"

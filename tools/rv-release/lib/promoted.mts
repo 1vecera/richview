@@ -6,6 +6,7 @@ import { homedir } from "node:os";
 import { checkKeptOffline, latestAnswer } from "./baseline.mts";
 import { loadDescriptor, parseDescriptor, type DescriptorInput, type KeptAfterFailedCheck } from "./descriptor.mts";
 import { parseSteps } from "./journal.mts";
+import { readmeChain } from "./readme.mts";
 
 export const releaseRoot = (repo: string) => join(repo, "tmp/team/launch/d16/launch");
 const json = (file: string) => JSON.parse(readFileSync(file, "utf8"));
@@ -60,6 +61,9 @@ export function promotedDescriptor(repo: string, full: string, evidence: string,
 	// A site deploy that was never verified is the baseline only as one Daniel kept (lib/baseline.mts): his answer is named in the descriptor, and the checks refuse without it.
 	const kept = steps.get("ok-42-verify") === "yes" ? undefined : keptAnswer(previous, ledger);
 	const seen = json(join(previous.journal, "worker-history-observed.json")), attempt = json(join(previous.journal, "worker-attempt.json"));
+	// Public main is the previous release's seed, or the last README commit recorded on it (lib/readme.mts): this release's seed builds on that,
+	// and its seed review compares against the scans in that commit's record. The previous tag stays on the seed.
+	const seed = steps.get("SEED")!, readme = readmeChain(root, seed).at(-1);
 	const name = "release-" + (Number(releases[0].slice(8)) + 1), dir = join(root, name);
 	const candidates = [...refs.keys()].filter(k => /^candidate\/[1-9]\d*$/.test(k)).sort((a,b) => Number(b.slice(10))-Number(a.slice(10)));
 	const latest = candidates[0];
@@ -70,7 +74,7 @@ export function promotedDescriptor(repo: string, full: string, evidence: string,
 	const newer = binary.findIndex((v,i) => v !== oldVersion[i]);
 	const tag = newer >= 0 && binary[newer] > oldVersion[newer] ? "v"+version : `v${oldVersion[0]}.${oldVersion[1]}.${oldVersion[2]+1}`;
 	const raw: DescriptorInput = {schema: 1, preparation: "promoted-full", name, candidate, oldCandidate: previous.candidate, tag, previousTag: previous.tag,
-		old, final, full, binaryVersion: version, publicBefore: steps.get("SEED")!, oldWorker: seen.from, route: "B", windowsScope: "combined",
+		old, final, full, binaryVersion: version, publicBefore: readme?.public ?? seed, ...(readme && {publicBeforeScans: readme.folder, previousSeed: seed}), oldWorker: seen.from, route: "B", windowsScope: "combined",
 		windows: {ask: "windows-ceiling-"+final, ceilingUsd: 3, yes: `Windows build and checks for ${candidate} ${tag} may spend up to 3 USD in total`, no: `No Windows spend for ${candidate}`},
 		notes: "release-notes.md", assets: "release-assets.tsv", previousAssetCount: read(join(previous.journal, "stage.tsv")).trim().split("\n").length,
 		worker: {baselineDeployment: seen.deployment, firstWorker: attempt.prior, firstDeployment: attempt.priorDeployment, manifestSha256: steps.get("M")!},

@@ -1571,7 +1571,7 @@
       "importance": "key",
       "refId": "D-NOT-WEB-EDITOR",
       "group": "Non-goals",
-      "title": "No WYSIWYG or full browser editor",
+      "title": "People write directly on the page",
       "question": "Does the browser stay a playground and preview, with real authoring in the author’s editor and agent?",
       "why": "A browser editor is a second authoring system to build, secure and keep in sync with Git; the answer bounds the playground and any Publish desk.",
       "proposed": "RichView has no WYSIWYG or full browser editor. The browser offers a playground: a source pane with live preview for trying the format and styles, with loading, copying and downloading, and no accounts. Real authoring happens in the author’s editor (VS Code with live preview) and through their agent, with Git as the history.",

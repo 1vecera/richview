@@ -686,7 +686,7 @@ After the entity tables come the features of each component, the IDs that appear
 | D-NOT-SAAS | Single-author core; one hosted service for data and media | INT-27 | 01-intent |  |
 | D-NOT-TRACKING | No reader tracking | INT-80 | 01-intent |  |
 | D-NOT-TRUTH-CERT | Checks do not certify the analysis | INT-29 | 01-intent |  |
-| D-NOT-WEB-EDITOR | No WYSIWYG or full browser editor | INT-26 | 01-intent |  |
+| D-NOT-WEB-EDITOR | People write directly on the page | INT-26 | 01-intent |  |
 | D-OCTOBER-AUTOMATION | The October supervisor, its deploy authority and the executor delegations are retired | OPN-47 | 08-open-work |  |
 | D-ONE-OPERATION-LAYER | One operation layer behind every surface | ARC-08 | 03-architecture |  |
 | D-OPEN-SOURCE | Licence | INT-37 | 01-intent |  |

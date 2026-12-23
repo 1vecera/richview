@@ -7,9 +7,10 @@
 /* In the expanded view a table is as wide as its columns need and at least a measure wide: spread
    across the whole dialog, a few columns would sit too far apart to read across. */
 .rv-chart-dialog table { width: auto; min-width: min(100%, var(--rv-measure, 35rem)); }
-/* A Markdown table scrolls inside its wrapper at narrow widths; wide content keeps its size. */
+/* A Markdown table fills the body and wraps its text to it; a table still wider when wrapped
+   scrolls inside its wrapper. */
 .rv-table-scroll { max-width: 100%; overflow-x: auto; margin: calc(var(--rv-block-gap) * .5) 0; }
-.rv-table-scroll > table { margin: 0; min-width: 100%; width: max-content; max-width: none; }
+.rv-table-scroll > table { margin: 0; min-width: 100%; width: auto; max-width: none; }
 .rv-table-scroll:focus-visible { outline: 2px solid var(--rv-link); outline-offset: 2px; }
 /* A table box that scrolls sideways shows it. While its content is wider, the runtime
    marks the box (data-rv-cues) and the sides that have more (data-rv-more): on each, an edge cue
@@ -45,6 +46,8 @@
 .rv-report__body th button { text-transform: inherit; letter-spacing: inherit; }
 .rv-report__body td.num, .rv-report__body th.num, .rv-chart-dialog td.num, .rv-chart-dialog th.num,
 .rv-chart__table td.num, .rv-chart__table th.num { text-align: right; font-variant-numeric: lining-nums tabular-nums; }
+/* A number stays on one line while the text beside it wraps. */
+.rv-table-scroll td.num { white-space: nowrap; }
 .rv-report__body td.center, .rv-report__body th.center { text-align: center; }
 .rv-table { overflow-x: auto; }
 .rv-table table { width: 100%; margin: 0; }

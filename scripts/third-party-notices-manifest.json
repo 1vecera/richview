@@ -1,5 +1,5 @@
 {
-  "notice_sha256": "22ba890dc24c278cca3bab828c1714c1a0551b2a6a44edcddd296d71ecb3cb04",
+  "notice_sha256": "1227f8392189a312680702d92e02d794f01ccb7fdc46d70222457416f3829d45",
   "crates": [
     {
       "name": "adler2",
@@ -3859,7 +3859,7 @@
     },
     {
       "name": "semver",
-      "version": "7.8.5",
+      "version": "7.8.6",
       "licence": "ISC",
       "text": "4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b"
     },

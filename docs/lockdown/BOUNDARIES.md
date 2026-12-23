@@ -24,7 +24,7 @@ How to read this file:
 - RichView does not maximize how little an author or agent writes; saving tokens is not a goal. It maximizes trust in the output: the same source renders consistently and to a high standard every time (INT-13).
 - RichView is agent-native: an agent learns, writes, renders, checks and publishes RichView on its own, through MCP or CLI JSON output, and the agent-facing surfaces are generated from or tested against the code, so they cannot drift (INT-21, INT-66). Measuring how well agents use RichView, with scored fresh-agent runs tracked over time, is a feature (INT-21); FEA-SF-65 is open for Daniel.
 - RichView has no chat interface and runs no agent; a server may at most expose MCP (INT-25).
-- The browser never gets a full editor. On a server it offers approval and the signed-in author's quick source edit, which the server validates and renders before saving (INT-26).
+- An edit on the page writes the Rich Markdown source and nothing else, and it is validated and rendered before it is saved. There is no second format that only the editor can read (INT-26).
 - The voice-to-dashboard demo stays outside this repository (INT-34).
 - Live connectors live on the servers, never in the core or in an exported file (OPN-63, INT-08). A self-contained file never queries live data, except a URL data source, which the file downloads.
 - Every story with an address unfurls as a rich link preview wherever its link is shared: a designed thumbnail in the story's own style, with its title (INT-07, FEA-SF-55, FEA-RP-51). A story shared only with signed-in readers shows its title and image only to them (see Safety boundaries).
